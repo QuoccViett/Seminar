@@ -125,7 +125,7 @@ docker stats --no-stream seminar-load-postgres
 
 Hướng tối ưu dựa trên source hiện tại (cần đo trước/sau, chưa phải kết luận đã chịu được 1.000 người):
 
-- Ưu tiên đo `lockPeriod`: các thao tác đọc/lưu hồ sơ đang lấy `FOR UPDATE` trên cùng kỳ rồi khóa hồ sơ, dễ tuần tự hóa cả 1.000 đơn vị. Thiết kế lại khóa đọc/chia sẻ cấu hình kỳ và khóa riêng hồ sơ, giữ khóa độc quyền cho thay lịch/giai đoạn. Phải kiểm lại race công bố, deadline và scheduler trước khi thay đổi cơ chế khóa.
+- `lockPeriod` hiện lấy `FOR SHARE` trên kỳ cho thao tác hồ sơ, rồi `FOR UPDATE` trên từng hồ sơ; thay lịch/giai đoạn vẫn lấy khóa độc quyền trên kỳ. Phải giữ thứ tự khóa và kiểm lại race công bố, deadline, scheduler khi tối ưu truy vấn.
 - Giảm dữ liệu và query của từng lần lưu: hiện context tải cây, mọi điểm và minh chứng; tách truy vấn/response chỉ cho lá đang lưu. UNIT đang polling hồ sơ mỗi 15 giây: 1.000 phiên riêng polling đã khoảng 67 vòng tải/giây, mỗi vòng còn có nhiều request; cân nhắc tăng nhịp, backoff khi tab ẩn hoặc cập nhật theo thay đổi.
 - Đọc `EXPLAIN (ANALYZE, BUFFERS)`, lock wait và pool queue để chọn index hoặc chỉnh pool/PgBouncer; không tăng số connection mù quáng. Giữ API phân trang; cache dữ liệu cấu hình đã công bố và aggregate có invalidation/quyền rõ ràng.
 - Khi CPU/query đã được xử lý mới cân nhắc nhiều replica, dùng store rate limit chung (hiện store nằm trong process), kiểm worker/scheduler và chuyển công việc nặng xuất báo cáo/thông báo sang hàng đợi. FE dùng bản build qua Nginx/CDN. Test upload/report/login riêng, giữ giới hạn login: 1.000 login từ cùng IP sẽ gặp 429 theo thiết kế, không coi đó là phép đo năng lực toàn hệ thống.
@@ -173,6 +173,8 @@ Xem [kịch bản nghiệm thu](./docs/DEMO_NGHIEM_THU.md), [slide trình chiế
 Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `true`. Redis lỗi được báo trong health và metric `seminar_session_store_errors_total`; khi fail-open, hệ thống tạm không bảo đảm một phiên. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
 
 Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.
+
+Prisma Client bật `relationJoins` để đọc quan hệ bằng JOIN tại PostgreSQL, giảm số truy vấn và công việc ghép dữ liệu trong Node khi chịu tải. Cần chạy lại `npm run db:generate --prefix be` trước build sau khi cập nhật schema. Đây là cấu hình sinh client, không thêm migration database. Khóa kỳ/hồ sơ và quy tắc quyền vẫn được kiểm bằng các bộ tích hợp/race hiện có; số đo tải phải lấy từ bản build đã sinh lại client.
 
 Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
 

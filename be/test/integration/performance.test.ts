@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../../src/prisma/prisma.service.js";
+import { Prisma } from "../../src/generated/prisma/client.js";
 import { AuditService } from "../../src/common/services/audit.service.js";
 import { ClockService } from "../../src/common/services/clock.service.js";
 import { lockPeriod } from "../../src/common/services/period-lock.js";
@@ -49,6 +50,24 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
     await db.unit.createMany({ data: units.map((unit) => ({ id: unit.id, code: `P-${unit.index}`, name: "Unit test", createdAt: now, updatedAt: now })) });
     await db.user.createMany({ data: units.map((unit) => ({ id: unit.userId, unitId: unit.id, username: `unit-${unit.index}`, fullName: "Unit test", role: "UNIT", email: `unit-${unit.index}@example.invalid`, passwordHash: "test-only-no-login", mustChangePassword: true, createdAt: now, updatedAt: now })) });
     await db.evaluation.createMany({ data: units.map((unit) => ({ id: unit.evaluationId, unitId: unit.id, periodId, createdAt: now, updatedAt: now })) });
+
+    // Ngữ cảnh quan hệ chỉ dùng một lượt SQL, vẫn giữ Date/Decimal và đúng phạm vi hồ sơ.
+    // Bỏ relationJoins sẽ làm ngân sách truy vấn này thất bại dù dữ liệu trả về còn giống nhau.
+    let queryCount = 0; let countQueries = false;
+    db.$on("query", () => { if (countQueries) queryCount++; });
+    countQueries = true;
+    const context = await db.evaluation.findUniqueOrThrow({ where: { id: units[0]!.evaluationId }, include: {
+      unit: true,
+      period: { include: { criteria: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }, ratingThresholds: true } },
+      criterionScores: { include: { evidences: true, reviewedBy: { select: { fullName: true } } } },
+    } });
+    countQueries = false;
+    assert.equal(queryCount, 1, "Đọc quan hệ hồ sơ phải dùng một truy vấn SQL");
+    assert.equal(context.unit.id, units[0]!.id);
+    assert.equal(context.period.id, periodId);
+    assert.ok(context.period.publishedAt instanceof Date);
+    assert.ok(Prisma.Decimal.isDecimal(context.period.maxTotalScore));
+    assert.deepEqual(context.criterionScores, []);
 
     // Hai hồ sơ giữ SHARE đồng thời; UPDATE kỳ phải chờ tới khi cả hai nhả khóa.
     const firstLocked = deferred<void>(); const release = deferred<void>();

@@ -29,6 +29,7 @@ const suites = [
   ["upgrade13", "vc13_upgrade_test", "VC13_UPGRADE_DATABASE_URL", ["vc13.migration"], true],
   ["upgrade17", "vc17_upgrade_test", "VC17_UPGRADE_DATABASE_URL", ["vc17.migration"], true],
   ["accounts", "vc17_accounts_test", "VC17_ACCOUNTS_TEST_DATABASE_URL", ["vc17.accounts"]],
+  ["performance", "seminar_load_test", "PERF_TEST_DATABASE_URL", ["performance"]],
   ["system", "vc17_test", "VC17_TEST_DATABASE_URL", ["vc17.system"]],
   ["browser", "vc16_test", "VC16_TEST_DATABASE_URL", [], false],
 ];

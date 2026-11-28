@@ -319,3 +319,7 @@ Chi tiết [contract VC10](./VC10_STORAGE_CONTRACT.md) và [vận hành storage]
 ### Phiên xác thực
 
 `refresh_tokens.session_id` là UUID nullable, có index `refresh_tokens_session_id_idx`. Bản ghi cũ có giá trị null không thể làm mới; người dùng cần đăng nhập lại sau migration. Khóa phiên Redis có TTL, không lưu token hay mật khẩu.
+
+### Chiến lược đọc quan hệ
+
+Generator Prisma Client bật `relationJoins`: PostgreSQL thực hiện JOIN và tổng hợp các quan hệ được chọn trong `include`/`select`. Cấu hình này giảm các lượt đọc tách rời và ghép dữ liệu tại Node; không đổi cấu trúc bảng hoặc quyền `seminar_app`, không cần migration mới. Chạy `db:generate` trước build để client nhận cấu hình. Các transaction nghiệp vụ tiếp tục giữ khóa kỳ trước hồ sơ và lấy giờ DB sau khi đã khóa.
