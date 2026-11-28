@@ -37,6 +37,17 @@ async function startFixture() {
   // Bản ghi đã bỏ qua là điều kiện trước của màn trạng thái gửi, không gọi provider hoặc giả phản hồi HTTP
   const notificationId = randomUUID();
   await h.prisma.notification.create({ data: { id: notificationId, userId: h.adminId, channel: "SYSTEM", type: "TEST", title: "Kiểm nhãn trạng thái gửi VC16", body: "Thông báo dùng để kiểm tên kênh và lý do chưa gửi", createdAt: new Date(), deliveries: { create: [{ id: randomUUID(), channel: "WEB_PUSH", status: "SKIPPED", reasonCode: "NO_SUBSCRIPTION", lastError: "Chưa đăng ký thiết bị nhận thông báo", createdAt: new Date(), updatedAt: new Date() }] } } });
+  // Harness đã đăng nhập để chuẩn bị dữ liệu; nhả đúng khóa của hai phiên đó trước khi browser đăng nhập.
+  // Không dùng force trong bài browser vì cần kiểm tra đăng nhập thông thường qua giao diện thật.
+  const buildRoot = "../../dist";
+  const { SessionService } = await import(`${buildRoot}/common/session/session.service.js`);
+  const sessions = h.app.get(SessionService);
+  const sessionId = (token: string): string => {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")) as { sid?: unknown };
+    if (typeof payload.sid !== "string") throw new Error("Fixture thiếu mã phiên");
+    return payload.sid;
+  };
+  if (!await sessions.release(h.adminId, sessionId(h.adminToken)) || !await sessions.release(unit.userId, sessionId(unit.token))) throw new Error("Không thể nhả phiên chuẩn bị fixture");
   await mkdir(".tmp", { recursive: true });
   await writeFile(".tmp/vc16-browser-state.json", JSON.stringify({ base: h.base, username: h.username, password: h.password, review, open, waiting, unit }));
   process.stdout.write("Backend kiểm chứng VC16 đã sẵn sàng trên loopback, các kênh gửi ngoài đều tắt\n");
