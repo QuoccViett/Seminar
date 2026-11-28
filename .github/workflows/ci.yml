@@ -419,3 +419,41 @@ jobs:
           else
             npx --yes vercel@66.6.0 deploy --yes --token "$VERCEL_TOKEN"
           fi
+
+  phase1-load:
+    name: k6 1.000 VU và đối chiếu main
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - name: Checkout baseline riêng
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .tmp/phase1-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            be/package-lock.json
+            .tmp/phase1-main/be/package-lock.json
+      - name: Cài dependency đúng lockfile của hai bản
+        run: |
+          npm ci --prefix be --no-audit --no-fund
+          npm ci --prefix .tmp/phase1-main/be --no-audit --no-fund
+      - name: Smoke, 1.000 VU, metric và hậu kiểm đủ hồ sơ
+        env:
+          LOAD_BENCH_BASELINE_PATH: ${{ github.workspace }}/.tmp/phase1-main
+        run: node be/scripts/benchmark-phase1.mjs
+      - name: Lưu số đo không chứa credential
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-load-results
+          path: be/.tmp/phase1-load-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

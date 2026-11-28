@@ -191,3 +191,5 @@ Pop-Location
 ```
 
 Script tạo tài khoản giả trong DB nghiệm thu, kiểm UNIT/ADMIN, TTL 60 giây, đổi về TTL 300 giây, chạy trang nền Chrome có `document.visibilityState === 'hidden'` trên ba phút với đồng hồ/HTTP thật, kiểm nhiều tài khoản cùng IP, rồi dừng và bật lại Redis của đúng project. Trang nền được tạo bằng CDP, không sửa thuộc tính visibility hoặc giả lập heartbeat. Kết quả JSON không chứa credential. Cấu hình private nằm trong thư mục test được Git bỏ qua; không chia sẻ hoặc commit các tệp cấu hình/token.
+
+Chạy tay workflow `CI Checks` trên nhánh cần kiểm sẽ chạy thêm [bài đo đối chiếu Phase 1](./be/scripts/benchmark-phase1.mjs) trên Linux. Job checkout `main` riêng, cài đúng hai lockfile, dùng hai DB mới, role ứng dụng bị hạn chế, Redis có mật khẩu/AOF và giữ rate limit. Mỗi bản chạy smoke 5 VU rồi 1.000 VU theo cùng kịch bản; job chỉ đạt khi bản Phase 1 qua ngưỡng và hậu kiểm đủ 1.000 hồ sơ. Artifact `phase1-load-results` lưu cấu hình máy, commit, summary, metric và integrity; fixture cùng log tiến trình nằm ở thư mục private riêng và không được upload.
