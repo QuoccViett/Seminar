@@ -274,9 +274,9 @@ async function verify() {
     await admin.getByPlaceholder("Ngày giờ mở", { exact: true }).fill(vietnamPickerDate(Date.now() - 86400000));
     await admin.getByPlaceholder("Ngày giờ mở", { exact: true }).press("Enter");
     await admin.getByPlaceholder("Ngày giờ kết thúc", { exact: true }).fill(vietnamPickerDate(Date.now() + 2 * 86400000));
-    // Enter xác nhận giá trị picker nhưng không được gửi form khi khoảng ngày chưa commit
-    // Chờ popup đóng để tránh đua với hiệu ứng chuyển cảnh, DB chưa được có kỳ trước khi bấm lưu
-    await admin.getByPlaceholder("Ngày giờ kết thúc", { exact: true }).press("Enter");
+    // Nút xác nhận commit cả khoảng ngày; Enter có thể chuyển ngược về đầu khoảng khi sửa lại lịch.
+    // Chờ popup đóng và kiểm DB trước khi bấm lưu để vẫn phát hiện form bị gửi ngoài ý muốn.
+    await admin.locator(".ant-picker-dropdown:visible .ant-picker-ok button").click();
     await admin.locator(".ant-picker-dropdown:visible").waitFor({ state: "hidden" });
     assert.equal(await prisma.evaluationPeriod.count({ where: { year: nextYear } }), 0);
     await admin.getByRole("button", { name: /Lưu và chuyển sang Tiêu chí/u }).click();
@@ -288,7 +288,7 @@ async function verify() {
     await admin.getByPlaceholder("Ngày giờ mở", { exact: true }).fill(vietnamPickerDate(Date.now() + 86400000));
     await admin.getByPlaceholder("Ngày giờ mở", { exact: true }).press("Enter");
     await admin.getByPlaceholder("Ngày giờ kết thúc", { exact: true }).fill(vietnamPickerDate(Date.now() + 2 * 86400000));
-    await admin.getByPlaceholder("Ngày giờ kết thúc", { exact: true }).press("Enter");
+    await admin.locator(".ant-picker-dropdown:visible .ant-picker-ok button").click();
     await admin.locator(".ant-picker-dropdown:visible").waitFor({ state: "hidden" });
     const [createdPeriod] = await Promise.all([
       admin.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/evaluation-periods" && response.request().method() === "POST"),
