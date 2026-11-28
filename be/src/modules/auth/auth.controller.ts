@@ -51,6 +51,15 @@ export class AuthController {
     return this.authService.getMe(user.id);
   }
 
+  @SetMetadata("auth:heartbeat", true)
+  @SetMetadata("auth:allow-password-change", true)
+  @Post("heartbeat")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({ summary: "Gia hạn phiên đăng nhập" })
+  heartbeat(): void {}
+
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Làm mới access token (refresh token xoay vòng)" })

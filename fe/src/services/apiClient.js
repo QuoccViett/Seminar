@@ -83,6 +83,14 @@ apiClient.interceptors.response.use(
     const config = error.config;
     const url = config?.url ?? "";
     const publicAuth = configPublic(config) || url.includes("/auth/login") || url.includes("/auth/refresh") || url.includes("/auth/logout");
+    if (error.response?.status === 401 && !publicAuth && error.response?.data?.code === "SESSION_REPLACED") {
+      const sentToken = config?.headers?.Authorization?.replace(/^Bearer\s+/i, "");
+      if (sentToken && sentToken === getAccessToken()) {
+        clearSession();
+        window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason: "replaced" } }));
+      }
+      return Promise.reject(normalizeError(error));
+    }
     if (error.response?.status === 401 && config && !publicAuth && !config._authRetried) {
       config._authRetried = true;
       const refreshTokenAtStart = getRefreshToken();
@@ -91,12 +99,13 @@ apiClient.interceptors.response.use(
         const sentToken = config.headers?.Authorization?.replace(/^Bearer\s+/i, "");
         if (!sentToken || sentToken === getAccessToken()) await refreshSession();
         return apiClient(config);
-      } catch {
+      } catch (refreshError) {
         // Refresh của phiên đã đăng xuất không được xóa danh tính vừa đăng nhập trong lúc chờ mạng
         // Chỉ phiên vẫn trùng mốc bắt đầu mới nhận thông báo hết hạn và lệnh xóa kho nháp
         if (getRefreshToken() === refreshTokenAtStart) {
           clearSession();
-          window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+          const reason = refreshError.response?.data?.code === "SESSION_REPLACED" ? "replaced" : undefined;
+          window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason } }));
         }
       }
     } else if (error.response?.status === 401 && config?._authRetried && !publicAuth) {

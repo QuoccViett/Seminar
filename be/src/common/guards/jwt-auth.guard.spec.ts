@@ -9,7 +9,7 @@ import { RequireFreshUser } from "../decorators/require-fresh-user.decorator.js"
 test("cache chỉ giảm query GET, đường ghi và auth/me thấy tài khoản bị khóa ngay", async () => {
   let reads = 0; let active = true;
   const cache = new RuntimeCache(new ConfigService({ AUTH_CACHE_TTL_MS: 3000 }));
-  const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never,
+  const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", sid: "sid-test", exp: 9999999999 }) } as never,
     { user: { findUnique: async () => { reads += 1; return { id: "user", role: "ADMIN", unitId: null, isActive: active, credentialVersion: 0, mustChangePassword: false }; } } } as never, cache);
   const request = { headers: { authorization: "Bearer fixture" }, method: "GET", originalUrl: "/api/v1/notifications/unread-count" };
   await guard.canActivate(createContext(request));
@@ -25,7 +25,7 @@ test("cache chỉ giảm query GET, đường ghi và auth/me thấy tài khoả
 test("GET private bỏ cache khi handler hoặc controller yêu cầu user mới từ DB", async () => {
   let mustChangePassword = false;
   const cache = new RuntimeCache(new ConfigService({ AUTH_CACHE_TTL_MS: 3000 }));
-  const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never,
+  const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", sid: "sid-test", exp: 9999999999 }) } as never,
     { user: { findUnique: async () => ({ id: "user", role: "ADMIN", unitId: null, isActive: true, credentialVersion: 0, mustChangePassword }) } } as never, cache);
   const request = { headers: { authorization: "Bearer fixture" }, method: "GET", originalUrl: "/api/v1/notifications/unread-count" };
   await guard.canActivate(createContext(request));
@@ -59,7 +59,7 @@ test("JWT guard resolves current role and unit from the database", async () => {
   const jwtService = {
     verifyAsync: async () => ({
       sub: "user-id",
-      tokenUse: "access", ver: 0, exp: 9999999999,
+      tokenUse: "access", sid: "sid-test", ver: 0, exp: 9999999999,
       role: "ADMIN",
       unitId: "forged-unit",
     }),
@@ -83,6 +83,7 @@ test("JWT guard resolves current role and unit from the database", async () => {
     id: "user-id",
     role: "UNIT",
     unitId: "db-unit",
+    sid: "sid-test",
   });
 });
 
@@ -161,7 +162,7 @@ test("roles guard allows a request when no roles are required", () => {
  */
 test("JWT guard từ chối phiên bản xác thực cũ", async () => {
   const guard = new JwtAuthGuard(
-    { verifyAsync: async () => ({ sub: "user-id", tokenUse: "access", ver: 0, exp: 9999999999 }) } as never,
+    { verifyAsync: async () => ({ sub: "user-id", tokenUse: "access", sid: "sid-test", ver: 0, exp: 9999999999 }) } as never,
     { user: { findUnique: async () => ({ id: "user-id", role: "ADMIN", unitId: null, isActive: true, credentialVersion: 1, mustChangePassword: false }) } } as never,
   );
   await assert.rejects(guard.canActivate(createContext({ headers: { authorization: "Bearer old" } })), UnauthorizedException);
@@ -172,8 +173,20 @@ test("JWT guard từ chối phiên bản xác thực cũ", async () => {
  */
 test("JWT guard chặn nghiệp vụ khi chưa đổi mật khẩu", async () => {
   const guard = new JwtAuthGuard(
-    { verifyAsync: async () => ({ sub: "user-id", tokenUse: "access", ver: 1, exp: 9999999999 }) } as never,
+    { verifyAsync: async () => ({ sub: "user-id", tokenUse: "access", sid: "sid-test", ver: 1, exp: 9999999999 }) } as never,
     { user: { findUnique: async () => ({ id: "user-id", role: "ADMIN", unitId: null, isActive: true, credentialVersion: 1, mustChangePassword: true }) } } as never,
   );
   await assert.rejects(guard.canActivate(createContext({ headers: { authorization: "Bearer valid" } })), ForbiddenException);
+});
+
+
+test("guard từ chối JWT thiếu sid và phiên đã bị thay thế trước khi đọc user", async () => {
+  let reads = 0;
+  const prisma = { user: { findUnique: async () => { reads++; return null; } } };
+  const request = createContext({ headers: { authorization: "Bearer token" } });
+  const missing = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never);
+  await assert.rejects(missing.canActivate(request), UnauthorizedException);
+  const replaced = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", sid: "old", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never, undefined, { touch: async () => false } as never);
+  await assert.rejects(replaced.canActivate(request), (error: unknown) => ((error as UnauthorizedException).getResponse() as { code: string }).code === "SESSION_REPLACED");
+  assert.equal(reads, 0);
 });

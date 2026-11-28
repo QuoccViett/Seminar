@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check, sleep } from "k6";
 import { SharedArray } from "k6/data";
-import { Rate } from "k6/metrics";
+import { Counter, Rate } from "k6/metrics";
 import exec from "k6/execution";
 
 const fixturePath = __ENV.FIXTURE_PATH || "../../.tmp/load-test/users.json";
@@ -16,6 +16,7 @@ const target = Number(__ENV.TARGET_VUS || 1000);
 if (!Number.isInteger(target) || target < 1 || target > users.length) throw new Error("TARGET_VUS vượt số danh tính test hoặc không hợp lệ");
 if (baseUrl !== config.baseUrl) throw new Error("BASE_URL phải trùng backend local trong fixture");
 const failures = new Rate("workload_errors");
+const replacedSessions = new Counter("session_replaced");
 const ramp = __ENV.RAMP_DURATION || "30s";
 const stage = (ratio) => ({ duration: ramp, target: Math.max(1, Math.ceil(target * ratio)) });
 
@@ -33,6 +34,7 @@ export const options = {
 
 /** Kiểm cấu hình/phiên bằng một request trước khi khởi động toàn bộ tải. */
 export function setup() {
+  replacedSessions.add(0);
   if (Date.parse(config.expiresAt) - Date.now() < 15 * 60_000) throw new Error("Fixture gần hết hạn; cần tạo lượt mới trước bài đo");
   const result = http.get(`${baseUrl}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${users[0].token}` }, tags: { name: "preflight" } });
   if (result.status !== 200) throw new Error("Backend test chưa sẵn sàng hoặc JWT_SECRET/fixture không khớp");
@@ -51,6 +53,9 @@ export default function () {
   } else {
     const [url, name] = choice < 0.6 ? [path, "evaluation_detail"] : choice < 0.85 ? [`${path}/score-summary`, "score_summary"] : [`${baseUrl}/api/v1/notifications/unread-count`, "notifications_unread"];
     result = http.get(url, { headers, timeout: "10s", tags: { name, operation: "read" } });
+  }
+  if (result.status === 401) {
+    try { if (result.json()?.code === "SESSION_REPLACED") replacedSessions.add(1); } catch { /* Phản hồi lỗi không phải JSON. */ }
   }
   const ok = check(result, { "HTTP 200 và JSON hợp lệ": (response) => {
     if (response.status !== 200) return false;

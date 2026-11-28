@@ -614,3 +614,7 @@ PUT thresholds vẫn thay nguyên bộ trong transaction và ghi audit. Cần đ
 Form tạo Excel là chức năng FE, không có API sinh file mới. Dữ liệu gồm đúng bảy cột chuỗi `unitCode,unitName,unitType,username,fullName,email,phone`, 1–100 dòng, không password/role/công thức; giữ giới hạn tệp 5 MiB. Dùng lại preview → confirm, chỉ confirm tạo tài khoản. Email hợp lệ chưa chứng minh người nhận; bước xác nhận Email không thay đổi.
 
 HTTP runtime: JSON tối đa 1 MiB; giới hạn XLSX 5 MiB và minh chứng 10 MiB vẫn do từng endpoint. Login giới hạn theo cả IP (20/phút) và username chuẩn hóa (5/phút); refresh 30, onboarding 10, import 20, upload 60, retry/reset 10 lượt/IP/phút. HTTP 429 có `RATE_LIMITED`, thông điệp tiếng Việt và `Retry-After`. Bộ đếm dùng một process; cần store chung trước khi tăng replica. Auth/onboarding/credential/import trả `Cache-Control: no-store`. Proxy mặc định không được tin; `TRUST_PROXY` chỉ nhận mạng proxy được kiểm soát. Production bắt HTTPS, tắt Swagger và demo tools, bắt rate limit. `/api/v1/health` là healthcheck không ghi dữ liệu.
+
+## Phiên đăng nhập
+
+`POST /api/v1/auth/login` nhận thêm `force` kiểu boolean tùy chọn. Khi tài khoản đã có phiên, mật khẩu đúng trả 409 `SESSION_ACTIVE_ELSEWHERE`; `force: true` giành phiên. Phiên bị thay thế nhận 401 `SESSION_REPLACED`. `POST /api/v1/auth/heartbeat` yêu cầu Bearer, trả 204 và gia hạn phiên, kể cả khi bắt buộc đổi mật khẩu. `GET /api/v1/health` bổ sung `redis` (`up`, `down`, `disabled`); Redis lỗi không đổi mã 200 khi cơ sở dữ liệu còn hoạt động.

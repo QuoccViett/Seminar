@@ -5,6 +5,7 @@ import { fileURLToPath, URL } from "node:url";
 import process from "node:process";
 import { dirname, resolve } from "node:path";
 import bcrypt from "bcrypt";
+import Redis from "ioredis";
 import { JwtService } from "@nestjs/jwt";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../dist/generated/prisma/client.js";
@@ -51,8 +52,8 @@ try {
     // Hash dùng cost runtime; bài đo này bắt đầu từ phiên đã xác thực, không đo login/bcrypt.
     const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
     const jwt = new JwtService({ secret: process.env.JWT_SECRET, signOptions: { algorithm: "HS256", issuer: process.env.JWT_ISSUER ?? "seminar", audience: process.env.JWT_AUDIENCE ?? "seminar-client", expiresIn: "2h" } });
-    const units = Array.from({ length: count }, (_, index) => ({ unitId: randomUUID(), userId: randomUUID(), evaluationId: randomUUID(), index }));
-    const admins = Array.from({ length: 20 }, (_, index) => ({ userId: index === 0 ? adminId : randomUUID(), index }));
+    const units = Array.from({ length: count }, (_, index) => ({ unitId: randomUUID(), userId: randomUUID(), evaluationId: randomUUID(), sid: randomUUID(), index }));
+    const admins = Array.from({ length: 20 }, (_, index) => ({ userId: index === 0 ? adminId : randomUUID(), sid: randomUUID(), index }));
     await db.$transaction(async (tx) => {
       await tx.user.createMany({ data: admins.map((admin) => ({ id: admin.userId, username: `load-admin-${runId}-${admin.index}`, fullName: "Admin kiểm tải", passwordHash, role: "ADMIN", mustChangePassword: false, createdAt: now, updatedAt: now })) });
       await tx.evaluationPeriod.create({ data: { id: periodId, year: 2099, name: `Kiểm tải ${runId}`, phase: "SELF_EVAL", maxTotalScore: 100, selfEvalStart: new Date(+now - 60_000), selfEvalDeadline: new Date(+now + 2 * 3_600_000), publishedAt: now, createdById: adminId, createdAt: now, updatedAt: now } });
@@ -70,9 +71,22 @@ try {
         await tx.evaluationPeriod.update({ where: { id: periodId }, data: { phase: "FIRST_REVIEW" } });
       }
     }, { timeout: 120_000 });
+    if (process.env.LOAD_TEST_REDIS_URL) {
+      const redis = new Redis(process.env.LOAD_TEST_REDIS_URL, { enableOfflineQueue: false, maxRetriesPerRequest: 2 });
+      redis.on("error", () => {});
+      try {
+        await new Promise((resolve, reject) => { if (redis.status === "ready") resolve(); else { redis.once("ready", resolve); redis.once("error", reject); } });
+        const pipeline = redis.pipeline();
+        // Fixture có hạn hai giờ để VU khởi động muộn không mất phiên trước request đầu.
+        // Guard đưa TTL về SESSION_TTL_SECONDS sau lần truy cập đầu tiên.
+        for (const identity of [...admins, ...units]) pipeline.set(`sess:${identity.userId}`, identity.sid, "EX", 7200);
+        const results = await pipeline.exec();
+        if (!results || results.some(([error]) => error)) throw new Error("Không thể tạo phiên kiểm tải trong Redis");
+      } finally { redis.disconnect(); }
+    }
     const fixture = { runId, baseUrl, mode, criteria, createdAt: now.toISOString(), expiresAt: new Date(+now + 2 * 3_600_000).toISOString(), periodId, criterionId,
-      admins: admins.map((admin) => ({ ...admin, token: jwt.sign({ sub: admin.userId, tokenUse: "access", ver: 0 }) })),
-      units: units.map((unit) => ({ ...unit, token: jwt.sign({ sub: unit.userId, tokenUse: "access", ver: 0 }) })) };
+      admins: admins.map((admin) => ({ ...admin, token: jwt.sign({ sub: admin.userId, tokenUse: "access", ver: 0, sid: admin.sid }) })),
+      units: units.map((unit) => ({ ...unit, token: jwt.sign({ sub: unit.userId, tokenUse: "access", ver: 0, sid: unit.sid }) })) };
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(fixture), { flag: "wx", mode: 0o600 });
     process.stdout.write(`Đã tạo ${count} danh tính test và fixture private. Phiên/hạn dùng trong hai giờ; không có provider ngoài.\n`);

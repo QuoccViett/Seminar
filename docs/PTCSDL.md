@@ -315,3 +315,7 @@ DB/object storage dùng bù lỗi: giữ PENDING sau copy lỗi, tombstone DELET
 Trigger mới kiểm phase tại statement ghi; trigger cũ tiếp tục kiểm cửa sổ, round, bảo vệ INITIAL và đánh dấu supplementedAt
 Giới hạn quota, kiểm file và quyền sở hữu được service thực hiện dưới khóa kỳ → hồ sơ, không mặc định SQL đã phân quyền
 Chi tiết [contract VC10](./VC10_STORAGE_CONTRACT.md) và [vận hành storage](./VC10_STORAGE.md)
+
+### Phiên xác thực
+
+`refresh_tokens.session_id` là UUID nullable, có index `refresh_tokens_session_id_idx`. Bản ghi cũ có giá trị null không thể làm mới; người dùng cần đăng nhập lại sau migration. Khóa phiên Redis có TTL, không lưu token hay mật khẩu.

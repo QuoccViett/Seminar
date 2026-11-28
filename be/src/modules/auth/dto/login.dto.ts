@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsNotEmpty, IsString, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 /** Kiểm tra giới hạn tên đăng nhập và mật khẩu trước khi xử lý xác thực
  * Giới hạn giảm tải đầu vào bất thường nhưng vẫn nhận mật khẩu ban đầu của tài khoản demo
@@ -25,4 +25,9 @@ export class LoginDto {
   @IsNotEmpty({ message: "Mật khẩu là bắt buộc." })
   @MaxLength(128, { message: "Mật khẩu không được quá 128 ký tự." })
   password!: string;
+
+  @ApiProperty({ required: false, type: Boolean, description: "Giành phiên đang hoạt động" })
+  @IsOptional()
+  @IsBoolean({ message: "Giá trị force phải là boolean." })
+  force?: boolean;
 }

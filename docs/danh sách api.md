@@ -204,3 +204,9 @@
 - [Feedback/audit VC13](./VC13_FEEDBACK_AUDIT_CONTRACT.md): loại phản hồi, khóa sau chốt, history và lọc audit.
 - [Báo cáo VC15](./VC15_REPORTS.md): XLSX tổng hợp, PDF/DOCX từng hồ sơ, số/nhãn/ngưỡng và chữ ký tải.
 - [Bằng chứng hiện hành](./HOAN_THIEN_2026-11-24.md), [bảo mật](./SECURITY_REMEDIATION.md), [diễn tập](./DEMO_NGHIEM_THU.md): phân biệt local/CI với bucket, thiết bị và môi trường thật.
+
+### Phiên đăng nhập
+
+- `POST /api/v1/auth/login`: nhận thêm `force?: boolean`; phiên đang hoạt động trả 409 `SESSION_ACTIVE_ELSEWHERE`, `force: true` thay phiên.
+- `POST /api/v1/auth/heartbeat`: Bearer; trả 204, gia hạn phiên.
+- Phiên bị thay thế trả 401 `SESSION_REPLACED`; health bổ sung `redis` (`up`, `down`, `disabled`).

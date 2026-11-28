@@ -3,8 +3,10 @@ import apiClient from "./apiClient";
 
 export const authService = {
   // public
-  login: (username, password) =>
-    apiClient.post("/auth/login", { username, password }),
+  login: (username, password, { force = false } = {}) =>
+    apiClient.post("/auth/login", { username, password, force }),
+
+  heartbeat: () => apiClient.post("/auth/heartbeat"),
 
   refresh: (refreshToken) =>
     apiClient.post("/auth/refresh", { refreshToken }),

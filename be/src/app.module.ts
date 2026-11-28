@@ -18,6 +18,7 @@ import { NotificationsModule } from "./modules/notifications/notifications.modul
 import { EvaluationsModule } from "./modules/evaluations/evaluations.module.js";
 import { EvidencesModule } from "./modules/evidences/evidences.module.js";
 import { SchedulerModule } from "./modules/scheduler/scheduler.module.js";
+import { RedisModule } from "./common/redis/redis.module.js";
 import { MetricsModule } from "./health/metrics.module.js";
 
 @Module({
@@ -31,6 +32,7 @@ import { MetricsModule } from "./health/metrics.module.js";
       validate: validateEnvironment,
     }),
     MetricsModule,
+    RedisModule,
     PrismaModule,
     CommonModule,
     AuthModule,

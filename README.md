@@ -167,3 +167,9 @@ Restore chỉ chấp nhận project mới `seminar-restore-*` và DB trống, đ
 ## Bàn giao và diễn tập
 
 Xem [kịch bản nghiệm thu](./docs/DEMO_NGHIEM_THU.md), [slide trình chiếu](./docs/bao-ve.html) và [slide PDF](./docs/BAO_VE_DO_AN.pdf). Các bằng chứng lịch sử nằm trong tài liệu VC tương ứng; kết quả local chỉ xác nhận bản/DB đã kiểm. Chỉ đóng Supabase, triển khai public, Email/Push thật và hai lần diễn tập trên URL bảo vệ sau khi có môi trường/thiết bị được chỉ định và kết quả thực tế.
+
+### Phiên đăng nhập và Redis
+
+Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `true`. Redis lỗi được báo trong health và metric `seminar_session_store_errors_total`; khi fail-open, hệ thống tạm không bảo đảm một phiên. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
+
+Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.

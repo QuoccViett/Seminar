@@ -184,10 +184,13 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
  * Một yêu cầu thắng rotation, yêu cầu còn lại phải thu hồi toàn bộ họ phiên thay vì trả lỗi rồi rollback
  */
 test("VC17 refresh cạnh tranh và reuse không để lại refresh token còn hiệu lực", async () => {
-  const login = await request("POST", "auth/login", "", { username: h.username, password: h.password });
+  const scenario = await h.scenario();
+  const account = scenario.records[0];
+  const login = await request("POST", "auth/login", "", { username: account.username, password: h.password, force: true });
+  assert.equal(login.status, 200);
   const results = await Promise.all([1, 2].map(() => request("POST", "auth/refresh", "", { refreshToken: login.body.refreshToken })));
   assert.deepEqual(results.map((item) => item.status).sort(), [200, 401]);
-  assert.equal(await h.prisma.refreshToken.count({ where: { userId: h.adminId, revokedAt: null } }), 0);
+  assert.equal(await h.prisma.refreshToken.count({ where: { userId: account.userId, revokedAt: null } }), 0);
   const winner = results.find((item) => item.status === 200)!;
   assert.equal((await request("POST", "auth/refresh", "", { refreshToken: winner.body.refreshToken })).status, 401);
   evidence.refreshRace = { success: 1, rejected: 1, liveRefreshTokens: 0 };

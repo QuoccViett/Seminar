@@ -13,6 +13,7 @@ import { PrismaService } from "../../prisma/prisma.service.js";
 import type { CurrentUser, UserRole } from "../decorators/current-user.js";
 import { AUTHORIZED_ROLES } from "../decorators/roles.decorator.js";
 import { ERROR_CODES } from "../constants/error-codes.js";
+import { SessionService } from "../session/session.service.js";
 import { RuntimeCache } from "../services/runtime-cache.service.js";
 import { REQUIRE_FRESH_USER } from "../decorators/require-fresh-user.decorator.js";
 
@@ -27,6 +28,7 @@ interface AuthenticatedRequest {
 
 interface AccessTokenPayload {
   sub?: unknown;
+  sid?: unknown;
   tokenUse?: unknown;
   ver?: unknown;
   exp?: unknown;
@@ -47,6 +49,7 @@ export class JwtAuthGuard implements CanActivate {
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
+    @Inject(SessionService) private readonly sessions?: SessionService,
   ) {}
 
   /** Xác minh chữ ký và trạng thái tài khoản trước khi kiểm tra quyền đổi mật khẩu
@@ -70,7 +73,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (
-      typeof payload.sub !== "string" ||
+      typeof payload.sub !== "string" || typeof payload.sid !== "string" || !payload.sid ||
       payload.tokenUse !== "access" ||
       !Number.isInteger(payload.ver) || typeof payload.exp !== "number"
     ) {
@@ -78,6 +81,8 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const userId = payload.sub;
+    if (this.sessions && !await this.sessions.touch(userId, payload.sid as string)) throw new UnauthorizedException({ statusCode: 401, code: ERROR_CODES.SESSION_REPLACED, message: "Tài khoản vừa đăng nhập ở nơi khác.", details: [] });
+    if (Reflect.getMetadata("auth:heartbeat", context.getHandler())) return true;
     const readUser = () => this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -108,7 +113,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (user.role === "ADMIN" && user.unitId === null) {
-      request.user = { id: user.id, role: "ADMIN", unitId: null };
+      request.user = { id: user.id, role: "ADMIN", unitId: null, sid: payload.sid as string };
       return true;
     }
 
@@ -117,7 +122,7 @@ export class JwtAuthGuard implements CanActivate {
       user.unitId !== null &&
       user.unit?.isActive
     ) {
-      request.user = { id: user.id, role: "UNIT", unitId: user.unitId };
+      request.user = { id: user.id, role: "UNIT", unitId: user.unitId, sid: payload.sid as string };
       return true;
     }
 
