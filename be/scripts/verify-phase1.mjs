@@ -38,6 +38,7 @@ const request = (path, body, token) => globalThis.fetch(`${api}/${path}`, {
 const identities = [];
 let browser;
 let redisStopped = false;
+let stage = "chuẩn bị dữ liệu";
 try {
   await db.connect();
   const hash = await bcrypt.hash(password, 12);
@@ -62,6 +63,7 @@ try {
     return dialog;
   };
   const exercise = async identity => {
+    stage = `phiên ${identity.role}`;
     const role = identity.role.toLowerCase();
     const a = await context.newPage(); const b = await context.newPage();
     const incognito = await browser.newContext({ ignoreHTTPSErrors: true }); const privateTab = await incognito.newPage();
@@ -80,6 +82,7 @@ try {
     return b;
   };
   const unitPage = await exercise(identities[0]);
+  stage = "hết hạn phiên sau đóng tab";
   const key = `sess:${identities[0].id}`;
   const touched = await redis.ttl(key);
   assert.ok(touched >= 55 && touched <= 60, "Bước TTL cần backend SESSION_TTL_SECONDS=60.");
@@ -100,8 +103,9 @@ try {
   console.log("Backend nghiệm thu đã trở về TTL 300 giây.");
 
   // Target ẩn thật của Chrome; không sửa document.hidden hoặc giả lập đồng hồ/heartbeat.
+  stage = "heartbeat khi ẩn trang";
   const profile = resolve(dirname(configPath), `hidden-chrome-${runId}`);
-  const child = spawn(chromium.executablePath(), ["--remote-debugging-port=0", `--user-data-dir=${profile}`, "--ignore-certificate-errors", "--no-first-run", "--no-default-browser-check", "--window-position=-2000,-2000", "about:blank"], { windowsHide: true, stdio: "ignore" });
+  const child = spawn(chromium.executablePath(), ["--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--ignore-certificate-errors", "--no-first-run", "--no-default-browser-check", "--window-position=-2000,-2000", "about:blank"], { windowsHide: true, stdio: "ignore" });
   let socket;
   try {
     let metadata;
@@ -153,6 +157,14 @@ try {
       samples.push({ elapsedMs: Date.now() - started, state });
       if (i < 9) { await sleep(21_000); console.log(`Tab thực sự ẩn: ${(i + 1) * 21} giây.`); }
     }
+    // Trình duyệt có thể gộp hoặc trì hoãn timer nền; vẫn đòi đủ ba phản hồi thật.
+    // Chỉ kéo dài thời gian ẩn, không rút ngắn ba phút hoặc dùng đồng hồ giả.
+    while (heartbeats.length < 3 && Date.now() - started < 270_000) {
+      await sleep(5000);
+      const state = await evaluate("document.visibilityState"); assert.equal(state, "hidden");
+      samples.push({ elapsedMs: Date.now() - started, state });
+    }
+    results.hidden = { method: "Chrome CDP hidden background target; native visibility; real timers and HTTP", elapsedMs: Date.now() - started, samples, heartbeats, reloadKeptSession: false };
     assert.ok(Date.now() - started >= 180_000);
     assert.ok(heartbeats.length >= 3 && heartbeats.every(beat => beat.status === 204), "Phải có ít nhất ba heartbeat thực sự trả 204 khi ẩn.");
     const hiddenTtl = await redis.ttl(`sess:${identities[2].id}`); assert.ok(hiddenTtl > 250);
@@ -161,11 +173,12 @@ try {
     for (let i = 0; i < 120 && profileResponses.length === profileCount; i++) await sleep(250);
     assert.ok(profileResponses.length > profileCount && profileResponses.at(-1) === 200, "F5 phải xác thực lại /auth/me thành công.");
     await until('location.pathname === "/change-password" && !!document.querySelector(\'input[placeholder="Mật khẩu hiện tại"]\')');
-    results.hidden = { method: "Chrome CDP hidden background target; native visibility; real timers and HTTP", elapsedMs: Date.now() - started, samples, heartbeats, ttlAfter: hiddenTtl, reloadKeptSession: true };
+    results.hidden = { ...results.hidden, elapsedMs: Date.now() - started, ttlAfter: hiddenTtl, reloadKeptSession: true };
     socket.send(JSON.stringify({ id: ++sequence, method: "Browser.close" })); await sleep(500);
   } finally { socket?.close(); child.kill(); }
   console.log("Đạt ẩn thực sự trên ba phút và heartbeat thật.");
 
+  stage = "đổi mật khẩu và nhiều tài khoản cùng IP";
   const sessions = [];
   for (const identity of identities.slice(3)) {
     const response = await request("auth/login", { username: identity.username, password }); assert.equal(response.status, 200);
@@ -179,6 +192,7 @@ try {
   const sid = token => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sid;
   assert.equal(sid(before.accessToken), sid(changed.accessToken));
   results.scenarios.passwordAndNat = { accounts: sessions.length, sameIpHeartbeats: beats.length, all204: true, passwordKeepsSid: true };
+  stage = "Redis gián đoạn và phục hồi";
   execFileSync("docker", ["stop", container], { stdio: "ignore" }); redisStopped = true;
   const health = await request("health"); assert.equal(health.status, 200); assert.equal((await health.json()).redis, "down");
   assert.equal((await request("auth/me", undefined, changed.accessToken)).status, 200);
@@ -191,6 +205,11 @@ try {
   assert.ok(recovered); assert.equal((await request("auth/me", undefined, changed.accessToken)).status, 200);
   results.scenarios.outage = { health200RedisDown: true, failOpen: true, redisRecovered: true, aofPreservedSession: true };
   results.passed = true;
+} catch (error) {
+  results.failedStage = stage;
+  results.failureKind = error instanceof Error ? error.name : "UnknownError";
+  process.exitCode = 1;
+  console.error("Nghiệm thu Phase 1 chưa đạt; xem kết quả JSON không chứa credential.");
 } finally {
   if (redisStopped) execFileSync("docker", ["start", container], { stdio: "ignore" });
   await browser?.close(); redis.disconnect(); await db.end();
