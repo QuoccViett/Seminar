@@ -125,7 +125,7 @@ docker stats --no-stream seminar-load-postgres
 
 Hướng tối ưu dựa trên source hiện tại (cần đo trước/sau, chưa phải kết luận đã chịu được 1.000 người):
 
-- `lockPeriod` hiện lấy `FOR SHARE` trên kỳ cho thao tác hồ sơ, rồi `FOR UPDATE` trên từng hồ sơ; thay lịch/giai đoạn vẫn lấy khóa độc quyền trên kỳ. Phải giữ thứ tự khóa và kiểm lại race công bố, deadline, scheduler khi tối ưu truy vấn.
+- Lệnh ghi và đọc cần reconcile lấy `FOR SHARE` trên kỳ, rồi `FOR UPDATE` trên từng hồ sơ; thay lịch/giai đoạn lấy khóa độc quyền trên kỳ. Đọc detail/summary chưa quá hạn dùng snapshot JOIN nhất quán và giờ DB, khi tới hạn sẽ đọc lại dưới khóa để cập nhật nguyên tử. Phải giữ thứ tự khóa và kiểm lại race công bố, deadline, scheduler khi tối ưu truy vấn.
 - Giảm dữ liệu và query của từng lần lưu: hiện context tải cây, mọi điểm và minh chứng; tách truy vấn/response chỉ cho lá đang lưu. UNIT đang polling hồ sơ mỗi 15 giây: 1.000 phiên riêng polling đã khoảng 67 vòng tải/giây, mỗi vòng còn có nhiều request; cân nhắc tăng nhịp, backoff khi tab ẩn hoặc cập nhật theo thay đổi.
 - Đọc `EXPLAIN (ANALYZE, BUFFERS)`, lock wait và pool queue để chọn index hoặc chỉnh pool/PgBouncer; không tăng số connection mù quáng. Giữ API phân trang; cache dữ liệu cấu hình đã công bố và aggregate có invalidation/quyền rõ ràng.
 - Khi CPU/query đã được xử lý mới cân nhắc nhiều replica, dùng store rate limit chung (hiện store nằm trong process), kiểm worker/scheduler và chuyển công việc nặng xuất báo cáo/thông báo sang hàng đợi. FE dùng bản build qua Nginx/CDN. Test upload/report/login riêng, giữ giới hạn login: 1.000 login từ cùng IP sẽ gặp 429 theo thiết kế, không coi đó là phép đo năng lực toàn hệ thống.

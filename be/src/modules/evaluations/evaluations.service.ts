@@ -42,6 +42,22 @@ export class EvaluationsService {
     return user.role === "ADMIN" ? {} : { unitId: user.unitId ?? "00000000-0000-4000-8000-000000000000", period: { publishedAt: { not: null } } };
   }
 
+  /** Đọc snapshot bằng một JOIN, chỉ mở transaction khóa khi cần reconcile quá hạn.
+   * Giờ DB lấy sau snapshot; nhánh cập nhật đọc lại dữ liệu và giờ sau khi giữ đủ khóa.
+   * Không giữ dữ liệu hồ sơ trong cache và không dùng snapshot này cho bất kỳ lệnh ghi nào.
+   */
+  private async read<T>(id: string, user: CurrentUser, project: (context: Context, now: Date) => Promise<T | HttpException>): Promise<T> {
+    const context = await this.prisma.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: contextInclude, relationLoadStrategy: "join" });
+    if (!context) throw this.notFound();
+    const now = await this.state.databaseNow(this.prisma);
+    const initialDue = context.status === "DRAFT" && context.period.publishedAt && context.period.selfEvalDeadline && now >= context.period.selfEvalDeadline;
+    const supplementDue = context.status === "SUPPLEMENT_REQUESTED" && context.supplementDeadline && now >= context.supplementDeadline;
+    if (initialDue || supplementDue) return this.run(id, user, async (_tx, fresh, lockedAt) => project(fresh, lockedAt));
+    const result = await project(context, now);
+    if (result instanceof HttpException) throw result;
+    return result;
+  }
+
   /** Đọc và reconcile hồ sơ trong một transaction giữ khóa theo thứ tự chung
    * callback trả HttpException cho lỗi nghiệp vụ đã dự kiến để reconcile vẫn commit
    * Lỗi DB/audit không được bắt tại đây, toàn transaction phải rollback trước khi báo lỗi
@@ -134,7 +150,7 @@ export class EvaluationsService {
    * Không trả storagePath hoặc thông tin người thẩm định cho UNIT trước chốt
    */
   detail(id: string, user: CurrentUser) {
-    return this.run(id, user, async (_tx, context, now) => {
+    return this.read(id, user, async (context, now) => {
       const metadata = this.metadata(context, now, user);
       if (!metadata.criteriaVisible) return { ...metadata, criteria: [] };
       const scores = new Map(context.criterionScores.map((score) => [score.criterionId, score]));
@@ -169,7 +185,7 @@ export class EvaluationsService {
    * Lá và ngưỡng cùng snapshot khóa, kết quả cuối chỉ thêm khi trạng thái đã FINALIZED
    */
   summary(id: string, user: CurrentUser) {
-    return this.run(id, user, async (_tx, context, now) => {
+    return this.read(id, user, async (context, now) => {
       if (!this.metadata(context, now, user).criteriaVisible) return new ForbiddenException({ code: "NOT_OPEN_YET", message: "Chưa đến giờ mở tiêu chí và tổng điểm tự chấm" });
       return this.summarySnapshot(context);
     });

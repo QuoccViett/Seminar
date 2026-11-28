@@ -11,6 +11,7 @@ import { lockPeriod } from "../../src/common/services/period-lock.js";
 import { MetricsService } from "../../src/common/services/metrics.service.js";
 import { NotificationsService } from "../../src/modules/notifications/notifications.service.js";
 import { EvaluationStateService } from "../../src/modules/evaluations/evaluation-state.service.js";
+import { EvaluationsService } from "../../src/modules/evaluations/evaluations.service.js";
 import { SchedulerService } from "../../src/modules/scheduler/scheduler.service.js";
 import { CredentialDispatchService } from "../../src/modules/notifications/credential-dispatch.service.js";
 
@@ -28,7 +29,7 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
   const raw = process.env.PERF_TEST_DATABASE_URL;
   assert.ok(raw, "Cần PERF_TEST_DATABASE_URL cho DB seminar_load_test riêng");
   const url = new URL(raw);
-  assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname === "/seminar_load_test");
+  assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /^\/seminar_load_test(?:_[a-z0-9_]+)?$/.test(url.pathname));
   const config = new ConfigService({ DATABASE_URL: raw, METRICS_ENABLED: true, EMAIL_ENABLED: false, WEB_PUSH_ENABLED: false });
   const metrics = new MetricsService(config);
   const db = new PrismaService(config, metrics);
@@ -68,6 +69,12 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
     assert.ok(context.period.publishedAt instanceof Date);
     assert.ok(Prisma.Decimal.isDecimal(context.period.maxTotalScore));
     assert.deepEqual(context.criterionScores, []);
+    const evaluations = new EvaluationsService(db, audit, state);
+    queryCount = 0; countQueries = true;
+    const snapshot = await evaluations.detail(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });
+    countQueries = false;
+    assert.equal(queryCount, 2, "Đọc hồ sơ chưa quá hạn chỉ cần snapshot và giờ DB");
+    assert.equal(snapshot.id, units[0]!.evaluationId);
 
     // Hai hồ sơ giữ SHARE đồng thời; UPDATE kỳ phải chờ tới khi cả hai nhả khóa.
     const firstLocked = deferred<void>(); const release = deferred<void>();
