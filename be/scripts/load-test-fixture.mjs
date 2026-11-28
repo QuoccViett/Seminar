@@ -25,7 +25,9 @@ try {
       && score.selfNote?.startsWith(`LOAD:${fixture.runId}:${score.evaluation.unitId}:`));
     const passed = scores.length === fixture.units.length && valid.length === fixture.units.length;
     const result = { checkedAt: new Date().toISOString(), expectedUsers: fixture.units.length, savedCorrectly: valid.length, passed };
-    await writeFile(new URL("../.tmp/load-test/integrity.json", import.meta.url), JSON.stringify(result, null, 2));
+    const integrityFile = resolve(process.env.LOAD_TEST_INTEGRITY_PATH ?? fileURLToPath(new URL("../.tmp/load-test/integrity.json", import.meta.url)));
+    await mkdir(dirname(integrityFile), { recursive: true });
+    await writeFile(integrityFile, JSON.stringify(result, null, 2));
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (!passed) process.exitCode = 1;
   } else {

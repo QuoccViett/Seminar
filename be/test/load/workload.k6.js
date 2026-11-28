@@ -24,6 +24,7 @@ export const options = {
   systemTags: ["status", "method", "name", "scenario", "check", "error", "error_code", "expected_response"],
   scenarios: { workload: { executor: "ramping-vus", startVUs: 0, stages: [stage(0.1), stage(0.25), stage(0.5), stage(1), { duration: __ENV.HOLD_DURATION || "3m", target }, { duration: ramp, target: 0 }], gracefulRampDown: "15s" } },
   thresholds: {
+    session_replaced: ["count==0"],
     workload_errors: ["rate<0.01"],
     http_req_failed: ["rate<0.01"],
     "http_req_duration{operation:read}": ["p(95)<800"],

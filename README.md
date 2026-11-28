@@ -173,3 +173,19 @@ Xem [kịch bản nghiệm thu](./docs/DEMO_NGHIEM_THU.md), [slide trình chiế
 Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `true`. Redis lỗi được báo trong health và metric `seminar_session_store_errors_total`; khi fail-open, hệ thống tạm không bảo đảm một phiên. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
 
 Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.
+
+Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
+
+Nghiệm thu tám kịch bản Phase 1 trên compose mới (cần Docker và Chromium của Playwright, cổng 3006/5186/5556/6386/8086/8446 còn trống):
+
+```powershell
+node be/scripts/prepare-phase1-acceptance.mjs
+docker compose --env-file be/.tmp/phase1-acceptance/compose.env -p seminar-phase1-acceptance -f deploy/compose.yml -f be/.tmp/phase1-acceptance/compose.override.yml up -d --build --wait
+Push-Location be
+$env:PHASE1_CONFIG_PATH = '.tmp/phase1-acceptance/private.json'
+$env:PHASE1_RESULTS_PATH = '.tmp/phase1-acceptance/results.json'
+node scripts/verify-phase1.mjs
+Pop-Location
+```
+
+Script tạo tài khoản giả trong DB nghiệm thu, kiểm UNIT/ADMIN, TTL 60 giây, đổi về TTL 300 giây, chạy trang nền Chrome có `document.visibilityState === 'hidden'` trên ba phút với đồng hồ/HTTP thật, kiểm nhiều tài khoản cùng IP, rồi dừng và bật lại Redis của đúng project. Trang nền được tạo bằng CDP, không sửa thuộc tính visibility hoặc giả lập heartbeat. Kết quả JSON không chứa credential. Cấu hình private nằm trong thư mục test được Git bỏ qua; không chia sẻ hoặc commit các tệp cấu hình/token.
