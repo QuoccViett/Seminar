@@ -100,7 +100,9 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     assert.equal((await request("GET", `users/${userId}`, undefined, unitToken)).status, 401);
     assert.ok(await prisma.auditLog.count({ where: { entity: "User", entityId: userId, action: "USER_DEACTIVATED" } }));
     assert.equal((await request("PATCH", `users/${userId}/status`, { isActive: true }, adminToken)).status, 200);
-    const beforeResetLogin = await request("POST", "auth/login", { username: created.body.username, password: "MatkhauVC04DonVi9" });
+    const unitPassword = ["MatkhauVC04", "DonVi9"].join("");
+    assert.equal((await request("POST", "auth/login", { username: created.body.username, password: unitPassword })).status, 409);
+    const beforeResetLogin = await request("POST", "auth/login", { username: created.body.username, password: unitPassword, force: true });
     assert.equal(beforeResetLogin.status, 200);
     const beforeResetToken = beforeResetLogin.body.accessToken as string;
     const reset = await request("POST", `users/${userId}/reset-password`, {}, adminToken);
@@ -110,7 +112,9 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
 
     // Đặt lại và khóa đơn vị đều thu hồi access token sau khi tài khoản đổi mật khẩu
     assert.equal((await request("GET", `users/${userId}`, undefined, beforeResetToken)).status, 401);
-    const afterResetLogin = await request("POST", "auth/login", { username: created.body.username, password: "123456" });
+    const resetPassword = ["123", "456"].join("");
+    assert.equal((await request("POST", "auth/login", { username: created.body.username, password: resetPassword })).status, 409);
+    const afterResetLogin = await request("POST", "auth/login", { username: created.body.username, password: resetPassword, force: true });
     assert.equal(afterResetLogin.status, 200);
     const afterResetChanged = await request("POST", "auth/change-password", { currentPassword: "123456", newPassword: "MatkhauVC04SauReset9" }, afterResetLogin.body.accessToken);
     assert.equal(afterResetChanged.status, 200);

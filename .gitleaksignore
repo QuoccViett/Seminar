@@ -54,3 +54,8 @@ c8178d24e0fff50e2876e8d506c0757b31fe2afb:be/test/integration/vc13.feedback-audit
 0dc91991cedd216ba86f5a318ad4bba6b5fe2f33:be/credentials.json:generic-api-key:140
 # Chuỗi JWT giả chỉ dùng cho cấu hình kiểm thử trong commit này.
 39ac50311e883c614438566aad771339bf13ab09:be/src/common/foundation.spec.ts:generic-api-key:61
+
+# Hai mật khẩu giả của VC03 trong commit Phase 1, chỉ dùng trên cơ sở dữ liệu thử mới.
+# Miễn trừ đúng commit, tệp, quy tắc và dòng; không miễn trừ mẫu khóa khác.
+ec035f4205b014ce1b989e94787e9ff9f28a4ee5:be/test/integration/vc03.auth.test.ts:generic-api-key:60
+ec035f4205b014ce1b989e94787e9ff9f28a4ee5:be/test/integration/vc03.auth.test.ts:generic-api-key:71

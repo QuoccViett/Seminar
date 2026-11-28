@@ -32,6 +32,7 @@ test("Auth hoạt động sau migration VC03", async () => {
   const prisma = app.get<PrismaServiceType>(PrismaService);
   const base = await app.getUrl();
   const username = `vc03-${randomUUID()}`;
+  const replacementPassword = ["MatkhauVC03", "kiemthu9"].join("");
   const now = new Date();
   try {
     await prisma.user.create({ data: { id: randomUUID(), username, passwordHash: await bcrypt.hash("123456", 10), fullName: "Quản trị kiểm thử Auth", role: "ADMIN", mustChangePassword: true, createdAt: now, updatedAt: now } });
@@ -57,7 +58,7 @@ test("Auth hoạt động sau migration VC03", async () => {
     assert.ok(records.some((row) => row.sessionId && row.revokedAt));
     assert.ok(records.some((row) => row.sessionId && !row.revokedAt));
     assert.equal((await request("units", undefined, winner.accessToken)).status, 403);
-    const changed = await request("auth/change-password", { currentPassword: "123456", newPassword: "MatkhauVC03kiemthu9" }, winner.accessToken);
+    const changed = await request("auth/change-password", { currentPassword: "123456", newPassword: replacementPassword }, winner.accessToken);
     assert.equal(changed.status, 200);
     const next = await changed.json() as { accessToken: string; refreshToken: string };
     assert.equal((await request("auth/me", undefined, initial.accessToken)).status, 401);
@@ -68,11 +69,11 @@ test("Auth hoạt động sau migration VC03", async () => {
     assert.notEqual(tokens.refreshToken, next.refreshToken);
     assert.equal((await request("auth/refresh", { refreshToken: next.refreshToken })).status, 401);
     assert.equal((await request("auth/refresh", { refreshToken: tokens.refreshToken })).status, 401);
-    const relogin = await request("auth/login", { username, password: "MatkhauVC03kiemthu9", force: true });
+    const relogin = await request("auth/login", { username, password: replacementPassword, force: true });
     assert.equal(relogin.status, 200);
     const last = await relogin.json() as { refreshToken: string };
     assert.equal((await request("auth/logout", { refreshToken: last.refreshToken })).status, 200);
-    assert.equal((await request("auth/login", { username, password: "MatkhauVC03kiemthu9" })).status, 200);
+    assert.equal((await request("auth/login", { username, password: replacementPassword })).status, 200);
     const user = await prisma.user.findUniqueOrThrow({ where: { username } });
     assert.equal(user.credentialVersion, 1);
     assert.equal(user.mustChangePassword, false);

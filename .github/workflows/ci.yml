@@ -222,6 +222,16 @@ jobs:
     name: VC17 toàn hệ thống và cạnh tranh
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     defaults:
       run:
         working-directory: ./be
@@ -229,6 +239,7 @@ jobs:
       VC17_ADMIN_DATABASE_URL: postgresql://vc17:vc17_test@127.0.0.1:55433/vc17_control_test
       VC17_LOAD_P95_MS: 15000
       VC17_FE_ORIGIN: http://127.0.0.1:5187
+      TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
