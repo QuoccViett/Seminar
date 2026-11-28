@@ -24,4 +24,9 @@ export class RuntimeCache {
   }
 
   invalidate(): void { this.entries.clear(); }
+
+  /** Lưu điểm chỉ đổi dữ liệu nghiệp vụ, không làm mất cache danh tính GET đang còn hạn. */
+  invalidateBusiness(): void {
+    for (const key of this.entries.keys()) if (!key.startsWith("auth:")) this.entries.delete(key);
+  }
 }

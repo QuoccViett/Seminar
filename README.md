@@ -176,6 +176,8 @@ Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trốn
 
 Prisma Client bật `relationJoins` để đọc quan hệ bằng JOIN tại PostgreSQL, giảm số truy vấn và công việc ghép dữ liệu trong Node khi chịu tải. Cần chạy lại `npm run db:generate --prefix be` trước build sau khi cập nhật schema. Đây là cấu hình sinh client, không thêm migration database. Khóa kỳ/hồ sơ và quy tắc quyền vẫn được kiểm bằng các bộ tích hợp/race hiện có; số đo tải phải lấy từ bản build đã sinh lại client.
 
+Prisma dùng định dạng lỗi `minimal` để tránh tạo callsite ở từng truy vấn; filter API tiếp tục chuẩn hóa mã và thông báo. Lệnh PUT lưu một điểm chỉ xóa cache nghiệp vụ, giữ cache danh tính GET còn hạn; các đường ghi khác vẫn xóa toàn bộ cache để thay đổi tài khoản/quyền có hiệu lực ngay. Bài đo CI đặt `AUTH_CACHE_TTL_MS=5000` cho cả main và Phase 1, nằm trong giới hạn GET hiện có; request ghi vẫn đọc danh tính mới từ DB.
+
 Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
 
 Nghiệm thu tám kịch bản Phase 1 trên compose mới (cần Docker và Chromium của Playwright, cổng 3006/5186/5556/6386/8086/8446 còn trống):

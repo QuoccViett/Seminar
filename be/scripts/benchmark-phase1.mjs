@@ -51,7 +51,7 @@ const appUrl = database => `postgresql://seminar_app:${secrets.app}@127.0.0.1:${
 const common = {
   NODE_ENV: "test", TZ: "UTC", JWT_SECRET: secrets.jwt, JWT_ISSUER: "seminar", JWT_AUDIENCE: "seminar-client",
   REDIS_URL: `redis://:${secrets.redis}@127.0.0.1:${redisPort}`, SINGLE_SESSION_ENABLED: "true", SESSION_TTL_SECONDS: "300", SESSION_FAIL_OPEN: "true",
-  RATE_LIMIT_ENABLED: "true", TRUST_PROXY: "", BACKGROUND_JOBS_ENABLED: "true", DB_POOL_MAX: "20", UV_THREADPOOL_SIZE: "8",
+  RATE_LIMIT_ENABLED: "true", TRUST_PROXY: "", BACKGROUND_JOBS_ENABLED: "true", DB_POOL_MAX: "20", UV_THREADPOOL_SIZE: "8", AUTH_CACHE_TTL_MS: "5000",
   METRICS_ENABLED: "true", METRICS_TOKEN: secrets.metrics, INITIAL_ACCOUNT_PASSWORD: secrets.initial,
   EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "false", STORAGE_PROVIDER: "local", REPORT_EXPORT_PROVIDER: "local",
   WEB_ORIGINS: "http://127.0.0.1:5173", CORS_ORIGINS: "http://127.0.0.1:5173", PUBLIC_APP_URL: "http://127.0.0.1:5173", SWAGGER_ENABLED: "false", ENABLE_DEMO_TOOLS: "false",
@@ -99,7 +99,7 @@ async function measure(name, users, fixture) {
 try {
   await writeFile(resolve(output, "environment.json"), JSON.stringify({ node: process.version, platform: os.platform(), arch: os.arch(), cpus: os.availableParallelism(), memoryBytes: os.totalmem(), cpu: os.cpus()[0]?.model, k6Image: image,
     currentCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), baselineCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: baseline, encoding: "utf8" }).trim(),
-    model: "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20,
+    model: "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: 5000,
   }, null, 2));
   await run("postgres-start", "docker", ["run", "--rm", "-d", "--name", pgName, "-p", `127.0.0.1:${pgPort}:5432`, "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=seminar_owner", "-e", "POSTGRES_DB=seminar",
     "--mount", `type=bind,source=${resolve(root, "deploy/app-role.sql")},target=/app-role.sql,readonly`, "postgres:16-alpine", "postgres", "-c", "shared_preload_libraries=pg_stat_statements"], { env: { POSTGRES_PASSWORD: secrets.owner } }); created.push(pgName);
