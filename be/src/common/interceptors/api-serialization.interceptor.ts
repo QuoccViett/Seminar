@@ -16,7 +16,15 @@ export function serializeApiValue(value: unknown): unknown {
   if (value !== null && typeof value === "object") {
     // Giữ nguyên stream, buffer và đối tượng đặc biệt để không làm hỏng luồng tải tệp
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, serializeApiValue(item)]));
+    const result: Record<string, unknown> = {};
+    // Tránh tạo hai mảng trung gian cho từng đối tượng trong cây hồ sơ lớn.
+    for (const key of Object.keys(value)) {
+      const item = serializeApiValue((value as Record<string, unknown>)[key]);
+      // Giữ __proto__ là thuộc tính dữ liệu như Object.fromEntries, không đổi prototype.
+      if (key === "__proto__") Object.defineProperty(result, key, { value: item, enumerable: true, configurable: true, writable: true });
+      else result[key] = item;
+    }
+    return result;
   }
   return value;
 }

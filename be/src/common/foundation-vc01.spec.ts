@@ -98,4 +98,11 @@ test("chuyển kiểu Prisma sang JSON an toàn", () => {
   const input = { values: [new Prisma.Decimal("12.345"), 42n, 9007199254740992n], time: new Date("2026-01-01T00:00:00Z") };
   assert.deepEqual(serializeApiValue(input), { values: [12.35, 42, "9007199254740992"], time: "2026-01-01T00:00:00.000Z" });
   assert.equal(input.values[1], 42n);
+  const special = JSON.parse('{"__proto__":{"polluted":true},"constructor":"data","nested":{"value":1}}');
+  const output = serializeApiValue(special) as Record<string, unknown>;
+  assert.deepEqual(output, special);
+  assert.equal(Object.getPrototypeOf(output), Object.prototype);
+  assert.equal(Object.hasOwn(output, "__proto__"), true);
+  assert.notEqual(output.nested, special.nested);
+  assert.equal(Object.hasOwn(Object.prototype, "polluted"), false);
 });

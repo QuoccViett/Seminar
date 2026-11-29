@@ -325,3 +325,5 @@ Chi tiết [contract VC10](./VC10_STORAGE_CONTRACT.md) và [vận hành storage]
 Generator Prisma Client bật `relationJoins`: PostgreSQL thực hiện JOIN và tổng hợp các quan hệ được chọn trong `include`/`select`. Cấu hình này giảm các lượt đọc tách rời và ghép dữ liệu tại Node; không đổi cấu trúc bảng hoặc quyền `seminar_app`, không cần migration mới. Chạy `db:generate` trước build để client nhận cấu hình. Các transaction nghiệp vụ tiếp tục giữ khóa kỳ trước hồ sơ và lấy giờ DB sau khi đã khóa.
 
 GET chi tiết/tổng điểm đọc một snapshot JOIN và lấy giờ DB sau đó. Nếu snapshot cho thấy đã tới hạn tự chấm hoặc bổ sung, service mở lại transaction, lấy khóa theo thứ tự kỳ → hồ sơ rồi đọc lại dữ liệu và giờ DB trước khi reconcile. Các lệnh ghi luôn đi qua transaction khóa; snapshot đọc nhanh không được dùng để quyết định ghi và không được cache.
+
+Snapshot tổng điểm dùng `select` cho ID/parentId tiêu chí và criterionId/selfScore; không tải diễn giải, minh chứng hay người thẩm định. Metadata kỳ/hồ sơ và ngưỡng vẫn nằm trong cùng snapshot. Phép cộng/xếp loại Decimal và projection kết quả chốt dùng chung với đường chi tiết.

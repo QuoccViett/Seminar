@@ -54,8 +54,8 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
 
     // Ngữ cảnh quan hệ chỉ dùng một lượt SQL, vẫn giữ Date/Decimal và đúng phạm vi hồ sơ.
     // Bỏ relationJoins sẽ làm ngân sách truy vấn này thất bại dù dữ liệu trả về còn giống nhau.
-    let queryCount = 0; let countQueries = false;
-    db.$on("query", () => { if (countQueries) queryCount++; });
+    let queryCount = 0; let countQueries = false; const queries: string[] = [];
+    db.$on("query", (event) => { if (countQueries) { queryCount++; queries.push(event.query); } });
     countQueries = true;
     const context = await db.evaluation.findUniqueOrThrow({ where: { id: units[0]!.evaluationId }, include: {
       unit: true,
@@ -75,6 +75,13 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
     countQueries = false;
     assert.equal(queryCount, 2, "Đọc hồ sơ chưa quá hạn chỉ cần snapshot và giờ DB");
     assert.equal(snapshot.id, units[0]!.evaluationId);
+    queryCount = 0; queries.length = 0; countQueries = true;
+    const summary = await evaluations.summary(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });
+    countQueries = false;
+    assert.equal(queryCount, 2);
+    assert.ok("summary" in snapshot);
+    assert.deepEqual(summary, snapshot.summary);
+    assert.doesNotMatch(queries.join("\n"), /"evidences"|"self_note"|"reviewed_by_id"/, "Tổng điểm không tải nội dung diễn giải, minh chứng hoặc người thẩm định");
 
     // Hai hồ sơ giữ SHARE đồng thời; UPDATE kỳ phải chờ tới khi cả hai nhả khóa.
     const firstLocked = deferred<void>(); const release = deferred<void>();

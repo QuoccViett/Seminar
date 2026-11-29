@@ -178,6 +178,8 @@ Prisma Client bật `relationJoins` để đọc quan hệ bằng JOIN tại Pos
 
 Prisma dùng định dạng lỗi `minimal` để tránh tạo callsite ở từng truy vấn; filter API tiếp tục chuẩn hóa mã và thông báo. Lệnh PUT lưu một điểm chỉ xóa cache nghiệp vụ, giữ cache danh tính GET còn hạn; các đường ghi khác vẫn xóa toàn bộ cache để thay đổi tài khoản/quyền có hiệu lực ngay. Bài đo CI đặt `AUTH_CACHE_TTL_MS=5000` cho cả main và Phase 1, nằm trong giới hạn GET hiện có; request ghi vẫn đọc danh tính mới từ DB.
 
+GET tổng điểm chỉ chọn ID cây tiêu chí, điểm tự chấm và ngưỡng cùng metadata của hồ sơ/kỳ; không tải diễn giải, minh chứng hoặc thông tin người thẩm định. Kết quả dùng chung phép tính Decimal với chi tiết hồ sơ. Khi quá hạn, cả hai đường đọc vẫn đọc lại đầy đủ dưới khóa trước reconcile. Bộ chuyển JSON duyệt trực tiếp thuộc tính để giảm mảng tạm trong cây lớn, giữ nguyên Date/Decimal/BigInt và thuộc tính dữ liệu `__proto__`.
+
 Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
 
 Nghiệm thu tám kịch bản Phase 1 trên compose mới (cần Docker và Chromium của Playwright, cổng 3006/5186/5556/6386/8086/8446 còn trống):

@@ -18,6 +18,15 @@ const contextInclude = {
   criterionScores: { include: { evidences: true, reviewedBy: { select: { fullName: true } } } },
 } satisfies Prisma.EvaluationInclude;
 type Context = Prisma.EvaluationGetPayload<{ include: typeof contextInclude }>;
+const summaryInclude = {
+  unit: true,
+  period: { include: { criteria: { select: { id: true, parentId: true } }, ratingThresholds: true } },
+  criterionScores: { select: { criterionId: true, selfScore: true } },
+} satisfies Prisma.EvaluationInclude;
+type SummaryContext = Prisma.EvaluationGetPayload<{ include: typeof summaryInclude }>;
+type ReadProjection<T> =
+  | { kind: "detail"; project: (context: Context, now: Date) => Promise<T | HttpException> }
+  | { kind: "summary"; project: (context: SummaryContext, now: Date) => Promise<T | HttpException> };
 
 /** Quản lý hồ sơ và điểm tự chấm, chỉ nhận danh tính đã được Auth kiểm tra
  * Mọi đường ghi khóa kỳ rồi hồ sơ, không dựa vào quyền FE hoặc status do client gửi
@@ -46,14 +55,21 @@ export class EvaluationsService {
    * Giờ DB lấy sau snapshot; nhánh cập nhật đọc lại dữ liệu và giờ sau khi giữ đủ khóa.
    * Không giữ dữ liệu hồ sơ trong cache và không dùng snapshot này cho bất kỳ lệnh ghi nào.
    */
-  private async read<T>(id: string, user: CurrentUser, project: (context: Context, now: Date) => Promise<T | HttpException>): Promise<T> {
-    const context = await this.prisma.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: contextInclude, relationLoadStrategy: "join" });
+  private async read<T>(id: string, user: CurrentUser, projection: ReadProjection<T>): Promise<T> {
+    const where = { id, ...this.scope(user) };
+    // Tổng điểm không cần tải diễn giải, minh chứng hoặc thông tin người thẩm định.
+    const snapshot = projection.kind === "detail"
+      ? { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: contextInclude, relationLoadStrategy: "join" }) }
+      : { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: summaryInclude, relationLoadStrategy: "join" }) };
+    const { context } = snapshot;
     if (!context) throw this.notFound();
     const now = await this.state.databaseNow(this.prisma);
     const initialDue = context.status === "DRAFT" && context.period.publishedAt && context.period.selfEvalDeadline && now >= context.period.selfEvalDeadline;
     const supplementDue = context.status === "SUPPLEMENT_REQUESTED" && context.supplementDeadline && now >= context.supplementDeadline;
-    if (initialDue || supplementDue) return this.run(id, user, async (_tx, fresh, lockedAt) => project(fresh, lockedAt));
-    const result = await project(context, now);
+    if (initialDue || supplementDue) return this.run(id, user, async (_tx, fresh, lockedAt) => projection.project(fresh, lockedAt));
+    const result = snapshot.kind === "detail"
+      ? await snapshot.project(snapshot.context!, now)
+      : await snapshot.project(snapshot.context!, now);
     if (result instanceof HttpException) throw result;
     return result;
   }
@@ -150,7 +166,7 @@ export class EvaluationsService {
    * Không trả storagePath hoặc thông tin người thẩm định cho UNIT trước chốt
    */
   detail(id: string, user: CurrentUser) {
-    return this.read(id, user, async (context, now) => {
+    return this.read(id, user, { kind: "detail", project: async (context, now) => {
       const metadata = this.metadata(context, now, user);
       if (!metadata.criteriaVisible) return { ...metadata, criteria: [] };
       const scores = new Map(context.criterionScores.map((score) => [score.criterionId, score]));
@@ -178,20 +194,20 @@ export class EvaluationsService {
         };
       });
       return { ...metadata, criteria: tree(null), summary: this.summarySnapshot(context) };
-    });
+    } });
   }
 
   /** Tính summary chỉ từ điểm tự chấm, ẩn hẳn trước mở với UNIT
    * Lá và ngưỡng cùng snapshot khóa, kết quả cuối chỉ thêm khi trạng thái đã FINALIZED
    */
   summary(id: string, user: CurrentUser) {
-    return this.read(id, user, async (context, now) => {
+    return this.read(id, user, { kind: "summary", project: async (context, now) => {
       if (!this.metadata(context, now, user).criteriaVisible) return new ForbiddenException({ code: "NOT_OPEN_YET", message: "Chưa đến giờ mở tiêu chí và tổng điểm tự chấm" });
       return this.summarySnapshot(context);
-    });
+    } });
   }
 
-  private summarySnapshot(context: Context) {
+  private summarySnapshot(context: SummaryContext) {
       const parents = new Set(context.period.criteria.map((criterion) => criterion.parentId));
       return { ...selfSummary(context.id, context.period.maxTotalScore, context.period.criteria.filter((criterion) => !parents.has(criterion.id)), context.criterionScores, context.period.ratingThresholds),
         isFinal: context.status === "FINALIZED", ...(context.status === "FINALIZED" ? { finalResult: this.finalResult(context) } : {}),
