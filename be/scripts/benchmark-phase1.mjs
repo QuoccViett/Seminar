@@ -129,7 +129,8 @@ async function measure(name, users, fixture) {
 try {
   await writeFile(resolve(output, "environment.json"), JSON.stringify({ node: process.version, platform: os.platform(), arch: os.arch(), cpus: os.availableParallelism(), memoryBytes: os.totalmem(), cpu: os.cpus()[0]?.model, k6Image: image,
     currentCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), baselineCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: baseline, encoding: "utf8" }).trim(),
-    model: profileOnly ? "Chẩn đoán CPU, không nghiệm thu: 1000 VU, ramp 10 giây/mức, giữ 60 giây" : "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: 5000,
+    model: profileOnly ? "Chẩn đoán CPU, không nghiệm thu: 1000 VU, ramp 10 giây/mức, giữ 60 giây" : "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: phase === "phase3" ? 60000 : 5000,
+    ...(phase === "phase3" && { concurrentReportExports: 5, workerConcurrency: 2, workerDbPoolMax: 5 }),
   }, null, 2));
   await run("postgres-start", "docker", ["run", "--rm", "-d", "--name", pgName, "-p", `127.0.0.1:${pgPort}:5432`, "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=seminar_owner", "-e", "POSTGRES_DB=seminar",
     "--mount", `type=bind,source=${resolve(root, "deploy/app-role.sql")},target=/app-role.sql,readonly`, "postgres:16-alpine", "postgres", "-c", "shared_preload_libraries=pg_stat_statements"], { env: { POSTGRES_PASSWORD: secrets.owner } }); created.push(pgName);

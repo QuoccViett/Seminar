@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -18,7 +18,20 @@ import { readReportExcel, readReportPdf, readReportWord } from "../test/integrat
 
 // Chỉ tác động project nghiệm thu do người chạy tạo, không nhận môi trường production.
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const [envFile, overrideFile, project = "seminar-phase3-acceptance"] = process.argv.slice(2);
+if (process.argv[2] === "--prepare") {
+  const secret = () => randomBytes(32).toString("hex");
+  const settings = { APP_HOST: "localhost", PUBLIC_APP_URL: "https://localhost:58443", RELEASE_TAG: "phase3-acceptance", RUNTIME_ENV: "test",
+    POSTGRES_PASSWORD: secret(), DB_APP_PASSWORD: secret(), JWT_SECRET: secret(), INITIAL_ACCOUNT_PASSWORD: secret(), REDIS_PASSWORD: secret(),
+    HTTP_BIND: "127.0.0.1:58080", HTTPS_BIND: "127.0.0.1:58443", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local",
+    EMAIL_ENABLED: "true", EMAIL_PROVIDER: "smtp", SMTP_HOST: "127.0.0.1", SMTP_PORT: "1025", MAIL_FROM: "seminar@example.com",
+    CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("base64"), SEED_ADMIN_PASSWORD: secret(), METRICS_ENABLED: "true", METRICS_TOKEN: secret(),
+    REPORT_EXPORT_WAIT_MS: "2000", QUEUE_PREFIX: "phase3-acceptance" };
+  await mkdir(resolve(root, ".tmp"), { recursive: true });
+  await writeFile(resolve(root, ".tmp/phase3-compose.env"), Object.entries(settings).map(([key, value]) => `${key}=${value}`).join("\n"), { flag: "wx", mode: 0o600 });
+  console.log("Đã tạo .tmp/phase3-compose.env riêng; không ghi đè cấu hình đã tồn tại.");
+  process.exit(0);
+}
+const [envFile = ".tmp/phase3-compose.env", overrideFile = "deploy/compose.phase3-test.yml", project = "seminar-phase3-acceptance"] = process.argv.slice(2);
 assert.match(project, /^seminar-phase3-[a-z0-9-]+$/);
 assert.ok(envFile && overrideFile, "Cần env-file và compose override của môi trường nghiệm thu riêng");
 const env = dotenv.parse(await readFile(resolve(root, envFile)));
@@ -89,7 +102,7 @@ try {
   const notice = await until(() => db.notification.findFirst({ where: { userId: adminId, refId: periodId, type: "PERIOD_PHASE_CHANGED" } }), Boolean, 10000);
   passed("02-period-and-notifications", { phase: opened.phase, phaseDelayMs: Math.max(0, +opened.updatedAt - (+now + 15000)), notificationDelayMs: Math.max(0, +notice.createdAt - +opened.updatedAt) });
 
-  const mailUrl = `http://127.0.0.1:${port("mailpit", 8025)}`;
+  const mailUrl = `http://127.0.0.1:${port("backend", 8025)}`;
   const email = `phase3-${suffix}@example.com`;
   const created = await json("POST", "users", { username: `phase3-credential-${suffix}`, fullName: "Người nhận kiểm credential", role: "UNIT", unitId: units[1].id, email }, 201);
   const confirmedAt = Date.now();
