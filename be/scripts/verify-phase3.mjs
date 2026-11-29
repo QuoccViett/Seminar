@@ -13,6 +13,7 @@ import bcrypt from "bcrypt";
 import { ConfigService } from "@nestjs/config";
 import { Redis } from "ioredis";
 import { Queue } from "bullmq";
+import { chromium } from "playwright";
 import { PrismaService } from "../dist/prisma/prisma.service.js";
 import { readReportExcel, readReportPdf, readReportWord } from "../test/integration/vc15-files.js";
 
@@ -25,7 +26,7 @@ if (process.argv[2] === "--prepare") {
     HTTP_BIND: "127.0.0.1:58080", HTTPS_BIND: "127.0.0.1:58443", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local",
     EMAIL_ENABLED: "true", EMAIL_PROVIDER: "smtp", SMTP_HOST: "127.0.0.1", SMTP_PORT: "1025", MAIL_FROM: "seminar@example.com",
     CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("base64"), SEED_ADMIN_PASSWORD: secret(), METRICS_ENABLED: "true", METRICS_TOKEN: secret(),
-    REPORT_EXPORT_WAIT_MS: "2000", QUEUE_PREFIX: "phase3-acceptance" };
+    REPORT_EXPORT_WAIT_MS: "30000", QUEUE_PREFIX: "phase3-acceptance" };
   await mkdir(resolve(root, ".tmp"), { recursive: true });
   await writeFile(resolve(root, ".tmp/phase3-compose.env"), Object.entries(settings).map(([key, value]) => `${key}=${value}`).join("\n"), { flag: "wx", mode: 0o600 });
   console.log("Đã tạo .tmp/phase3-compose.env riêng; không ghi đè cấu hình đã tồn tại.");
@@ -88,6 +89,8 @@ try {
   const criteria = Array.from({ length: 100 }, (_, index) => ({ id: randomUUID(), periodId, code: `C${index}`, name: `Tiêu chí kiểm ${index}`, maxScore: 1, evidenceRequired: false, sortOrder: index, createdAt: now, updatedAt: now }));
   const evaluations = units.map(unit => ({ id: randomUUID(), periodId, unitId: unit.id, status: "DRAFT", createdAt: now, updatedAt: now }));
   await db.user.create({ data: { id: adminId, username, passwordHash: hash, fullName: "Quản trị kiểm Phase 3", role: "ADMIN", mustChangePassword: false, createdAt: now, updatedAt: now } });
+  const browserUsername = `phase3-ui-${suffix}`;
+  await db.user.create({ data: { id: randomUUID(), username: browserUsername, passwordHash: hash, fullName: "Quản trị kiểm giao diện Phase 3", role: "ADMIN", mustChangePassword: false, createdAt: now, updatedAt: now } });
   await db.unit.createMany({ data: units });
   await db.user.create({ data: { id: randomUUID(), username: `phase3-unit-${suffix}`, passwordHash: hash, fullName: "Đơn vị kiểm Phase 3", role: "UNIT", unitId: units[0].id, mustChangePassword: false, createdAt: now, updatedAt: now } });
   await db.evaluationPeriod.create({ data: { id: periodId, year: 2090 + Math.floor(Math.random() * 100), name: "Kỳ nghiệm thu Phase 3", phase: "SETUP", maxTotalScore: 100, publishedAt: now, selfEvalStart: new Date(+now + 15000), selfEvalDeadline: new Date(+now + 3600000), createdById: adminId, createdAt: now, updatedAt: now } });
@@ -113,7 +116,42 @@ try {
   const health = []; let checking = true;
   const sampleHealth = (async () => { while (checking) { const start = Date.now(); assert.equal((await request("GET", "health")).status, 200); health.push(Date.now() - start); await sleep(100); } })();
   try {
-    for (const format of ["XLSX", "PDF", "DOCX"]) {
+    if (process.env.PHASE3_BROWSER === "true") {
+      const browser = await chromium.launch({ headless: true, ...(process.platform === "win32" && { executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" }) });
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true, viewport: { width: 1680, height: 1100 } });
+      const page = await context.newPage(); page.setDefaultTimeout(60000);
+      try {
+        await page.goto(`${env.PUBLIC_APP_URL}/login`);
+        await page.getByPlaceholder("Tên đăng nhập (vd: coso01)").fill(browserUsername);
+        await page.getByPlaceholder("Mật khẩu (vd: coso123)").fill(password);
+        await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+        await page.waitForURL("**/admin/dashboard");
+        await page.goto(`${env.PUBLIC_APP_URL}/admin/reports?periodId=${periodId}`);
+        await page.getByRole("button", { name: "Tạo báo cáo", exact: true }).waitFor();
+        for (const format of ["XLSX", "PDF", "DOCX"]) {
+          if (format === "PDF") {
+            // URL chọn hồ sơ là luồng FE hiện có, tránh phụ thuộc vị trí option ảo hóa.
+            await page.goto(`${env.PUBLIC_APP_URL}/admin/reports?periodId=${periodId}&evaluationId=${evaluations[0].id}`);
+            await page.getByRole("button", { name: "Tạo báo cáo", exact: true }).waitFor();
+          } else if (format === "DOCX") {
+            await page.getByRole("combobox", { name: "Định dạng", exact: true }).click();
+            await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("Word", { exact: true }).click();
+          }
+          const [response] = await Promise.all([
+            page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/admin/reports/exports"),
+            page.getByRole("button", { name: "Tạo báo cáo", exact: true }).click(),
+          ]);
+          assert.equal(response.status(), 201);
+          const raw = await response.json(); const metadata = raw.data ?? raw;
+          const row = page.locator(`tr[data-row-key="${metadata.id}"]`); await row.waitFor();
+          const [download] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: `Tải ${format}`, exact: true }).click()]);
+          assert.equal(await download.failure(), null); const bytes = await readFile(await download.path());
+          if (format === "XLSX") await readReportExcel(bytes);
+          else if (format === "PDF") await readReportPdf(bytes);
+          else await readReportWord(bytes);
+        }
+      } finally { await context.close(); await browser.close(); }
+    } else for (const format of ["XLSX", "PDF", "DOCX"]) {
       const before = await db.reportExport.findMany({ where: { createdById: adminId }, select: { id: true } });
       const response = await request("POST", "admin/reports/exports", { ...dto(format), ...(format !== "XLSX" && { evaluationId: evaluations[0].id }) });
       assert.ok([201, 504].includes(response.status));
@@ -128,7 +166,7 @@ try {
       else await readReportWord(bytes);
     }
   } finally { checking = false; await sampleHealth; }
-  passed("04-formats-and-health", { formats: ["XLSX", "PDF", "DOCX"], healthSamples: health.length, maxHealthMs: Math.max(...health) });
+  passed("04-formats-and-health", { formats: ["XLSX", "PDF", "DOCX"], browser: process.env.PHASE3_BROWSER === "true", healthSamples: health.length, maxHealthMs: Math.max(...health) });
 
   compose("stop", "worker");
   const countBefore = await db.reportExport.count();
