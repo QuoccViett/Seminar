@@ -143,10 +143,11 @@ try {
     await run(`${name}-migrate`, process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { cwd: directory, env: { DATABASE_URL: ownerUrl(database) } });
     await run(`${name}-permissions`, "docker", ["exec", "-e", "DB_APP_PASSWORD", pgName, "psql", "-U", "seminar_owner", "-d", database, "-f", "/app-role.sql"], { env: { DB_APP_PASSWORD: secrets.app } });
     const fixture = resolve(privateDir, `${name}-users.json`);
+    const authCacheTtlMs = phase === "phase2" && name === "phase2" ? "60000" : common.AUTH_CACHE_TTL_MS;
     const fixtureEnv = { ...common, LOAD_TEST_DATABASE_URL: ownerUrl(database), LOAD_TEST_FIXTURE_PATH: fixture, LOAD_TEST_BASE_URL: baseUrl, LOAD_TEST_REDIS_URL: common.REDIS_URL, LOAD_TEST_USERS: "1000", LOAD_TEST_CRITERIA: "30" };
     await run(`${name}-seed`, process.execPath, ["scripts/load-test-fixture.mjs"], { cwd: backend, env: fixtureEnv });
     serverLog = await open(resolve(privateDir, `${name}-backend.log`), "w");
-    server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
+    server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, AUTH_CACHE_TTL_MS: authCacheTtlMs, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
     serverExit = new Promise(done => server.once("exit", done));
     let healthy = false;
     for (let attempt = 0; attempt < 120; attempt++) {
@@ -160,7 +161,7 @@ try {
     assert.equal(smoke, 0, "Smoke phải đạt trước khi tăng tải.");
     const load = await measure(name, 1000, fixture);
     const integrity = await run(`${name}-integrity`, process.execPath, ["scripts/load-test-fixture.mjs", "--verify"], { cwd: backend, env: { ...fixtureEnv, LOAD_TEST_INTEGRITY_PATH: resolve(output, `${name}-integrity.json`) }, allowFailure: true });
-    result.versions[name] = { smokeExitCode: smoke, loadExitCode: load, integrityExitCode: integrity, writeProbe };
+    result.versions[name] = { smokeExitCode: smoke, loadExitCode: load, integrityExitCode: integrity, writeProbe, authCacheTtlMs: Number(authCacheTtlMs) };
     await stopServer();
     if (profileOnly) await writeFile(resolve(output, "cpu-summary.json"), JSON.stringify(summarizeCpuProfile(JSON.parse(await readFile(resolve(privateDir, "phase1.cpuprofile"), "utf8")), root), null, 2));
   }

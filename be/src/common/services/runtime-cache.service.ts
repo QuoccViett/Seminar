@@ -98,7 +98,8 @@ export class RuntimeCache implements OnModuleDestroy {
   /** Tăng version sau commit; key cũ tự hết TTL, không quét hoặc xóa dữ liệu theo mẫu. */
   async invalidateNamespace(namespace: string): Promise<void> {
     this.versions.set(namespace, (this.versions.get(namespace) ?? 0) + 1);
-    for (const key of this.entries.keys()) if (namespace === "all" || key.startsWith(`ns:{${namespace}}:`)) this.entries.delete(key);
+    // Version nằm trong key L1 nên key cũ không thể được dùng lại; không duyệt cả Map mỗi lần lưu điểm.
+    if (namespace === "all") this.entries.clear();
     if (this.redis) { try { await this.redis.incr(`ver:ns:{${namespace}}`); } catch { this.metrics?.observeCache("bypass"); } }
   }
 

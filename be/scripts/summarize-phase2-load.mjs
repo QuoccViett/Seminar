@@ -26,11 +26,11 @@ for (const name of ["baseline", "phase2"]) {
     readP95Ms: summary.metrics["http_req_duration{operation:read}"]["p(95)"], writeP95Ms: summary.metrics["http_req_duration{operation:write}"]["p(95)"],
     errorRate: summary.metrics.workload_errors.value, sessionReplaced: summary.metrics.session_replaced.count,
     dbQueriesPerSecond: queries / seconds, querySampleSeconds: seconds, writeProbe: result.versions[name].writeProbe,
-    cacheHitRatio: requests ? ((cache.l1 ?? 0) + (cache.l2 ?? 0)) / requests : null, cache,
+    cacheHitRatio: requests ? ((cache.l1 ?? 0) + (cache.l2 ?? 0)) / requests : null, cache, authCacheTtlMs: result.versions[name].authCacheTtlMs ?? 5000,
   });
 }
 const comparison = { passed: result.passed, baselineCommit: environment.baselineCommit, phase2Commit: environment.currentCommit, rows,
   writeQueriesReducedBy: rows[0].writeProbe.queriesPerWrite - rows[1].writeProbe.queriesPerWrite,
-  note: "Cùng runner, fixture, rate limit và AUTH_CACHE_TTL_MS=5000; query/giây đo chênh counter trong cửa sổ metric của lượt 1000 VU. Baseline là main trước Phase 2." };
+  note: "Cùng runner, fixture, rate limit; baseline TTL danh tính 5000 ms (giới hạn Phase 1), Phase 2 TTL 60000 ms (mặc định mới). Query/giây đo chênh counter trong cửa sổ metric của lượt 1000 VU. Baseline là main trước Phase 2." };
 await writeFile(resolve(directory, "comparison.json"), JSON.stringify(comparison, null, 2));
 console.log(JSON.stringify(comparison));

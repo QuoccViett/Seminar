@@ -120,7 +120,7 @@ export class EvaluationsService {
         criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } },
       } : contextInclude;
       const loaded = this.cache
-        ? await this.withConfiguration(await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: { ...include, period: true } }), tx)
+        ? await this.withConfiguration(await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: { ...include, period: true }, relationLoadStrategy: "join" }), tx)
         : await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
       const context = loaded && scoreCriterionId ? { ...loaded, period: { ...loaded.period,
         criteria: loaded.period.criteria.filter(criterion => criterion.id === scoreCriterionId || criterion.parentId === scoreCriterionId),

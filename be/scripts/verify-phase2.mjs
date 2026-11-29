@@ -31,7 +31,7 @@ const pgAdmin = new pg.Client({ connectionString: adminUrl.href });
 const password = randomBytes(24).toString("hex");
 const common = { ...process.env, DATABASE_URL: url.href, NODE_ENV: "test", JWT_SECRET: randomBytes(32).toString("hex"), REDIS_URL: redisUrl.href,
   RATE_LIMIT_ENABLED: "true", AUTH_CACHE_TTL_MS: "60000", DASHBOARD_CACHE_TTL_MS: "15000", SINGLE_SESSION_ENABLED: "true", SESSION_FAIL_OPEN: "true", BACKGROUND_JOBS_ENABLED: "false",
-  EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "false", STORAGE_PROVIDER: "local", REPORT_EXPORT_PROVIDER: "local", REPORT_EXPORT_DIR: resolve(output, "reports"),
+  EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "false", STORAGE_PROVIDER: "local", STORAGE_LOCAL_DIR: resolve(output, "evidences"), REPORT_EXPORT_PROVIDER: "local", REPORT_EXPORT_DIR: resolve(output, "reports"),
   WEB_ORIGINS: "http://127.0.0.1:5173", CORS_ORIGINS: "http://127.0.0.1:5173", PUBLIC_APP_URL: "http://127.0.0.1:5173", SWAGGER_ENABLED: "false", METRICS_ENABLED: "false" };
 const request = (port, method, path, token, body) => globalThis.fetch(`http://127.0.0.1:${port}/api/v1/${path}`, {
   method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: globalThis.AbortSignal.timeout(15000),
