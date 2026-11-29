@@ -82,16 +82,16 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.match(file.response.headers.get("content-type")!, /spreadsheetml/);
       assert.match(file.response.headers.get("content-disposition")!, /filename\*=UTF-8/);
       const workbook = await readReportExcel(file.bytes); const sheet = workbook.getWorksheet("Tổng hợp")!;
-      assert.equal(sheet.rowCount, 16); assert.equal(sheet.getCell("C8").value, "=Đơn vị tiếng Việt có dấu");
-      assert.equal(sheet.getCell("C8").type, 3); assert.equal(sheet.getCell("E8").value, 85); assert.equal(sheet.getCell("F8").value, 84); assert.equal(sheet.getCell("G8").value, 84);
-      assert.equal(sheet.getCell("H8").value, 84); assert.equal(sheet.getCell("I8").value, "Tốt");
-      assert.equal(sheet.getCell("G9").value, null); assert.equal(sheet.getCell("I9").value, null);
-      assert.equal(sheet.getCell("E11").value, 255); assert.equal(sheet.getCell("F11").value, 254); assert.equal(sheet.getCell("G11").value, 84);
-      assert.equal(sheet.getCell("A14").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G14").value, "BAN THANH NIÊN");
-      assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "1:7");
-      assert.equal((sheet.getCell("I8").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FF12AB34");
-      assert.equal(sheet.getCell("C8").font.name, "Times New Roman");
-      assert.match(String(sheet.getCell("L9").value), /CHƯA CHỐT/);
+      assert.equal(sheet.rowCount, 20); assert.equal(sheet.getCell("C12").value, "=Đơn vị tiếng Việt có dấu");
+      assert.equal(sheet.getCell("C12").type, 3); assert.equal(sheet.getCell("E12").value, 85); assert.equal(sheet.getCell("F12").value, 84); assert.equal(sheet.getCell("G12").value, 84);
+      assert.equal(sheet.getCell("H12").value, 84); assert.equal(sheet.getCell("I12").value, "Tốt");
+      assert.equal(sheet.getCell("G13").value, null); assert.equal(sheet.getCell("I13").value, null);
+      assert.equal(sheet.getCell("E15").value, 255); assert.equal(sheet.getCell("F15").value, 254); assert.equal(sheet.getCell("G15").value, 84);
+      assert.equal(sheet.getCell("A18").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G18").value, "BAN THANH NIÊN");
+      assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "11:11");
+      assert.equal((sheet.getCell("I12").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FFE3F5E7");
+      assert.equal(sheet.getCell("C12").font.name, "Times New Roman");
+      assert.match(String(sheet.getCell("L13").value), /CHƯA CHỐT/);
       await mkdir(".tmp/vc15-artifacts", { recursive: true }); await writeFile(".tmp/vc15-artifacts/tong-hop.xlsx", file.bytes);
     });
 
@@ -106,7 +106,7 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.equal(pdfFile.response.status, 200); assert.equal(wordFile.response.status, 200);
       assert.match(pdfFile.response.headers.get("content-type")!, /application\/pdf/);
       const parsed = await readReportPdf(pdfFile.bytes); const xml = await readReportWord(wordFile.bytes);
-      for (const text of ["BIÊN BẢN THẨM ĐỊNH KẾT QUẢ THI ĐUA", "CHƯA CHỐT", "TẠM TÍNH", "Minh chứng", "LỊCH SỬ HỒ SƠ", "Trước bổ sung", "BAN THANH NIÊN", "Nội dung bổ sung tiếng Việt đầy đủ", "Báo cáo bổ sung tiếng Việt đã được cập nhật"]) {
+      for (const text of ["BIÊN BẢN", "Thẩm định kết quả thi đua", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "CHƯA CHỐT", "TẠM TÍNH", "Minh chứng", "LỊCH SỬ HỒ SƠ", "Trước bổ sung", "BAN THANH NIÊN", "Nội dung bổ sung tiếng Việt đầy đủ", "Báo cáo bổ sung tiếng Việt đã được cập nhật"]) {
         assert.ok(parsed.text.includes(text), `PDF thiếu nội dung: ${text}`); assert.ok(xml.includes(text), `Word thiếu nội dung: ${text}`);
       }
       assert.ok(parsed.pages >= 2); assert.ok(xml.includes("w:tblHeader"));
@@ -117,7 +117,7 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.ok(finalText.text.includes("KẾT QUẢ ĐÃ CHỐT")); assert.ok(finalText.text.includes("Điều chỉnh vì thiếu báo cáo chuyên đề"));
       assert.ok(finalText.text.includes("Điểm chính thức: 84")); assert.ok(!finalText.text.includes("CHƯA CHỐT"));
       const finalWord = await create("DOCX", first.evaluationId); const finalXml = await readReportWord((await download(finalWord)).bytes);
-      assert.ok(finalXml.includes("KẾT QUẢ ĐÃ CHỐT")); assert.ok(finalXml.includes("Điểm chính thức: 84"));
+      assert.ok(finalXml.includes("KẾT QUẢ ĐÃ CHỐT")); assert.ok(finalXml.replace(/<[^>]+>/g, "").includes("Điểm chính thức: 84"));
     });
 
     await t.test("URL có hạn ràng buộc mục đích, người đọc, báo cáo và quyền ADMIN", async () => {
@@ -201,8 +201,8 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       for (const row of [second, third]) assert.equal((await h.request("POST", `admin/evaluations/${row.evaluationId}/finalize`, h.adminToken, {})).status, 200);
       const final = await create("XLSX");
       const sheet = (await readReportExcel((await download(final)).bytes)).getWorksheet("Tổng hợp")!;
-      assert.equal(sheet.getCell("G9").value, 85.01); assert.equal(sheet.getCell("H9").value, 85.01); assert.equal(sheet.getCell("I9").value, "Xuất sắc");
-      assert.equal(sheet.getCell("G10").value, 85); assert.equal(sheet.getCell("I10").value, "Tốt");
+      assert.equal(sheet.getCell("G13").value, 85.01); assert.equal(sheet.getCell("H13").value, 85.01); assert.equal(sheet.getCell("I13").value, "Xuất sắc");
+      assert.equal(sheet.getCell("G14").value, 85); assert.equal(sheet.getCell("I14").value, "Tốt");
     });
     await t.test("retry và hai worker dùng cùng exportId chỉ ghi một bản và một audit", async () => {
       const exportId = randomUUID();

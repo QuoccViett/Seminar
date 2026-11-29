@@ -58,7 +58,7 @@ async function verifyBrowser() {
     }
     stage = "tạo và tải Excel";
     const excel = await readReportExcel(await createAndDownload("XLSX"));
-    assert.equal(excel.getWorksheet("Tổng hợp").getCell("E10").value, 170);
+    assert.equal(excel.getWorksheet("Tổng hợp").getCell("E14").value, 170);
     stage = "chọn biên bản PDF";
     await page.getByRole("combobox", { name: "Loại báo cáo", exact: true }).click();
     // Select ảo hóa có option ARIA ngoài màn hình, chọn nhãn trong popup đang hiển thị để bấm đúng phần tử

@@ -109,7 +109,7 @@ export default function AdminReports() {
       </Space>
       {reportType === "UNIT_APPRAISAL_MINUTES" && <Space wrap style={{ marginTop: 16 }}><label htmlFor="report-evaluation">Hồ sơ đơn vị</label><Select id="report-evaluation" aria-label="Hồ sơ đơn vị" style={{ minWidth: 360 }} value={evaluationId} loading={evaluationLoading} disabled={creating || evaluationLoading} options={evaluations.map((item) => ({ value: item.id, label: `${item.unit.name} — ${statusLabels[item.status] ?? "Chưa xác định"}` }))} onChange={setEvaluationId} />{!evaluationLoading && !evaluationError && !evaluations.length && <Typography.Text>Chưa có hồ sơ trong kỳ này</Typography.Text>}</Space>}
       {evaluationError && <Alert type="error" title={evaluationError} action={<Button onClick={() => setEvaluationRetry((value) => value + 1)}>Thử tải lại hồ sơ</Button>} />}
-      <Typography.Paragraph style={{ marginTop: 16 }}>Hồ sơ chưa chốt được ghi CHƯA CHỐT — TẠM TÍNH trong tệp. Biên bản có phần ký trống và dùng bố cục làm việc phục vụ đồ án.</Typography.Paragraph>
+      <Typography.Paragraph style={{ marginTop: 16 }}>Hồ sơ chưa chốt được ghi CHƯA CHỐT — TẠM TÍNH trong tệp. Biên bản có quốc hiệu, tiêu ngữ và phần xác nhận để ký tên.</Typography.Paragraph>
       <Button type="primary" onClick={create} loading={creating} disabled={!periodId || Boolean(periodError) || (reportType === "UNIT_APPRAISAL_MINUTES" && (!evaluationId || evaluationLoading || Boolean(evaluationError)))}>Tạo báo cáo</Button>
       {creating && <Alert type="info" title="Đang tạo và lưu tệp báo cáo, vui lòng chờ" />}
     </Card>
