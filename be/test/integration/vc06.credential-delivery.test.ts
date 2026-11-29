@@ -41,6 +41,7 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
   const { NotificationsService } = await import(`${buildRoot}/modules/notifications/notifications.service.js`);
   const { AllExceptionsFilter } = await import(`${buildRoot}/common/filters/all-exceptions.filter.js`);
   const { createApiValidationPipe } = await import(`${buildRoot}/common/pipes/api-validation.pipe.js`);
+  const { RuntimeCache } = await import(`${buildRoot}/common/services/runtime-cache.service.js`);
   const app = await NestFactory.create(AppModule, { logger: false });
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalPipes(createApiValidationPipe());
@@ -110,7 +111,10 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
     assert.equal(waitingPush.status, "PENDING");
     assert.equal(waitingPush.errorCode, "NO_SUBSCRIPTION");
     const subscription = { endpoint: `https://fcm.googleapis.com/fcm/send/vc06-${suffix}`, keys: { p256dh: randomBytes(65).toString("base64url"), auth: randomBytes(16).toString("base64url") }, expirationTime: null };
+    const cache = app.get(RuntimeCache);
+    assert.equal(await cache.remember(`auth:${userId}:onboarding-probe`, 60_000, async () => "trước"), "trước");
     assert.equal((await request("POST", "onboarding/web-push/subscriptions", undefined, { token: invitationToken, subscription })).status, 201);
+    assert.equal(await cache.remember(`auth:${userId}:onboarding-probe`, 60_000, async () => "sau"), "sau", "Onboarding xóa namespace danh tính sau commit");
     assert.equal((await prisma.webPushSubscription.findUniqueOrThrow({ where: { endpoint: subscription.endpoint } })).userId, userId);
     assert.equal((await prisma.credentialDelivery.findUniqueOrThrow({ where: { id: pushClaim!.id } })).nextAttemptAt, null);
     assert.equal((await request("POST", "onboarding/web-push/subscriptions", undefined, { token: invitationToken, subscription })).status, 401);

@@ -210,3 +210,7 @@
 - `POST /api/v1/auth/login`: nhận thêm `force?: boolean`; phiên đang hoạt động trả 409 `SESSION_ACTIVE_ELSEWHERE`, `force: true` thay phiên.
 - `POST /api/v1/auth/heartbeat`: Bearer; trả 204, gia hạn phiên.
 - Phiên bị thay thế trả 401 `SESSION_REPLACED`; health bổ sung `redis` (`up`, `down`, `disabled`).
+
+### Cache và rate limit Phase 2
+
+Không thêm endpoint. Có `REDIS_URL`, bộ đếm rate limit dùng chung giữa backend; vượt hạn mức tổng vẫn trả `429 RATE_LIMITED`. Redis lỗi limiter cho qua và cache đọc DB. Danh tính cache 60 giây cho đọc/ghi, bỏ qua trên `/auth` và `RequireFreshUser`; các use-case đổi quyền/khóa tài khoản/khóa đơn vị/đổi hoặc reset mật khẩu xóa version sau commit. Dashboard ADMIN cache JSON 15 giây, chuẩn hóa query và xóa sau thay đổi hồ sơ; chuông cache riêng từng user 15 giây, xóa sau enqueue/fanout/đọc. Không cache nội dung hồ sơ riêng của đơn vị. TTL auth/dashboard có thể đặt 0 để tắt, tối đa 60000 ms.

@@ -6,7 +6,7 @@ import { RuntimeCache } from "../services/runtime-cache.service.js";
 import { ConfigService } from "@nestjs/config";
 import { RequireFreshUser } from "../decorators/require-fresh-user.decorator.js";
 
-test("cache chỉ giảm query GET, đường ghi và auth/me thấy tài khoản bị khóa ngay", async () => {
+test("cache dùng cho cả GET/POST, hook thu hồi quyền ngay và auth/me luôn đọc DB", async () => {
   let reads = 0; let active = true;
   const cache = new RuntimeCache(new ConfigService({ AUTH_CACHE_TTL_MS: 3000 }));
   const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", sid: "sid-test", exp: 9999999999 }) } as never,
@@ -16,9 +16,10 @@ test("cache chỉ giảm query GET, đường ghi và auth/me thấy tài khoả
   active = false;
   await guard.canActivate(createContext(request));
   assert.equal(reads, 1);
-  await assert.rejects(guard.canActivate(createContext({ ...request, method: "POST" })), UnauthorizedException);
+  await guard.canActivate(createContext({ ...request, method: "POST" }));
+  assert.equal(reads, 1);
   await assert.rejects(guard.canActivate(createContext({ ...request, originalUrl: "/api/v1/auth/me" })), UnauthorizedException);
-  cache.invalidate();
+  await cache.invalidateUser("user");
   await assert.rejects(guard.canActivate(createContext(request)), UnauthorizedException);
 });
 
@@ -37,6 +38,23 @@ test("GET private bỏ cache khi handler hoặc controller yêu cầu user mới
   const privateHandler = () => {};
   RequireFreshUser()(privateHandler);
   await assert.rejects(guard.canActivate(createContext(request, privateHandler)), ForbiddenException);
+});
+
+test("credentialVersion vẫn được so ở cache-hit và REQUIRE_FRESH_USER áp dụng cho POST", async () => {
+  let version = 1; let reads = 0;
+  const cache = new RuntimeCache(new ConfigService());
+  const guard = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: version, tokenUse: "access", sid: "sid-test", exp: 9999999999 }) } as never,
+    { user: { findUnique: async () => { reads++; return { id: "user", role: "ADMIN", unitId: null, isActive: true, credentialVersion: 1, mustChangePassword: false }; } } } as never, cache);
+  const request = { headers: { authorization: "Bearer fixture" }, method: "POST", originalUrl: "/api/v1/notifications/test" };
+  await guard.canActivate(createContext(request));
+  version = 0;
+  await assert.rejects(guard.canActivate(createContext(request)), UnauthorizedException);
+  assert.equal(reads, 1);
+  version = 1;
+  const handler = () => {};
+  RequireFreshUser()(handler);
+  await guard.canActivate(createContext(request, handler));
+  assert.equal(reads, 2);
 });
 
 type FakeRequest = {

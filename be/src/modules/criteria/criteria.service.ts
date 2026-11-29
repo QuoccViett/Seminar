@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { ClockService } from "../../common/services/clock.service.js";
@@ -12,7 +14,11 @@ import type { UpdateCriterionDto } from "./dto/update-criterion.dto.js";
 
 @Injectable()
 export class CriteriaService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly clock: ClockService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly clock: ClockService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
+
+  private invalidateAfterCommit(tx: Prisma.TransactionClient, id: string): void {
+    if (this.cache) afterCommit(tx, `period:${id}`, () => this.cache!.invalidatePeriod(id));
+  }
 
   /** Định vị kỳ từ tiêu chí trước khi gọi use-case sửa đã có khóa và audit
    * id là UUID tiêu chí, dto không nhận periodId nên không thể chuyển tiêu chí sang kỳ khác
@@ -70,6 +76,7 @@ export class CriteriaService {
   async create(periodId: string, dto: CreateCriterionDto, actorId: string) {
     this.assertPositiveScore(dto.maxScore);
     return this.prisma.$transaction(async (tx) => {
+    this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
     const period = await this.getEditablePeriod(tx, periodId);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, period.id);
@@ -97,6 +104,7 @@ export class CriteriaService {
    */
   async update(periodId: string, id: string, dto: UpdateCriterionDto, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
+    this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
     await this.getEditablePeriod(tx, periodId);
     const before = await tx.criterion.findUnique({ where: { id } });
@@ -117,6 +125,7 @@ export class CriteriaService {
    */
   async remove(periodId: string, id: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
+    this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
     await this.getEditablePeriod(tx, periodId);
     const criterion = await tx.criterion.findUnique({ where: { id }, select: { id: true, periodId: true, code: true, name: true, _count: { select: { children: true, scores: true } } } });

@@ -98,10 +98,10 @@ export class JwtAuthGuard implements CanActivate {
     const controller = context.getClass();
     const freshUser = Reflect.getMetadata(REQUIRE_FRESH_USER, context.getHandler()) === true
       || (typeof controller === "function" && Reflect.getMetadata(REQUIRE_FRESH_USER, controller) === true);
-    // Đường ghi, kiểm phiên và dữ liệu private được đánh dấu đều bỏ qua cache danh tính.
-    const cacheable = request.method === "GET" && !freshUser && !/\/auth(?:\/|$)/.test(request.originalUrl ?? "");
+    // Hook sau commit xóa quyền theo version dùng chung, kể cả ở replica khác.
+    const cacheable = !freshUser && !/\/auth(?:\/|$)/.test(request.originalUrl ?? "");
     const user = cacheable && this.cache
-      ? await this.cache.remember(`auth:${payload.sub}:${payload.ver}`, this.cache.ttl("auth"), readUser)
+      ? await this.cache.remember(`auth:${payload.sub}`, this.cache.ttl("auth"), readUser)
       : await readUser();
 
     if (!user?.isActive || user.credentialVersion !== payload.ver) {

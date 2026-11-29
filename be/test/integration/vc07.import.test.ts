@@ -65,6 +65,7 @@ test("VC07 import qua backend thật và PostgreSQL riêng", async () => {
   const { CredentialDispatchService } = await import(new URL("modules/notifications/credential-dispatch.service.js", distUrl).href);
   const { AllExceptionsFilter } = await import(new URL("common/filters/all-exceptions.filter.js", distUrl).href);
   const { createApiValidationPipe } = await import(new URL("common/pipes/api-validation.pipe.js", distUrl).href);
+  const { REDIS } = await import(new URL("common/redis/redis.module.js", distUrl).href);
   const app = await NestFactory.create(AppModule, { logger: false });
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalPipes(createApiValidationPipe());
@@ -172,6 +173,8 @@ test("VC07 import qua backend thật và PostgreSQL riêng", async () => {
     assert.equal(confirmed.body.unitsCreated, 34);
     const accounts = confirmed.body.accounts as Array<Record<string, unknown>>;
     assert.equal(accounts.length, 34);
+    const redis = app.get(REDIS);
+    if (redis) for (const account of accounts) assert.ok(Number(await redis.get(`ver:ns:{auth:${account.userId}}`)) >= 1, "Import xóa namespace danh tính sau commit");
     assert.equal(accounts.every((account) => account.email && (account.channels as Array<Record<string, unknown>>).some((item) => item.channel === "EMAIL" && item.status === "PENDING")), true);
     assert.equal(await prisma.user.count({ where: { username: { startsWith: `vc07-${suffix}-` } } }), 34);
     assert.equal(await prisma.unit.count({ where: { code: { startsWith: `VC07-${suffix}-` } } }), 34);

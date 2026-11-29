@@ -8,7 +8,9 @@ import { createApiValidationPipe } from "./common/pipes/api-validation.pipe.js";
 import { ApiSerializationInterceptor } from "./common/interceptors/api-serialization.interceptor.js";
 import helmet from "helmet";
 import express from "express";
-import { installHttpSecurity } from "./common/middleware/http-security.js";
+import { installHttpSecurity, redisRateLimitStore } from "./common/middleware/http-security.js";
+import { REDIS } from "./common/redis/redis.module.js";
+import type { Redis } from "ioredis";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -20,6 +22,7 @@ async function bootstrap(): Promise<void> {
   process.env.TZ = "UTC";
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const config = app.get(ConfigService);
+  const redis = app.get<Redis | null>(REDIS);
 
   // Helmet mặc định có "upgrade-insecure-requests" -> Swagger UI trên http://localhost
   // bị ép tải css/js qua https và hiện trang trắng. Bỏ directive đó và cho phép inline script.
@@ -38,7 +41,7 @@ async function bootstrap(): Promise<void> {
   installHttpSecurity(app.getHttpAdapter().getInstance(), {
     trustProxy: config.get<string>("TRUST_PROXY") || false,
     rateLimit: config.get<boolean>("RATE_LIMIT_ENABLED", true),
-  });
+  }, redis ? redisRateLimitStore(redis) : undefined);
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new ApiSerializationInterceptor());
   // Giới hạn parser được cài trước bộ lọc và pipe để lỗi đầu vào vẫn theo contract

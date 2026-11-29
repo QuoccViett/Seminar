@@ -17,7 +17,8 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
   /** Giữ status và cache header để kiểm quyền, không in token hoặc lỗi driver */
   async function get(path: string, token = h.adminToken) {
     const response = await fetch(`${h.base}/api/v1/${path}`, { headers: { authorization: `Bearer ${token}` } });
-    return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as DashboardResponse };
+    const raw = await response.text();
+    return { status: response.status, cache: response.headers.get("cache-control"), raw, body: JSON.parse(raw) as DashboardResponse };
   }
   try {
     const sample = await h.scenario(3, 100, [50, 35]);
@@ -29,9 +30,12 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal((await get(path("/leaderboard") + "&limit=2abc")).status, 400);
 
     /** Chấm thấp một ô trước khi hoàn tất lượt đầu; hồ sơ còn lại giữ điểm hòa để kiểm scoreRank */
+    const beforeReview = (await get(path("/leaderboard"))).raw;
     assert.equal((await h.request("PUT", `admin/evaluations/${sample.records[1].evaluationId}/scores/${sample.leaf1}/review`, h.adminToken, { adminScore: 10, adminComment: "Thiếu minh chứng hợp lệ" })).status, 200);
+    assert.notEqual((await get(path("/leaderboard"))).raw, beforeReview, "Thẩm định tăng version dashboard sau commit");
     await h.firstReview(sample.records[0].evaluationId);
     await h.firstReview(sample.records[1].evaluationId);
+    await h.firstReview(sample.records[2].evaluationId);
     // Kỳ fixture chuyển sang pha thẩm định cuối sau khi đã hoàn tất lượt đầu, đúng điều kiện API chốt
     await h.prisma.evaluationPeriod.update({ where: { id: sample.periodId }, data: { phase: "FINAL_REVIEW" } });
     for (const row of sample.records.slice(0, 2)) {
@@ -40,6 +44,7 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     }
 
     const overview = await get(path());
+    assert.equal((await get(path())).raw, overview.raw, "Snapshot dashboard cache-hit giống từng byte cache-miss");
     assert.equal(overview.status, 200); assert.equal(overview.cache, "no-store");
     assert.equal(overview.body.totalUnits, 3); assert.equal(overview.body.submittedCount, 3);
     assert.equal(overview.body.finalizedCount, 2); assert.equal(overview.body.officialResults.totalFinalScore, 130);
@@ -63,6 +68,9 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal((await get(`admin/dashboard/criteria-deductions/${sample.leaf1}?periodId=${other.periodId}`)).status, 404);
     assert.equal((await get(`admin/dashboard/criteria-deductions/sai-ma?periodId=${sample.periodId}`)).status, 400);
     assert.equal((await get(`admin/dashboard/criteria-deductions/${sample.leaf1}?periodId=${sample.periodId}`, sample.records[0].token)).status, 403);
+    // Đã làm nóng cache, use-case finalize phải xóa version ngay dù harness không cài HTTP middleware.
+    assert.equal((await h.request("POST", `admin/evaluations/${sample.records[2].evaluationId}/finalize`, h.adminToken, {})).status, 200);
+    assert.equal((await get(path())).body.finalizedCount, 3);
   } finally {
     await h.app.close();
   }

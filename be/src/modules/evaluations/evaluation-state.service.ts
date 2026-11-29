@@ -1,8 +1,10 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import type { Evaluation, EvaluationPeriod, Prisma } from "../../generated/prisma/client.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 
 /** Use-case trạng thái hồ sơ dùng chung cho API, chuyển giai đoạn và scheduler VC11
  * Bên gọi phải giữ khóa kỳ trước khóa hồ sơ, mọi dấu vết dùng cùng transaction
@@ -14,7 +16,12 @@ export class EvaluationStateService {
   constructor(
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
+
+  private invalidateAfterCommit(tx: Prisma.TransactionClient): void {
+    if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
+  }
 
   /** Caller đã khóa kỳ rồi các hồ sơ. Ghi trạng thái/history/audit/outbox theo lô,
    * cùng quy tắc với reconcile đơn; không gọi provider hoặc fanout từng người trong transaction.
@@ -23,6 +30,7 @@ export class EvaluationStateService {
     const initial = evaluations.filter((item) => item.status === "DRAFT" && period.publishedAt && period.selfEvalDeadline && now >= period.selfEvalDeadline);
     const supplement = evaluations.filter((item) => item.status === "SUPPLEMENT_REQUESTED" && item.supplementDeadline && now >= item.supplementDeadline);
     if (!initial.length && !supplement.length) return;
+    this.invalidateAfterCommit(tx);
     if (initial.length) await tx.evaluation.updateMany({ where: { id: { in: initial.map((item) => item.id) }, status: "DRAFT" }, data: { status: "PENDING_REVIEW", autoLockedAt: now, updatedAt: now } });
     if (supplement.length) await tx.evaluation.updateMany({ where: { id: { in: supplement.map((item) => item.id) }, status: "SUPPLEMENT_REQUESTED" }, data: { status: "SUPPLEMENT_EXPIRED", updatedAt: now } });
     const rows = [...initial.map((item) => ({ item, status: "PENDING_REVIEW", comment: "Đã hết thời gian tự chấm, hệ thống khóa hồ sơ để chờ duyệt" })),
@@ -71,6 +79,7 @@ export class EvaluationStateService {
    */
   async reconcileSupplement(tx: Prisma.TransactionClient, evaluation: Evaluation, period: EvaluationPeriod, now: Date): Promise<Evaluation> {
     if (evaluation.status !== "SUPPLEMENT_REQUESTED" || !evaluation.supplementDeadline || now < evaluation.supplementDeadline) return evaluation;
+    this.invalidateAfterCommit(tx);
     const after = await tx.evaluation.update({ where: { id: evaluation.id }, data: { status: "SUPPLEMENT_EXPIRED", updatedAt: now } });
     await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: evaluation.id, actorId: null, fromStatus: evaluation.status, toStatus: after.status, comment: "Đã hết thời gian bổ sung", createdAt: now } });
     await this.audit.record({ actorId: null, action: "AUTO_STATUS", entity: "Evaluation", entityId: evaluation.id, before: { status: evaluation.status }, after: { status: after.status } }, tx);
@@ -89,6 +98,7 @@ export class EvaluationStateService {
    * Dedupe theo hồ sơ/sự kiện giúp retry không tạo thêm delivery, không gọi provider trực tiếp
    */
   async pendingReview(tx: Prisma.TransactionClient, evaluation: Evaluation, now: Date, actorId: string | null, automatic: boolean): Promise<Evaluation> {
+    this.invalidateAfterCommit(tx);
     const after = await tx.evaluation.update({ where: { id: evaluation.id }, data: {
       status: "PENDING_REVIEW", updatedAt: now, ...(automatic ? { autoLockedAt: now } : { submittedAt: now }),
     } });
@@ -111,6 +121,7 @@ export class EvaluationStateService {
    * Không tự chốt kết quả hoặc mở thêm vòng bổ sung khi đã nộp
    */
   async submitSupplement(tx: Prisma.TransactionClient, evaluation: Evaluation, now: Date, actorId: string): Promise<Evaluation> {
+    this.invalidateAfterCommit(tx);
     const after = await tx.evaluation.update({ where: { id: evaluation.id }, data: { status: "SUPPLEMENT_SUBMITTED", supplementSubmittedAt: now, updatedAt: now } });
     await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: evaluation.id, actorId, fromStatus: evaluation.status, toStatus: after.status, comment: "Đơn vị đã nộp nội dung bổ sung", createdAt: now } });
     await this.audit.record({ actorId, action: "SUPPLEMENT_SUBMIT", entity: "Evaluation", entityId: evaluation.id, before: { status: evaluation.status }, after: { status: after.status, supplementSubmittedAt: now.toISOString() } }, tx);

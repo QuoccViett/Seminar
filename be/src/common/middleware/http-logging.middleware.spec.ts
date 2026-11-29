@@ -25,7 +25,7 @@ test("log HTTP chỉ ghi metadata cho phép", () => {
 
 test("lưu điểm giữ cache danh tính, sửa tài khoản vẫn thu hồi ngay dữ liệu quyền cũ", async () => {
   const cache = new RuntimeCache(new ConfigService());
-  const middleware = new HttpLoggingMiddleware(cache);
+  const middleware = new HttpLoggingMiddleware();
   (middleware as unknown as { logger: { log: () => void } }).logger.log = () => {};
   let role = "ADMIN"; let userReads = 0; let dashboardReads = 0;
   const user = () => cache.remember("auth:user:0", 5000, async () => { userReads++; return { role }; });
@@ -40,9 +40,11 @@ test("lưu điểm giữ cache danh tính, sửa tài khoản vẫn thu hồi ng
   assert.equal((await user()).role, "ADMIN"); assert.equal(userReads, 1);
   assert.equal(await dashboard(), 1, "Heartbeat không xóa cache dữ liệu không thay đổi");
   finish("/api/v1/evaluations/evaluation/scores/criterion/self");
+  await cache.invalidateBusiness(); // Hook của use-case chạy sau commit, không dựa vào sự kiện finish.
   assert.equal((await user()).role, "ADMIN"); assert.equal(userReads, 1);
   assert.equal(await dashboard(), 2);
   role = "UNIT";
+  await cache.invalidateUser("user");
   finish("/api/v1/users/user");
   assert.equal((await user()).role, "UNIT"); assert.equal(userReads, 2);
 });

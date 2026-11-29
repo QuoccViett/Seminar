@@ -329,3 +329,9 @@ GET chi tiết/tổng điểm đọc một snapshot JOIN và lấy giờ DB sau 
 Snapshot tổng điểm dùng `select` cho ID/parentId tiêu chí và criterionId/selfScore; không tải diễn giải, minh chứng hay người thẩm định. Metadata kỳ/hồ sơ và ngưỡng vẫn nằm trong cùng snapshot. Phép cộng/xếp loại Decimal và projection kết quả chốt dùng chung với đường chi tiết.
 
 Snapshot chi tiết không tải timestamp nội bộ của tiêu chí/score và chỉ chọn metadata minh chứng cần xuất API. Snapshot PUT lưu một ô lọc score theo criterionId sau khi đã khóa kỳ/hồ sơ; đọc tiêu chí đích/con trực tiếp để kiểm lá, giữ lịch đầy đủ để kiểm quyền, deadline và audit. Reconcile dùng metadata hồ sơ/kỳ, không phụ thuộc score; use-case nộp vẫn đọc toàn bộ score/minh chứng.
+
+### Cache phân tán Phase 2
+
+Không thêm bảng, migration hoặc quyền cho `seminar_app`; audit/history tiếp tục append-only. Khi bật Redis, chỉ cấu hình cây/ngưỡng đã công bố được tách khỏi snapshot hồ sơ và cache 10 phút theo kỳ. Phase, lịch và trạng thái hồ sơ vẫn đọc DB; thứ tự `lockPeriod` → khóa hồ sơ giữ nguyên, PUT một ô chỉ đưa tiêu chí đích/con vào context. Decimal/Date được phục hồi khi đọc L2 trước tính điểm; dashboard chỉ giữ JSON đã tuần tự hóa.
+
+Payload dùng `ns:{namespace}:v{global}.{version}:...`, lease `lock:...` có TTL 5 giây. Bộ đếm `ver:ns:{namespace}` tăng bằng INCR, là loại key duy nhất không có TTL. Xóa logic bằng version, không SCAN/KEYS. Prisma chạy hiệu ứng cache sau COMMIT, gộp cùng namespace trong transaction và loại bỏ khi rollback; enqueue, scheduler và thao tác HTTP đều dùng cùng cơ chế. Kết nối Redis phục hồi tăng epoch để vô hiệu hóa dữ liệu đã cache trước thời gian gián đoạn. Dữ liệu hồ sơ riêng, token và mật khẩu không được đưa vào cache hoặc metric.

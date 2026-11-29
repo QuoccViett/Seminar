@@ -9,6 +9,7 @@ import pg from "pg";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const artifacts = resolve(root, process.env.VC17_ARTIFACT_DIR ?? ".tmp/vc17-artifacts");
 const suites = [
+  ["phase2", "phase2_test", "PHASE2_TEST_DATABASE_URL", ["phase2.cache"]],
   ["vc03", "vc03_test", "VC03_TEST_DATABASE_URL", ["vc03.database", "vc03.auth"]],
   ["vc04", "vc04_test", "VC04_TEST_DATABASE_URL", ["vc04.management"]],
   ["vc05", "vc05_test_vc17", "VC05_TEST_DATABASE_URL", ["vc05.notifications"]],

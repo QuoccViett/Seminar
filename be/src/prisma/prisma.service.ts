@@ -4,6 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
 import { Pool } from "pg";
 import { MetricsService } from "../common/services/metrics.service.js";
+import { collectCommitEffects, clearCommitEffects } from "./commit-effects.js";
 
 @Injectable()
 export class PrismaService extends PrismaClient<{ adapter: PrismaPg; errorFormat: "minimal"; log: [{ emit: "event"; level: "query" }] }> implements OnModuleInit, OnModuleDestroy {
@@ -22,6 +23,18 @@ export class PrismaService extends PrismaClient<{ adapter: PrismaPg; errorFormat
     });
     metrics?.registerPool(pool);
     this.$on("query", (event) => metrics?.observeQuery(event.duration));
+    const transaction = this.$transaction.bind(this) as (input: unknown, options?: unknown) => Promise<unknown>;
+    // Prisma chỉ resolve sau COMMIT. Hiệu ứng cache tuyệt đối không chạy trong callback hoặc khi rollback.
+    Object.defineProperty(this, "$transaction", { value: async (input: unknown, options?: unknown) => {
+      if (typeof input !== "function") return transaction(input, options);
+      let effects: ReturnType<typeof collectCommitEffects> | undefined;
+      const result = await transaction(async (tx: object) => {
+        effects = collectCommitEffects(tx);
+        try { return await input(tx); } finally { clearCommitEffects(tx); }
+      }, options);
+      if (effects) await Promise.all([...effects.values()].map(effect => effect()));
+      return result;
+    } });
   }
 
   async onModuleInit(): Promise<void> {
