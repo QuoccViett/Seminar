@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import PDFDocument from "pdfkit";
 import { fileURLToPath } from "node:url";
-import { appraisalSections, reportDate, reportStatus, reportValue, scoreDetails, type AppraisalReportData, type GeneratedReport } from "./report-data.js";
+import { APPRAISAL_SCORE_HEADERS, appraisalScoreCells, appraisalSections, reportDate, reportStatus, reportValue, scoreDetails, type AppraisalReportData, type GeneratedReport } from "./report-data.js";
 
 /** Tạo PDF có font Noto Sans nhúng để đọc và trích xuất tiếng Việt trên máy không cài font
  * Dùng bố cục dòng chảy A4 để nội dung minh chứng hoặc nhận xét dài tự ngắt trang
@@ -32,6 +32,7 @@ export class PdfReportGenerator {
       const sections = appraisalSections(data);
       for (const line of sections.heading) this.line(doc, line);
       this.heading(doc, "CHI TIẾT TIÊU CHÍ");
+      this.scoreTable(doc, data);
       for (const score of data.scores) {
         this.heading(doc, `${score.code} — ${score.name}`, score.isGroup ? 12 : 10);
         if (!score.isGroup) {
@@ -47,10 +48,7 @@ export class PdfReportGenerator {
       this.heading(doc, "NHẬN XÉT VÀ PHẢN HỒI");
       if (!data.feedbacks.length) this.line(doc, "Chưa có phản hồi");
       for (const feedback of data.feedbacks) this.line(doc, `${reportDate(feedback.createdAt)} — ${feedback.authorName} (${feedback.type}): ${feedback.content}`);
-      this.heading(doc, "XÁC NHẬN");
-      this.line(doc, "ĐẠI DIỆN ĐƠN VỊ                                      BAN THANH NIÊN");
-      this.line(doc, "(Ký, ghi rõ họ tên)                                      (Ký, ghi rõ họ tên)");
-      doc.moveDown(3);
+      this.signatures(doc);
       this.line(doc, "Mẫu làm việc phục vụ đồ án, đối chiếu lại khi có mẫu hành chính chính thức");
       doc.end();
     } catch {
@@ -58,6 +56,53 @@ export class PdfReportGenerator {
       doc.destroy(new Error("Không thể tạo nội dung PDF tiếng Việt"));
     }
     return { buffer: await finished, contentType: "application/pdf", extension: "pdf" };
+  }
+
+  /** Bảng sáu cột như Word; lặp tiêu đề khi sang trang và để PDFKit wrap ô dài. */
+  private scoreTable(doc: PDFKit.PDFDocument, data: AppraisalReportData): void {
+    const left = doc.page.margins.left;
+    const width = doc.page.width - left - doc.page.margins.right;
+    const columns = [0.10, 0.38, 0.10, 0.13, 0.14, 0.15].map((ratio) => ratio * width);
+    const bottom = () => doc.page.height - doc.page.margins.bottom;
+    const height = (values: string[], bold = false) => {
+      doc.font(bold ? "ReportBold" : "Report").fontSize(9);
+      return Math.max(...values.map((value, index) => doc.heightOfString(value, { width: columns[index] - 8 }))) + 10;
+    };
+    const draw = (values: string[], header = false, bold = false) => {
+      doc.table({ position: { x: left, y: doc.y }, maxWidth: width, columnStyles: columns,
+        defaultStyle: { border: 0.5, padding: 4 },
+        data: [values.map((text) => ({ text, font: { src: header || bold ? "ReportBold" : "Report", size: 9 }, ...(header ? { type: "TH" as const, backgroundColor: "#D9EAF7" } : {}) }))],
+      });
+    };
+    const headerHeight = height(APPRAISAL_SCORE_HEADERS, true);
+    const firstHeight = data.scores.length ? height(appraisalScoreCells(data.scores[0]), data.scores[0].isGroup) : 0;
+    if (doc.y + headerHeight + firstHeight > bottom()) doc.addPage();
+    draw(APPRAISAL_SCORE_HEADERS, true);
+    for (const score of data.scores) {
+      const cells = appraisalScoreCells(score);
+      if (doc.y + height(cells, score.isGroup) > bottom()) {
+        doc.addPage();
+        draw(APPRAISAL_SCORE_HEADERS, true);
+      }
+      draw(cells, false, score.isGroup);
+    }
+    doc.x = left;
+    doc.font("Report").fontSize(10).moveDown(0.5);
+  }
+
+  /** Giữ khối ký trên cùng trang, định vị hai cột theo lề thay cho khoảng trắng. */
+  private signatures(doc: PDFKit.PDFDocument): void {
+    if (doc.y + 150 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    this.heading(doc, "XÁC NHẬN");
+    const left = doc.page.margins.left;
+    const half = (doc.page.width - left - doc.page.margins.right) / 2;
+    const top = doc.y;
+    doc.font("ReportBold").fontSize(10).text("ĐẠI DIỆN ĐƠN VỊ", left, top, { width: half, align: "left" });
+    doc.text("BAN THANH NIÊN", left + half, top, { width: half, align: "right" });
+    doc.font("Report").text("(Ký, ghi rõ họ tên)", left, top + 24, { width: half, align: "left" });
+    doc.text("(Ký, ghi rõ họ tên)", left + half, top + 24, { width: half, align: "right" });
+    doc.x = left;
+    doc.y = top + 105;
   }
 
   /** Giữ tiêu đề gần nội dung kế tiếp, chỉ chủ động sang trang khi khoảng trống không đủ */

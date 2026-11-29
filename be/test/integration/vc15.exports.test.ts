@@ -82,11 +82,12 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.match(file.response.headers.get("content-type")!, /spreadsheetml/);
       assert.match(file.response.headers.get("content-disposition")!, /filename\*=UTF-8/);
       const workbook = await readReportExcel(file.bytes); const sheet = workbook.getWorksheet("Tổng hợp")!;
-      assert.equal(sheet.rowCount, 11); assert.equal(sheet.getCell("C8").value, "=Đơn vị tiếng Việt có dấu");
+      assert.equal(sheet.rowCount, 16); assert.equal(sheet.getCell("C8").value, "=Đơn vị tiếng Việt có dấu");
       assert.equal(sheet.getCell("C8").type, 3); assert.equal(sheet.getCell("E8").value, 85); assert.equal(sheet.getCell("F8").value, 84); assert.equal(sheet.getCell("G8").value, 84);
       assert.equal(sheet.getCell("H8").value, 84); assert.equal(sheet.getCell("I8").value, "Tốt");
       assert.equal(sheet.getCell("G9").value, null); assert.equal(sheet.getCell("I9").value, null);
       assert.equal(sheet.getCell("E11").value, 255); assert.equal(sheet.getCell("F11").value, 254); assert.equal(sheet.getCell("G11").value, 84);
+      assert.equal(sheet.getCell("A14").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G14").value, "BAN THANH NIÊN");
       assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "1:7");
       assert.equal((sheet.getCell("I8").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FF12AB34");
       assert.equal(sheet.getCell("C8").font.name, "Times New Roman");

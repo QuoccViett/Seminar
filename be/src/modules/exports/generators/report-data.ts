@@ -67,6 +67,13 @@ export function reportStatus(value: string | null): string {
 /** Chuẩn hóa số để trình bày trong văn bản, giữ null khác với điểm không */
 export function reportValue(value: number | string | null): string { return value === null ? "Chưa có" : String(value); }
 
+export const APPRAISAL_SCORE_HEADERS = ["Mã", "Tiêu chí", "Tối đa", "Tự chấm", "Thẩm định", "Chênh lệch"];
+
+/** Hai định dạng dùng cùng cột điểm; nhóm để trống điểm, số 0 khác chưa chấm. */
+export function appraisalScoreCells(score: AppraisalScoreRow): string[] {
+  return [score.code, score.name, ...(score.isGroup ? ["", "", "", ""] : [String(score.maxScore), reportValue(score.selfScore), reportValue(score.adminScore), score.selfScore !== null && score.adminScore !== null ? String(Number((score.adminScore - score.selfScore).toFixed(2))) : "Chưa có"])];
+}
+
 /** Tạo các dòng diễn giải chi tiết cho một tiêu chí lá để PDF và Word không bỏ sót nội dung
  * Có baseline thì hiển thị điểm trước bổ sung, không đưa JSON thô hoặc đường dẫn minh chứng vào tệp
  */

@@ -84,3 +84,39 @@ test("form sửa chặn điểm con vượt cha tại lưu, cho phép sửa về
   fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
   await waitFor(() => expect(criteriaService.updateCriteria).toHaveBeenCalledWith("period", "child", expect.objectContaining({ maxScore: 10, parentId: "parent" })));
 });
+
+test("form thêm tiêu chí cha chặn vượt điểm kỳ và tổng các cha, nhận đúng phần điểm còn lại", async () => {
+  criteriaService.getCriteria.mockResolvedValue([{ ...tree[0], maxScore: 6 }]);
+  criteriaService.createCriteria.mockResolvedValue({ id: "new" });
+  await openCriteria();
+  fireEvent.click(screen.getByRole("button", { name: /Thêm tiêu chí/u }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Mã tiêu chí"), { target: { value: "2" } });
+  fireEvent.change(dialog.getByLabelText("Tên tiêu chí"), { target: { value: "Cha mới" } });
+  fireEvent.change(dialog.getByLabelText("Điểm tối đa"), { target: { value: "11" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
+  expect(await dialog.findByText("Điểm tối đa của tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá")).toBeInTheDocument();
+  expect(criteriaService.createCriteria).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("Điểm tối đa"), { target: { value: "5" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
+  expect(await dialog.findByText("Tổng điểm tối đa các tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá")).toBeInTheDocument();
+  expect(criteriaService.createCriteria).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("Điểm tối đa"), { target: { value: "4" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
+  await waitFor(() => expect(criteriaService.createCriteria).toHaveBeenCalledWith("period", expect.objectContaining({ maxScore: 4, parentId: null })));
+});
+
+test("form sửa tiêu chí cha chặn tổng các cha vượt điểm kỳ, không cộng trùng node đang sửa", async () => {
+  criteriaService.getCriteria.mockResolvedValue([{ ...tree[0], maxScore: 6 }, { id: "other", code: "2", name: "Cha khác", parentId: null, maxScore: 4 }]);
+  criteriaService.updateCriteria.mockResolvedValue({ id: "parent" });
+  await openCriteria();
+  fireEvent.click(screen.getByRole("button", { name: "Sửa tiêu chí 1" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Điểm tối đa"), { target: { value: "7" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
+  expect(await dialog.findByText("Tổng điểm tối đa các tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá")).toBeInTheDocument();
+  expect(criteriaService.updateCriteria).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("Điểm tối đa"), { target: { value: "6" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu tiêu chí" }));
+  await waitFor(() => expect(criteriaService.updateCriteria).toHaveBeenCalledWith("period", "parent", expect.objectContaining({ maxScore: 6, parentId: null })));
+});

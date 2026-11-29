@@ -17,7 +17,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
   const prisma = {
     $queryRaw: async () => [],
     $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
-    evaluationPeriod: { findUnique: async () => ({ id: periodId, publishedAt: null, selfEvalStart: opening }) },
+    evaluationPeriod: { findUnique: async () => ({ id: periodId, publishedAt: null, selfEvalStart: opening, maxTotalScore: new Prisma.Decimal(100) }) },
     criterion: {
       findMany: async () => { reads += 1; return [{ id: "leaf-1", parentId: null, sortOrder: 1 }]; },
       create: async (args: Record<string, unknown>) => { writes.push(args); return { id: "criterion-1", ...(args.data as object) }; },
@@ -143,4 +143,46 @@ test("cho phép lưu từng phần, bằng điểm cha, số lẻ và sửa khô
   await service.update(periodId, "child", { parentId: null, maxScore: 1 }, "admin");
   assert.equal(writes.length, 4);
   assert.equal(audits.length, 4);
+});
+
+test("thêm, sửa hoặc chuyển thành tiêu chí gốc không được vượt ngân sách điểm kỳ", async () => {
+  const nodes = [
+    { id: "root", parentId: null, maxScore: new Prisma.Decimal(60) },
+    { id: "other", parentId: null, maxScore: new Prisma.Decimal(30) },
+    { id: "child", parentId: "root", maxScore: new Prisma.Decimal(20) },
+  ].map((node) => ({ ...node, periodId }));
+  for (const [id, dto] of [
+    [null, { maxScore: 100.01 }],
+    [null, { maxScore: 10.01 }],
+    ["root", { maxScore: 70.01 }],
+    ["child", { parentId: null, maxScore: 10.01 }],
+  ] as const) {
+    const { service, writes, audits } = makeService({
+      findMany: async () => nodes,
+      findUnique: async ({ where }: { where: { id: string } }) => nodes.find((node) => node.id === where.id) ?? null,
+      update: async (args: Record<string, unknown>) => { writes.push(args); return {}; },
+    });
+    await assert.rejects(id ? service.update(periodId, id, dto, "admin") : service.create(periodId, { code: "new", name: "Cha mới", sortOrder: 1, ...dto }, "admin"), (error: unknown) => {
+      const response = (error as { getResponse(): { message: string; details: { field: string }[] } }).getResponse();
+      return /tiêu chí cha không được vượt tổng điểm tối đa/u.test(response.message) && response.details[0].field === "maxScore";
+    });
+    assert.equal(writes.length, 0);
+    assert.equal(audits.length, 0);
+  }
+  const { service, writes } = makeService({
+    findMany: async () => nodes,
+    findUnique: async ({ where }: { where: { id: string } }) => nodes.find((node) => node.id === where.id) ?? null,
+    update: async (args: { where: { id: string }; data: object }) => { writes.push(args); return { ...nodes.find((node) => node.id === args.where.id), ...args.data }; },
+  });
+  await service.create(periodId, { code: "new", name: "Cha mới", maxScore: 10, sortOrder: 1 }, "admin");
+  await service.update(periodId, "root", { maxScore: 70 }, "admin");
+  await service.update(periodId, "child", { parentId: null, maxScore: 10 }, "admin");
+  assert.equal(writes.length, 3, "Không cộng trùng node sửa hoặc điểm các cấp con vào ngân sách gốc");
+});
+
+test("điểm gốc 0,1 + 0,2 bằng tổng kỳ 0,3 được lưu bằng Decimal", async () => {
+  const { service, prisma, writes } = makeService({ findMany: async () => [{ id: "root", parentId: null, maxScore: new Prisma.Decimal("0.1") }] });
+  prisma.evaluationPeriod.findUnique = async () => ({ id: periodId, publishedAt: null, selfEvalStart: opening, maxTotalScore: new Prisma.Decimal("0.3") });
+  await service.create(periodId, { code: "new", name: "Cha mới", maxScore: 0.2, sortOrder: 1 }, "admin");
+  assert.equal(writes.length, 1);
 });

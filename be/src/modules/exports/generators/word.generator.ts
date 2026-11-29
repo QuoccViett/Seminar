@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
-import { appraisalSections, reportDate, reportStatus, reportValue, scoreDetails, type AppraisalReportData, type GeneratedReport } from "./report-data.js";
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Tab, Table, TableCell, TableRow, TabStopType, TextRun, WidthType } from "docx";
+import { APPRAISAL_SCORE_HEADERS, appraisalScoreCells, appraisalSections, reportDate, reportStatus, scoreDetails, type AppraisalReportData, type GeneratedReport } from "./report-data.js";
 
 /** Tạo biên bản Word từ cùng snapshot với PDF, chỉ dựng cấu trúc OOXML và không chèn HTML */
 @Injectable()
@@ -11,8 +11,8 @@ export class WordReportGenerator {
   async generateAppraisal(data: AppraisalReportData): Promise<GeneratedReport> {
     const sections = appraisalSections(data);
     const scoreRows = [
-      this.row(["Mã", "Tiêu chí", "Tối đa", "Tự chấm", "Thẩm định", "Chênh lệch"], true),
-      ...data.scores.map((score) => this.row([score.code, score.name, ...(score.isGroup ? ["", "", "", ""] : [String(score.maxScore), reportValue(score.selfScore), reportValue(score.adminScore), score.selfScore !== null && score.adminScore !== null ? String(Number((score.adminScore - score.selfScore).toFixed(2))) : "Chưa có"])])),
+      this.row(APPRAISAL_SCORE_HEADERS, true),
+      ...data.scores.map((score) => this.row(appraisalScoreCells(score))),
     ];
     const document = new Document({
       creator: data.period.createdByName, title: "Biên bản thẩm định kết quả thi đua",
@@ -32,12 +32,22 @@ export class WordReportGenerator {
         ...(data.histories.length ? data.histories.map((history) => new Paragraph(`${reportDate(history.createdAt)} — ${history.actorName}: ${reportStatus(history.fromStatus)} → ${reportStatus(history.toStatus)}; ${history.comment ?? "Không có ghi chú"}`)) : [new Paragraph("Chưa có lịch sử chuyển trạng thái")]),
         new Paragraph({ text: "NHẬN XÉT VÀ PHẢN HỒI", heading: HeadingLevel.HEADING_1 }),
         ...(data.feedbacks.length ? data.feedbacks.map((feedback) => new Paragraph(`${reportDate(feedback.createdAt)} — ${feedback.authorName} (${feedback.type}): ${feedback.content}`)) : [new Paragraph("Chưa có phản hồi")]),
-        new Paragraph({ text: "XÁC NHẬN", heading: HeadingLevel.HEADING_1 }),
-        new Table({ rows: [this.row(["ĐẠI DIỆN ĐƠN VỊ", "BAN THANH NIÊN"], true), this.row(["(Ký, ghi rõ họ tên)", "(Ký, ghi rõ họ tên)"]), this.row(["", ""]), this.row(["", ""])], width: { size: 100, type: WidthType.PERCENTAGE } }),
+        new Paragraph({ text: "XÁC NHẬN", heading: HeadingLevel.HEADING_1, keepNext: true }),
+        this.signatureLine("ĐẠI DIỆN ĐƠN VỊ", "BAN THANH NIÊN", true),
+        this.signatureLine("(Ký, ghi rõ họ tên)", "(Ký, ghi rõ họ tên)"),
         new Paragraph("Mẫu làm việc phục vụ đồ án, đối chiếu lại khi có mẫu hành chính chính thức"),
       ] }],
     });
     return { buffer: await Packer.toBuffer(document), contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
+  }
+
+  /** Tab phải theo bề rộng trang A4, hai bên sát lề và không tạo bảng ký tên. */
+  private signatureLine(left: string, right: string, bold = false): Paragraph {
+    return new Paragraph({
+      tabStops: [{ type: TabStopType.RIGHT, position: 10206 }],
+      keepNext: true, spacing: { after: bold ? 100 : 1200 },
+      children: [new TextRun({ text: left, bold }), new TextRun({ children: [new Tab(), right], bold })],
+    });
   }
 
   /** Dựng một hàng bảng bằng văn bản thuần và đánh dấu header lặp cho bảng dài

@@ -44,6 +44,21 @@ export class ExcelReportGenerator {
     sheet.getRow(7).height = 42;
     sheet.getRow(7).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9EAF7" } };
     sheet.autoFilter = { from: "A7", to: `L${Math.max(7, data.rows.length + 7)}` };
+    sheet.addRow([]);
+    const confirmation = sheet.addRow(["XÁC NHẬN"]);
+    sheet.mergeCells(confirmation.number, 1, confirmation.number, 12);
+    confirmation.font = { name: "Times New Roman", size: 11, bold: true };
+    const signature = sheet.addRow(["ĐẠI DIỆN ĐƠN VỊ", "", "", "", "", "", "BAN THANH NIÊN"]);
+    const hint = sheet.addRow(["(Ký, ghi rõ họ tên)", "", "", "", "", "", "(Ký, ghi rõ họ tên)"]);
+    for (const row of [signature, hint]) {
+      sheet.mergeCells(row.number, 1, row.number, 6);
+      sheet.mergeCells(row.number, 7, row.number, 12);
+      row.font = { name: "Times New Roman", size: 11, bold: row === signature, italic: row === hint };
+      row.getCell(1).alignment = { horizontal: "left", vertical: "middle" };
+      row.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
+      row.height = 22;
+    }
+    sheet.addRow([]).height = 65;
     sheet.pageSetup.printArea = `A1:L${sheet.rowCount}`;
     const notes = workbook.addWorksheet("Chú giải");
     notes.columns = [{ width: 34 }, { width: 100 }];
