@@ -1,0 +1,15 @@
+{
+  "node": "v22.23.5",
+  "platform": "linux",
+  "arch": "x64",
+  "cpus": 4,
+  "memoryBytes": 16463380480,
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "k6Image": "grafana/k6:2.4.0",
+  "currentCommit": "dadfc411fd06e8e001a2b2fff12ef681029dbe3e",
+  "baselineCommit": "a5f9a89462a148fb3d1e4c2aeb91798ba5ade298",
+  "model": "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút",
+  "rateLimit": true,
+  "pool": 20,
+  "authCacheTtlMs": 5000
+}
