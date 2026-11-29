@@ -214,3 +214,7 @@
 ### Cache và rate limit Phase 2
 
 Không thêm endpoint. Có `REDIS_URL`, bộ đếm rate limit dùng chung giữa backend; vượt hạn mức tổng vẫn trả `429 RATE_LIMITED`. Redis lỗi limiter cho qua và cache đọc DB. Danh tính cache 60 giây cho đọc/ghi, bỏ qua trên `/auth` và `RequireFreshUser`; các use-case đổi quyền/khóa tài khoản/khóa đơn vị/đổi hoặc reset mật khẩu xóa version sau commit. Dashboard ADMIN cache JSON 15 giây, chuẩn hóa query và xóa sau thay đổi hồ sơ; chuông cache riêng từng user 15 giây, xóa sau enqueue/fanout/đọc. Không cache nội dung hồ sơ riêng của đơn vị. TTL auth/dashboard có thể đặt 0 để tắt, tối đa 60000 ms.
+
+### Phase 3: báo cáo và lịch nền
+
+`POST /api/v1/admin/reports/exports` giữ payload và metadata trả về, xử lý bằng worker khi có Redis/queue. Thêm `504 REPORT_EXPORT_TIMEOUT`: job tiếp tục, kiểm danh sách sau; `503 REPORT_QUEUE_UNAVAILABLE`: Redis/hàng đợi chưa sẵn sàng. Các API danh sách/metadata/tải không đổi. Tám cronjob là BullMQ Job Schedulers trong tiến trình worker, không tạo API công khai mới. Không Redis giữ chế độ inline.

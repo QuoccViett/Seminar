@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, InternalServerErrorException, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable, InternalServerErrorException, NotFoundException, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { randomUUID } from "node:crypto";
@@ -12,10 +12,12 @@ import { PdfReportGenerator } from "./generators/pdf.generator.js";
 import { WordReportGenerator } from "./generators/word.generator.js";
 import { ReportSnapshotService } from "./report-snapshot.service.js";
 import { ReportStorageService } from "./report-storage.service.js";
+import { JobsService, type ReportJob } from "../../common/jobs/jobs.service.js";
+import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 type ExportRecord = {
   id: string; periodId: string; evaluationId: string | null; reportType: string; format: string;
-  fileName: string | null; sizeBytes: bigint | null; createdById: string; createdAt: Date;
+  fileName: string | null; sizeBytes: bigint | null; createdById: string; createdAt: Date; storagePath?: string;
 };
 
 /** Điều phối snapshot, generator, kho private và metadata/audit của lần xuất đồng bộ
@@ -36,12 +38,14 @@ export class ExportsService implements OnModuleInit, OnModuleDestroy {
     @Inject(ReportSnapshotService) private readonly snapshot: ReportSnapshotService,
     @Inject(ReportStorageService) private readonly storage: ReportStorageService,
     @Inject(JwtService) private readonly jwt: JwtService,
+    @Optional() @Inject(JobsService) private readonly jobs?: JobsService,
   ) {}
 
   /** Dọn sau khởi động và mỗi giờ để phục hồi tệp mồ côi sau crash hoặc lỗi bù xóa
    * Timer không giữ tiến trình sống và lỗi dọn không làm hỏng một lần xuất hợp lệ
    */
   onModuleInit(): void {
+    if (!legacyJobsEnabled(this.config)) return;
     void this.cleanupOrphans().catch(() => undefined);
     this.cleanupTimer = setInterval(() => { void this.cleanupOrphans().catch(() => undefined); }, 3600000);
     this.cleanupTimer.unref();
@@ -63,6 +67,32 @@ export class ExportsService implements OnModuleInit, OnModuleDestroy {
    */
   async create(actorId: string, dto: CreateReportExportDto) {
     this.validateScope(dto);
+    if (this.jobs?.enabled) {
+      await this.validateQueueScope(actorId, dto);
+      const result = await this.jobs.exportReport({ exportId: randomUUID(), actorId, dto });
+      return this.findOne(result.id, actorId);
+    }
+    const result = await this.generate({ exportId: randomUUID(), actorId, dto });
+    return this.findOne(result.id, actorId);
+  }
+
+  /** Kiểm quyền và phạm vi bằng truy vấn nhẹ trước khi đưa công việc vào Redis. */
+  private async validateQueueScope(actorId: string, dto: CreateReportExportDto): Promise<void> {
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { role: true, isActive: true } });
+    if (!actor?.isActive || actor.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên đang hoạt động được xuất báo cáo" });
+    if (!await this.prisma.evaluationPeriod.findUnique({ where: { id: dto.periodId }, select: { id: true } })) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy kỳ đánh giá" });
+    if (dto.evaluationId) {
+      const evaluation = await this.prisma.evaluation.findUnique({ where: { id: dto.evaluationId }, select: { periodId: true } });
+      if (!evaluation) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ đánh giá" });
+      if (evaluation.periodId !== dto.periodId) throw new BadRequestException({ code: "BUSINESS_RULE_VIOLATION", message: "Hồ sơ không thuộc kỳ đánh giá đã chọn" });
+    }
+  }
+
+  /** Worker giữ exportId ổn định; retry sau commit trả ngay bản ghi đã hoàn tất. */
+  async generate({ exportId: id, actorId, dto }: ReportJob): Promise<{ id: string }> {
+    const existing = await this.prisma.reportExport?.findUnique({ where: { id } });
+    if (existing) return { id: existing.id };
+    this.validateScope(dto);
     const snapshot = await this.snapshot.read(dto, actorId);
     let generated;
     try {
@@ -70,14 +100,18 @@ export class ExportsService implements OnModuleInit, OnModuleDestroy {
         : dto.format === "PDF" ? await this.pdf.generateAppraisal(snapshot.data) : await this.word.generateAppraisal(snapshot.data);
       if (!generated.buffer.length || generated.buffer.length > 32 * 1024 * 1024) throw new Error("Dung lượng báo cáo không hợp lệ");
     } catch { throw new InternalServerErrorException({ code: "INTERNAL_ERROR", message: "Không thể tạo nội dung báo cáo" }); }
-    const id = randomUUID();
     const prefix = dto.reportType === "SUMMARY_ALL_UNITS" ? "summary-all-units" : "unit-appraisal-minutes";
     const fileName = `${prefix}-${snapshot.data.period.year}.${generated.extension}`;
-    const key = `${dto.periodId}/${id}-${fileName}`;
+    // Mỗi lần thử có tệp riêng; crash trước COMMIT không chặn retry bằng tệp còn sót.
+    const key = `${dto.periodId}/${randomUUID()}-${fileName}`;
     await this.storage.put(key, generated.buffer);
     let record: ExportRecord;
     try {
       record = await this.prisma.$transaction(async (tx) => {
+        // Khóa theo exportId chống hai worker hoàn tất cùng một job bị stalled.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
+        const completed = await tx.reportExport.findUnique({ where: { id } });
+        if (completed) return completed;
         const saved = await tx.reportExport.create({ data: { id, periodId: dto.periodId, evaluationId: dto.evaluationId ?? null, reportType: dto.reportType, format: dto.format, storagePath: key, fileName, sizeBytes: BigInt(generated.buffer.length), createdById: actorId, createdAt: snapshot.data.period.generatedAt } });
         await this.audit.record({ actorId, action: "REPORT_EXPORTED", entity: "ReportExport", entityId: id, after: { periodId: dto.periodId, evaluationId: dto.evaluationId ?? null, reportType: dto.reportType, format: dto.format, fileName, sizeBytes: generated.buffer.length } }, tx);
         return saved;
@@ -86,7 +120,8 @@ export class ExportsService implements OnModuleInit, OnModuleDestroy {
       await this.storage.remove(key).catch(() => undefined);
       throw new InternalServerErrorException({ code: "INTERNAL_ERROR", message: "Không thể lưu thông tin báo cáo vừa tạo" });
     }
-    return this.metadata(record, actorId);
+    if (record.storagePath !== key) await this.storage.remove(key).catch(() => undefined);
+    return { id: record.id };
   }
 
   /** Áp quy tắc loại/định dạng và evaluationId cho cả controller lẫn caller nội bộ

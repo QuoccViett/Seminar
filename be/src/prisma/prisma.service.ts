@@ -5,13 +5,15 @@ import { PrismaClient } from "../generated/prisma/client.js";
 import { Pool } from "pg";
 import { MetricsService } from "../common/services/metrics.service.js";
 import { collectCommitEffects, clearCommitEffects } from "./commit-effects.js";
+import { JobsService } from "../common/jobs/jobs.service.js";
 
 @Injectable()
 export class PrismaService extends PrismaClient<{ adapter: PrismaPg; errorFormat: "minimal"; log: [{ emit: "event"; level: "query" }] }> implements OnModuleInit, OnModuleDestroy {
   /** Tạo kết nối PostgreSQL từ cấu hình và yêu cầu mỗi phiên dùng múi giờ UTC
    * Dữ liệu lịch được xử lý nhất quán giữa các môi trường có múi giờ máy khác nhau
    */
-  constructor(@Inject(ConfigService) configService: ConfigService, @Optional() @Inject(MetricsService) metrics?: MetricsService) {
+  constructor(@Inject(ConfigService) configService: ConfigService, @Optional() @Inject(MetricsService) metrics?: MetricsService,
+    @Optional() @Inject(JobsService) private readonly jobs?: JobsService) {
     const pool = new Pool({ connectionString: configService.getOrThrow<string>("DATABASE_URL"), options: "-c timezone=UTC",
       max: configService.get<number>("DB_POOL_MAX") ?? 20, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 });
     super({
@@ -42,6 +44,7 @@ export class PrismaService extends PrismaClient<{ adapter: PrismaPg; errorFormat
   }
 
   async onModuleDestroy(): Promise<void> {
+    await this.jobs?.drain();
     await this.$disconnect();
   }
 }

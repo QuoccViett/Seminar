@@ -20,4 +20,6 @@ export const ERROR_MESSAGES: Record<string, string> = {
   [ERROR_CODES.DATABASE_UNAVAILABLE]: "Chưa thể kết nối cơ sở dữ liệu. Vui lòng thử lại sau.",
   [ERROR_CODES.INTERNAL_ERROR]: "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.",
   [ERROR_CODES.STORAGE_UNAVAILABLE]: "Kho tệp chưa sẵn sàng, vui lòng thử lại sau.",
+  [ERROR_CODES.REPORT_QUEUE_UNAVAILABLE]: "Hàng đợi xuất báo cáo chưa sẵn sàng, vui lòng thử lại.",
+  [ERROR_CODES.REPORT_EXPORT_TIMEOUT]: "Báo cáo đang tiếp tục được xử lý. Vui lòng kiểm tra lại danh sách báo cáo sau.",
 };

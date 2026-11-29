@@ -183,6 +183,9 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.equal(await service.cleanupOrphans(), 0);
       assert.equal(await service.cleanupOrphans(new Date(Date.now() + 2 * 86400000)), 1);
       await assert.rejects(storage.get(orphan));
+      // Các retry queue có backoff có thể vượt TTL tải 120 giây; xin URL mới như FE.
+      excel = (await request("GET", `${exportsPath}/${excel.id}`)).body;
+      word = (await request("GET", `${exportsPath}/${word.id}`)).body;
       assert.equal((await download(excel)).response.status, 200);
       await storage.remove((await h.prisma.reportExport.findUniqueOrThrow({ where: { id: word.id } })).storagePath);
       assert.equal((await download(word)).response.status, 404);
@@ -199,6 +202,33 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       const sheet = (await readReportExcel((await download(final)).bytes)).getWorksheet("Tổng hợp")!;
       assert.equal(sheet.getCell("G9").value, 85.01); assert.equal(sheet.getCell("H9").value, 85.01); assert.equal(sheet.getCell("I9").value, "Xuất sắc");
       assert.equal(sheet.getCell("G10").value, 85); assert.equal(sheet.getCell("I10").value, "Tốt");
+    });
+    await t.test("retry và hai worker dùng cùng exportId chỉ ghi một bản và một audit", async () => {
+      const exportId = randomUUID();
+      const data = { exportId, actorId: h.adminId, dto: { periodId: sample.periodId, reportType: "SUMMARY_ALL_UNITS", format: "XLSX" } } as const;
+      const results = await Promise.all([service.generate(data), service.generate(data)]);
+      assert.deepEqual(results, [{ id: exportId }, { id: exportId }]);
+      assert.deepEqual(await service.generate(data), { id: exportId });
+      assert.equal(await h.prisma.reportExport.count({ where: { id: exportId } }), 1);
+      assert.equal(await h.prisma.auditLog.count({ where: { entityId: exportId, action: "REPORT_EXPORTED" } }), 1);
+      const metadata = await service.findOne(exportId, h.adminId);
+      const response = await fetch(`${h.base}${metadata.downloadUrl}`, { headers: { authorization: `Bearer ${h.adminToken}` } });
+      assert.equal(response.status, 200);
+    });
+
+    if (h.reportWorker) await t.test("hết hạn chờ trả 504 nhưng job hoàn tất và xuất hiện sau khi worker tiếp tục", async () => {
+      const oldWait = config.get<number>("REPORT_EXPORT_WAIT_MS");
+      await h.reportWorker!.pause(); config.set("REPORT_EXPORT_WAIT_MS", 100);
+      const before = await h.prisma.reportExport.count();
+      try {
+        const pending = await request("POST", exportsPath, { periodId: sample.periodId, reportType: "SUMMARY_ALL_UNITS", format: "XLSX" });
+        assert.equal(pending.status, 504); assert.equal(pending.body.code, "REPORT_EXPORT_TIMEOUT");
+        assert.match(pending.body.message, /tiếp tục/);
+        assert.equal(await h.prisma.reportExport.count(), before);
+        h.reportWorker!.resume();
+        for (let attempt = 0; attempt < 100 && await h.prisma.reportExport.count() === before; attempt++) await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal(await h.prisma.reportExport.count(), before + 1);
+      } finally { config.set("REPORT_EXPORT_WAIT_MS", oldWait); h.reportWorker!.resume(); }
     });
   } finally { await h.app.close(); }
 });

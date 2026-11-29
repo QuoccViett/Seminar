@@ -34,7 +34,7 @@ export interface Vc12Payload {
  */
 export async function createVc12Harness(database = { url: process.env.VC12_TEST_DATABASE_URL, name: "vc12_test" }) {
   const url = database.url;
-  assert.ok(["phase2_test", "vc12_test", "vc13_test", "vc14_test", "vc15_test", "vc16_test", "vc17_test", "vc17_accounts_test"].includes(database.name) && url && new URL(url).pathname === `/${database.name}` && ["localhost", "127.0.0.1"].includes(new URL(url).hostname), "Cần database local kiểm thử VC12–VC17 riêng");
+  assert.ok(["phase2_test", "phase3_test", "vc12_test", "vc13_test", "vc14_test", "vc15_test", "vc16_test", "vc17_test", "vc17_accounts_test"].includes(database.name) && url && new URL(url).pathname === `/${database.name}` && ["localhost", "127.0.0.1"].includes(new URL(url).hostname), "Cần database local kiểm thử VC12–VC17 riêng");
   Object.assign(process.env, { DATABASE_URL: url, JWT_SECRET: "vc12-test-secret-only-at-least-32-characters", NODE_ENV: "test", WEB_ORIGINS: "http://127.0.0.1:5182", PUBLIC_APP_URL: "http://127.0.0.1:5182", INITIAL_ACCOUNT_PASSWORD: "123456", EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local", STORAGE_LOCAL_DIR: ".tmp/vc12-private-storage" });
   // VC16 và VC17 có kho minh chứng riêng để tạo bytes mới mà không dùng thư mục của fixture chặng cũ
   // Các tên DB trước giữ đường dẫn đã được assertion hồi quy sử dụng, không di chuyển hoặc xóa tệp đã có
@@ -44,6 +44,7 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
   // Giữ đường dẫn fixture VC13 đang được kiểm trực tiếp, các chặng khác không tái sử dụng kho cũ
   process.env.REPORT_EXPORT_DIR = database.name === "vc13_test" ? ".tmp/vc13-report-exports" : `.tmp/${database.name}-reports-${randomUUID()}`;
   const dist = new URL("../../dist/", import.meta.url);
+  process.env.QUEUE_PREFIX = `test-${randomUUID()}`;
   const { AppModule } = await import(new URL("app.module.js", dist).href);
   const { PrismaService: PrismaToken } = await import(new URL("prisma/prisma.service.js", dist).href);
   const { AuditService: AuditToken } = await import(new URL("common/services/audit.service.js", dist).href);
@@ -56,6 +57,25 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
   const { AllExceptionsFilter } = await import(new URL("common/filters/all-exceptions.filter.js", dist).href);
   const { createApiValidationPipe } = await import(new URL("common/pipes/api-validation.pipe.js", dist).href);
   const app = await NestFactory.create(AppModule, { logger: false });
+  // Chạy report consumer thật trên Redis trong cùng harness để các phép gây lỗi
+  // storage/audit cũ vẫn kiểm đúng service được gọi bởi processor.
+  const { JobsService: JobsToken } = await import(new URL("common/jobs/jobs.service.js", dist).href);
+  const jobs = app.get(JobsToken);
+  let reportWorker: import("bullmq").Worker | undefined;
+  if (jobs.enabled) {
+    const { Worker } = await import("bullmq");
+    const { ExportsService: ExportsToken } = await import(new URL("modules/exports/exports.service.js", dist).href);
+    const { JobProcessors: ProcessorsToken } = await import(new URL("worker/job-processors.service.js", dist).href);
+    const processors = new ProcessorsToken(null!, null!, null!, null!, null!, app.get(ExportsToken), null!, null!, null!);
+    const worker = new Worker("report-export", job => processors.process("report-export", job, jobs.queue("report-export")), { connection: jobs.connection(), prefix: jobs.prefix });
+    reportWorker = worker;
+    worker.on("error", () => {});
+    await worker.waitUntilReady();
+    jobs.registerDrainer(async () => {
+      await worker.close();
+      for (const name of ["report-export", "period-scan", "notification-dispatch", "credential-dispatch", "maintenance"] as const) await jobs.queue(name).obliterate({ force: true });
+    });
+  }
   const filter = new AllExceptionsFilter();
   // Chỉ thu mã lỗi Prisma ổn định của harness thử riêng để phân biệt timeout hạ tầng với lỗi nghiệp vụ
   // Không ghi message, stack, SQL, URL kết nối hoặc giá trị từ request trong nhánh chẩn đoán này
@@ -147,7 +167,7 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
     return body;
   }
 
-  return { app, prisma, audit, state, notifications, scheduler, credentials, storage, base, adminId, adminToken, username, password, request, scenario, firstReview, futureWeekday, supplement };
+  return { app, prisma, audit, state, notifications, scheduler, credentials, storage, reportWorker, base, adminId, adminToken, username, password, request, scenario, firstReview, futureWeekday, supplement };
 }
 
 export type Vc12Harness = Awaited<ReturnType<typeof createVc12Harness>>;

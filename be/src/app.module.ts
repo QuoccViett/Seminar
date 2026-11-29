@@ -20,6 +20,7 @@ import { EvidencesModule } from "./modules/evidences/evidences.module.js";
 import { SchedulerModule } from "./modules/scheduler/scheduler.module.js";
 import { RedisModule } from "./common/redis/redis.module.js";
 import { MetricsModule } from "./health/metrics.module.js";
+import { JobsModule } from "./common/jobs/jobs.module.js";
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { MetricsModule } from "./health/metrics.module.js";
     }),
     MetricsModule,
     RedisModule,
+    JobsModule,
     PrismaModule,
     CommonModule,
     AuthModule,

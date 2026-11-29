@@ -11,6 +11,7 @@ import { afterCommit } from "../../prisma/commit-effects.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { UNIT_TYPES } from "../units/unit-types.js";
+import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 25 * 1024 * 1024;
@@ -140,6 +141,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
    * Lần dọn chạy ngay khi module khởi động rồi lặp mỗi 15 phút; lỗi chỉ ghi câu chung và lượt sau sẽ thử lại
    */
   onModuleInit(): void {
+    if (!legacyJobsEnabled(this.config)) return;
     this.cleanupTimer = setInterval(() => { void this.purgeExpiredSessions().catch(() => this.logger.error("Không thể dọn phiên nhập đã hết hạn; hệ thống sẽ thử lại")); }, 15 * 60 * 1000);
     this.cleanupTimer.unref?.();
     void this.purgeExpiredSessions().catch(() => this.logger.error("Không thể dọn phiên nhập đã hết hạn; hệ thống sẽ thử lại"));
@@ -149,7 +151,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void { if (this.cleanupTimer) clearInterval(this.cleanupTimer); }
 
   /** Xóa các phiên cũ dựa trên thời gian server, không xóa phiên còn trong cửa sổ xác nhận */
-  private async purgeExpiredSessions(): Promise<number> {
+  async purgeExpiredSessions(): Promise<number> {
     const result = await this.prisma.importSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
     return result.count;
   }

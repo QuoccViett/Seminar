@@ -41,6 +41,7 @@ import { ReportExportMetadataDto, ReportExportPageDto } from "./dto/report-expor
 @ApiResponse({ status: 403, description: "Không có quyền hoặc liên kết tải không còn hợp lệ" })
 @ApiResponse({ status: 404, description: "Không tìm thấy kỳ, hồ sơ hoặc tệp báo cáo" })
 @ApiResponse({ status: 503, description: "Kho báo cáo chưa sẵn sàng" })
+@ApiResponse({ status: 504, description: "Hết hạn chờ; báo cáo tiếp tục xử lý và sẽ xuất hiện trong danh sách" })
 @Controller("api/v1/admin/reports/exports")
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles("ADMIN")
