@@ -74,6 +74,7 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
     const snapshot = await evaluations.detail(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });
     countQueries = false;
     assert.equal(queryCount, 2, "Đọc hồ sơ chưa quá hạn chỉ cần snapshot và giờ DB");
+    assert.doesNotMatch(queries.slice(-2).join("\n"), /"storage_path"/, "Chi tiết không tải key lưu trữ minh chứng để rồi bỏ đi");
     assert.equal(snapshot.id, units[0]!.evaluationId);
     queryCount = 0; queries.length = 0; countQueries = true;
     const summary = await evaluations.summary(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });

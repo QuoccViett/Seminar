@@ -18,6 +18,15 @@ const contextInclude = {
   criterionScores: { include: { evidences: true, reviewedBy: { select: { fullName: true } } } },
 } satisfies Prisma.EvaluationInclude;
 type Context = Prisma.EvaluationGetPayload<{ include: typeof contextInclude }>;
+const detailInclude = {
+  unit: true,
+  period: { include: { criteria: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], omit: { createdAt: true, updatedAt: true, periodId: true } }, ratingThresholds: true } },
+  criterionScores: { omit: { createdAt: true, updatedAt: true, evaluationId: true }, include: {
+    reviewedBy: { select: { fullName: true } },
+    evidences: { select: { id: true, kind: true, round: true, fileName: true, mimeType: true, sizeBytes: true, externalUrl: true, description: true, previewStatus: true, createdAt: true } },
+  } },
+} satisfies Prisma.EvaluationInclude;
+type DetailContext = Prisma.EvaluationGetPayload<{ include: typeof detailInclude }>;
 const summaryInclude = {
   unit: true,
   period: { include: { criteria: { select: { id: true, parentId: true } }, ratingThresholds: true } },
@@ -25,7 +34,7 @@ const summaryInclude = {
 } satisfies Prisma.EvaluationInclude;
 type SummaryContext = Prisma.EvaluationGetPayload<{ include: typeof summaryInclude }>;
 type ReadProjection<T> =
-  | { kind: "detail"; project: (context: Context, now: Date) => Promise<T | HttpException> }
+  | { kind: "detail"; project: (context: DetailContext, now: Date) => Promise<T | HttpException> }
   | { kind: "summary"; project: (context: SummaryContext, now: Date) => Promise<T | HttpException> };
 
 /** Quản lý hồ sơ và điểm tự chấm, chỉ nhận danh tính đã được Auth kiểm tra
@@ -59,7 +68,7 @@ export class EvaluationsService {
     const where = { id, ...this.scope(user) };
     // Tổng điểm không cần tải diễn giải, minh chứng hoặc thông tin người thẩm định.
     const snapshot = projection.kind === "detail"
-      ? { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: contextInclude, relationLoadStrategy: "join" }) }
+      ? { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: detailInclude, relationLoadStrategy: "join" }) }
       : { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: summaryInclude, relationLoadStrategy: "join" }) };
     const { context } = snapshot;
     if (!context) throw this.notFound();
@@ -79,13 +88,15 @@ export class EvaluationsService {
    * Lỗi DB/audit không được bắt tại đây, toàn transaction phải rollback trước khi báo lỗi
    * Trả lỗi ra HTTP sau commit giúp request quá hạn khóa hồ sơ dù lệnh lưu bị từ chối
    */
-  private async run<T>(id: string, user: CurrentUser, work: (tx: Prisma.TransactionClient, context: Context, now: Date) => Promise<T | HttpException>): Promise<T> {
+  private async run<T>(id: string, user: CurrentUser, work: (tx: Prisma.TransactionClient, context: Context, now: Date) => Promise<T | HttpException>, scoreCriterionId?: string): Promise<T> {
     const result = await this.prisma.$transaction(async (tx) => {
       const ref = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, select: { periodId: true } });
       if (!ref) throw this.notFound();
       await lockPeriod(tx, ref.periodId, "shared");
       await tx.$queryRaw`SELECT id FROM evaluations WHERE id = ${id}::uuid FOR UPDATE`;
-      const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: contextInclude });
+      // Lưu một ô chỉ cần score của lá đó; nộp/tổng điểm và use-case khác vẫn tải đầy đủ.
+      const include = scoreCriterionId ? { ...contextInclude, criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } } } : contextInclude;
+      const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
       if (!context) throw this.notFound();
       const now = await this.state.databaseNow(tx);
       Object.assign(context, await this.state.reconcileInitial(tx, context, context.period, now));
@@ -253,7 +264,7 @@ export class EvaluationsService {
         after: { selfScore: after.selfScore?.toNumber() ?? null, selfNote: after.selfNote, adminScore: after.adminScore?.toNumber() ?? null, adminComment: after.adminComment },
       }, tx);
       return { evaluationId: id, criterionId, selfScore: after.selfScore?.toNumber() ?? null, selfNote: after.selfNote, updatedAt: after.updatedAt.toISOString() };
-    });
+    }, criterionId);
   }
 
   /** Lưu tuần tự từng ô bằng transaction độc lập, giữ kết quả theo thứ tự request
