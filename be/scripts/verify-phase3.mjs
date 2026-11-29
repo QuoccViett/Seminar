@@ -77,7 +77,7 @@ try {
   const configuration = JSON.parse(compose("config", "--format", "json"));
   assert.equal(String(configuration.services.backend.environment.BACKGROUND_JOBS_ENABLED), "false");
   assert.equal(configuration.services.worker.healthcheck.disable, true);
-  assert.equal(await schedulerCount(), 8);
+  await until(schedulerCount, count => count === 8);
   compose("restart", "worker");
   await until(async () => compose("logs", "--no-color", "worker"), logs => (logs.match(/Đã đăng ký 8 scheduler/g) ?? []).length >= 2);
   assert.equal(await schedulerCount(), 8);

@@ -7,6 +7,8 @@ import { test } from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { NestFactory } from "@nestjs/core";
+import { ConfigService } from "@nestjs/config";
+import { queueMode } from "../../src/common/jobs/job-mode.js";
 import bcrypt from "bcryptjs";
 import type { PrismaService as PrismaType } from "../../src/prisma/prisma.service.js";
 import type { SchedulerService as SchedulerType } from "../../src/modules/scheduler/scheduler.service.js";
@@ -131,6 +133,11 @@ test("VC11 chạy bù và cạnh tranh trên PostgreSQL cùng công cụ demo đ
       { id: revokedTokenId, userId, tokenHash: randomUUID(), expiresAt: new Date(+now + 3600000), revokedAt: now, createdAt: now },
     ] });
     await scheduler.run();
+    // Queue mode tách cleanup-tokens khỏi period-scan; fallback vẫn dọn trong run().
+    if (queueMode(app.get(ConfigService))) {
+      assert.ok(await db.refreshToken.findUnique({ where: { id: oldTokenId } }));
+      await scheduler.cleanupTokens();
+    }
     assert.equal(await db.refreshToken.findUnique({ where: { id: oldTokenId } }), null);
     assert.ok(await db.refreshToken.findUnique({ where: { id: revokedTokenId } }));
 
