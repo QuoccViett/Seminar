@@ -1,5 +1,5 @@
 import PaginatedTable from "../../components/common/PaginatedTable";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Col, ConfigProvider, Empty, Progress, Row, Select, Space, Statistic, Tag, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
 import { ClockCircleOutlined, FileDoneOutlined, FolderOpenOutlined, FormOutlined } from "@ant-design/icons";
@@ -13,6 +13,7 @@ import { allPages } from "../../services/pagination";
 import RatingTag from "../../components/common/RatingTag";
 import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 import { startVisiblePolling } from "../../services/visiblePolling";
+import { reconcileData } from "../../services/dataSnapshot";
 
 const formatNumber = (value) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value ?? 0);
 
@@ -24,6 +25,30 @@ function SummaryCard({ title, value, icon, tone = "primary" }) {
       <Statistic title={title} value={value} className={styles.summaryStatistic} />
     </div>
   </Card>;
+}
+
+/** Giữ bảng đang mở khi số liệu nền cập nhật; chỉ tải lại khi tổng hợp của tiêu chí đổi. */
+function DeductionDetail({ periodId, criterionId, revision }) {
+  const navigate = useNavigate();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    dashboardService.getDeductionDetail(periodId, criterionId).then((result) => {
+      if (active) { setData((current) => reconcileData(current, result)); setError(""); }
+    }).catch((failure) => { if (active) setError(failure.message || "Không thể tải chi tiết điểm trừ"); });
+    return () => { active = false; };
+  }, [periodId, criterionId, revision]);
+  return <>
+    {error && <Alert type="error" title={error} />}
+    <PaginatedTable rowKey="evaluationId" loading={!data && !error} dataSource={data?.items ?? []} columns={[
+      { title: "Đơn vị", dataIndex: "unitName" },
+      { title: "Tự chấm", dataIndex: "selfScore", render: formatNumber },
+      { title: "Thẩm định", dataIndex: "adminScore", render: formatNumber },
+      { title: "Điểm trừ", dataIndex: "pointsDeducted", render: formatNumber },
+      { title: "Hồ sơ", render: (_, item) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${item.evaluationId}`)}>Xem hồ sơ</Button> },
+    ]} locale={{ emptyText: "Chưa có hồ sơ bị trừ điểm" }} />
+  </>;
 }
 
 /** Đọc dashboard theo kỳ thật và bỏ phản hồi cũ khi người dùng đổi kỳ
@@ -38,9 +63,11 @@ export default function AdminDashboard() {
   const [periodLoading, setPeriodLoading] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [rankingLoading, setRankingLoading] = useState(false);
   const [snapshot, setSnapshot] = useState(null);
+  const snapshotRef = useRef(null);
   const [rankingPage, setRankingPage] = useState(1);
-  const [detailByCriterion, setDetailByCriterion] = useState({});
   const [refresh, setRefresh] = useState(0);
 
   /** Chọn kỳ mới nhất đã công bố nếu có, kỳ rỗng có trạng thái hiển thị riêng */
@@ -55,27 +82,35 @@ export default function AdminDashboard() {
     return () => { active = false; };
   }, []);
 
-  /** Tải cùng lúc bốn lát dữ liệu và chỉ công bố snapshot khi mọi API đều thành công */
+  /** Lần đầu/đổi kỳ có trạng thái tải; polling kiểm tra ngầm và chỉ thay nhánh dữ liệu đã đổi. */
   useEffect(() => {
     if (!periodId || periodLoading || !periods.some((item) => item.id === periodId)) return undefined;
     let active = true;
+    const previous = snapshotRef.current;
+    const hasData = previous?.periodId === periodId;
+    setLoading(!hasData);
+    setRankingLoading(hasData && previous.rankingPage !== rankingPage);
+    setRefreshing(hasData && previous.rankingPage === rankingPage);
+    if (!hasData) { snapshotRef.current = null; setSnapshot(null); setError(""); }
     const load = () => {
-      setLoading(true); setError(""); setSnapshot((current) => current?.overview.periodId === periodId ? current : null);
       return Promise.all([
         dashboardService.getDashboardStats(periodId),
         dashboardService.getLeaderboard(periodId, rankingPage),
         dashboardService.getScoreDistribution(periodId),
         dashboardService.getCriteriaDeductions(periodId),
       ]).then(([overview, leaderboard, distribution, deductions]) => {
-        if (active) setSnapshot({ overview, leaderboard, distribution, deductions });
+        if (!active) return;
+        const next = reconcileData(snapshotRef.current, { periodId, rankingPage, overview, leaderboard, distribution, deductions });
+        if (next !== snapshotRef.current) { snapshotRef.current = next; setSnapshot(next); }
+        setError("");
       }).catch((failure) => { if (active) setError(failure.message || "Không thể tải dữ liệu tổng quan"); return false; })
-        .finally(() => { if (active) setLoading(false); });
+        .finally(() => { if (active) { setLoading(false); setRefreshing(false); setRankingLoading(false); } });
     };
     const stop = startVisiblePolling(load, { intervalMs: 30000 });
     return () => { active = false; stop(); };
   }, [periodId, refresh, periodLoading, periods, rankingPage]);
 
-  const overview = snapshot?.overview;
+  const overview = snapshot && snapshot.periodId === periodId ? snapshot.overview : null;
   const rankingColumns = [
     { title: "Hạng", dataIndex: "rank", width: 80 },
     { title: "Hạng điểm", dataIndex: "scoreRank", width: 100 },
@@ -87,23 +122,9 @@ export default function AdminDashboard() {
     { title: "Hồ sơ", render: (_, row) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${row.evaluationId}`)}>Xem chi tiết</Button> },
   ];
 
-  /** Tải drill-down khi Admin mở tiêu chí, cache theo cả kỳ để không hiển thị hồ sơ kỳ trước */
-  async function openDeduction(open, row) {
-    if (!open) return;
-    const key = `${periodId}:${row.criterionId}`;
-    if (detailByCriterion[key]) return;
-    setDetailByCriterion((current) => ({ ...current, [key]: { loading: true, items: [] } }));
-    try {
-      const result = await dashboardService.getDeductionDetail(periodId, row.criterionId);
-      setDetailByCriterion((current) => ({ ...current, [key]: { loading: false, items: result.items } }));
-    } catch (failure) {
-      setDetailByCriterion((current) => ({ ...current, [key]: { loading: false, error: failure.message || "Không thể tải chi tiết điểm trừ", items: [] } }));
-    }
-  }
-
   return <ConfigProvider locale={viVN}><div className={styles.dashboardContainer}>
     <Typography.Title level={2}>Tổng quan tiến độ thi đua</Typography.Title>
-    <Space wrap style={{ marginBottom: 20 }}><Select aria-label="Chọn kỳ đánh giá" placeholder="Chọn kỳ" style={{ width: 320 }} value={periodId} options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))} onChange={(value) => { setPeriodId(value); setRankingPage(1); }} /><Button disabled={!periodId} onClick={() => setRefresh((value) => value + 1)}>Làm mới</Button></Space>
+    <Space wrap style={{ marginBottom: 20 }}><Select aria-label="Chọn kỳ đánh giá" placeholder="Chọn kỳ" style={{ width: 320 }} value={periodId} options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))} onChange={(value) => { setPeriodId(value); setRankingPage(1); }} /><Button loading={refreshing} disabled={!periodId || loading || rankingLoading} onClick={() => setRefresh((value) => value + 1)}>Làm mới</Button></Space>
     {periodError && <Alert type="error" showIcon title={periodError} />}
     {periodLoading && <Card loading title="Đang tải kỳ đánh giá" />}
     {!periodLoading && !periodError && !periods.length && <Empty description="Chưa có kỳ đánh giá" />}
@@ -117,16 +138,39 @@ export default function AdminDashboard() {
         <Col xs={24} sm={12} lg={6}><SummaryCard title="Đang chờ bổ sung" value={overview.supplementPendingCount} icon={<FormOutlined />} tone="warning" /></Col>
       </Row>
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={8}><Card title="Tiến độ nộp và bổ sung"><Progress type="dashboard" aria-valuenow={overview.progressPercent} percent={overview.progressPercent} /><p>Đã chốt: {overview.finalizedCount} / {overview.totalUnits}</p></Card></Col>
-        <Col xs={24} lg={16}><Card title="Nhóm trạng thái"><Space wrap>{Object.entries(overview.statusCounts).map(([status, count]) => <EvaluationStatusTag key={status} status={status} count={count}>{statusLabels[status] ?? "Trạng thái khác"}: {count}</EvaluationStatusTag>)}</Space></Card></Col>
+        <Col xs={24} lg={8}><Card title="Tiến độ chốt hồ sơ" className={styles.finalizationCard}>
+          <div className={styles.finalizationContent}>
+            {Number.isFinite(overview.finalizedProgressPercent) ? <Progress type="circle" size={180} aria-label="Tiến độ chốt hồ sơ" aria-valuenow={overview.finalizedProgressPercent} percent={overview.finalizedProgressPercent} format={(value) => `${formatNumber(value)}%`} /> : <Typography.Text>Chưa có dữ liệu tiến độ chốt</Typography.Text>}
+            <Typography.Text>Đã chốt: <strong>{overview.finalizedCount} / {overview.totalUnits}</strong> hồ sơ</Typography.Text>
+          </div>
+        </Card></Col>
+        <Col xs={24} lg={16} className={styles.overviewRight}>
+          <Card title="Nhóm trạng thái"><div className={styles.statusGrid}>{Object.entries(overview.statusCounts).map(([status, count]) => <EvaluationStatusTag key={status} status={status} count={count}>{statusLabels[status] ?? "Trạng thái khác"}: {count}</EvaluationStatusTag>)}</div></Card>
+          <Card title="Kết quả chính thức từ hồ sơ đã chốt">
+            <Typography.Paragraph type="secondary" className={styles.resultDescription}>Điểm thẩm định cuối cùng của {overview.finalizedCount} hồ sơ đã chốt trong kỳ.</Typography.Paragraph>
+            <Row gutter={[20, 20]} className={styles.officialStats}>
+              <Col xs={24} sm={8}><Statistic title="Tổng điểm đã chốt" value={overview.officialResults.totalFinalScore} formatter={formatNumber} /></Col>
+              <Col xs={24} sm={8}><Statistic title="Điểm trung bình" value={overview.officialResults.averageFinalScore} formatter={formatNumber} /></Col>
+              <Col xs={24} sm={8}><Statistic title="Tỷ lệ điểm trung bình" value={overview.officialResults.averageFinalPercent} suffix="%" formatter={formatNumber} /></Col>
+            </Row>
+          </Card>
+        </Col>
       </Row>
-      <Card title="Kết quả chính thức từ hồ sơ đã chốt" style={{ marginTop: 16 }}><Space wrap size="large"><Statistic title="Tổng điểm đã chốt" value={overview.officialResults.totalFinalScore} formatter={formatNumber} /><Statistic title="Điểm trung bình" value={overview.officialResults.averageFinalScore} formatter={formatNumber} /><Statistic title="Tỷ lệ trung bình" value={overview.officialResults.averageFinalPercent} suffix="%" formatter={formatNumber} /></Space></Card>
-      <Card title="Bảng xếp hạng theo điểm hiệu lực" style={{ marginTop: 16 }}><Typography.Paragraph type="secondary">Kết quả chưa chốt chỉ là tạm tính; đồng hạng điểm có cùng hạng điểm</Typography.Paragraph><PaginatedTable rowKey="evaluationId" dataSource={snapshot.leaderboard.items} loading={loading} pagination={{ current: rankingPage, total: snapshot.leaderboard.total ?? snapshot.leaderboard.totalUnits, onChange: setRankingPage }} columns={rankingColumns} scroll={{ x: 900 }} locale={{ emptyText: "Chưa có hồ sơ để xếp hạng" }} /></Card>
+      <Card title="Bảng xếp hạng theo điểm hiệu lực" style={{ marginTop: 16 }}><Typography.Paragraph type="secondary">Kết quả chưa chốt chỉ là tạm tính; đồng hạng điểm có cùng hạng điểm</Typography.Paragraph><PaginatedTable rowKey="evaluationId" dataSource={snapshot.leaderboard.items} loading={rankingLoading} pagination={{ current: rankingPage, total: snapshot.leaderboard.total ?? snapshot.leaderboard.totalUnits, onChange: setRankingPage }} columns={rankingColumns} scroll={{ x: 900 }} locale={{ emptyText: "Chưa có hồ sơ để xếp hạng" }} /></Card>
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={12}><Card title="Phổ điểm hồ sơ đã chốt"><p>Số hồ sơ đã chốt: {snapshot.distribution.finalizedCount}</p>{snapshot.distribution.buckets.map((bucket) => <div key={bucket.key}>{bucket.label}: {bucket.count} <Progress percent={bucket.percent} /></div>)}</Card></Col>
-        <Col xs={24} lg={12}><Card title="Xếp loại chính thức">{snapshot.distribution.items.map((item) => <p key={item.rating}><RatingTag color={item.color}>{item.label}</RatingTag> {item.count} hồ sơ ({formatNumber(item.percent)}%)</p>)}</Card></Col>
+        <Col xs={24} lg={12} className={styles.distributionColumn}><Card title="Phổ điểm hồ sơ đã chốt" className={styles.distributionCard}>
+          <Typography.Paragraph className={styles.distributionCount}>Số hồ sơ đã chốt: {snapshot.distribution.finalizedCount}</Typography.Paragraph>
+          <div className={styles.distributionList}>{snapshot.distribution.buckets.map((bucket) => <div key={bucket.key} className={styles.bucketRow}>
+            <div className={styles.bucketLabel}><Typography.Text>{bucket.label}</Typography.Text><Typography.Text strong>{bucket.count} hồ sơ</Typography.Text></div>
+            <Progress aria-valuenow={bucket.percent} percent={bucket.percent} />
+          </div>)}</div>
+        </Card></Col>
+        <Col xs={24} lg={12} className={styles.distributionColumn}><Card title="Xếp loại chính thức" className={styles.distributionCard}>
+          <Typography.Paragraph className={styles.distributionCount}>Số hồ sơ đã chốt: {snapshot.distribution.finalizedCount}</Typography.Paragraph>
+          <div className={styles.distributionList}>{snapshot.distribution.items.map((item) => <div key={item.rating} className={styles.ratingRow}><RatingTag color={item.color}>{item.label}</RatingTag><Typography.Text>{item.count} hồ sơ ({formatNumber(item.percent)}%)</Typography.Text></div>)}</div>
+        </Card></Col>
       </Row>
-      <Card title="Tiêu chí bị trừ điểm ở hồ sơ đã chốt" style={{ marginTop: 16 }}><PaginatedTable key={periodId} rowKey="criterionId" dataSource={snapshot.deductions.items} columns={[{ title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" }, { title: "Số đơn vị", dataIndex: "unitsDeducted" }, { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", render: formatNumber }]} expandable={{ onExpand: openDeduction, expandedRowRender: (row) => { const detail = detailByCriterion[`${periodId}:${row.criterionId}`]; return detail?.error ? <Alert type="error" title={detail.error} /> : <PaginatedTable rowKey="evaluationId" loading={detail?.loading} dataSource={detail?.items ?? []} columns={[{ title: "Đơn vị", dataIndex: "unitName" }, { title: "Tự chấm", dataIndex: "selfScore", render: formatNumber }, { title: "Thẩm định", dataIndex: "adminScore", render: formatNumber }, { title: "Điểm trừ", dataIndex: "pointsDeducted", render: formatNumber }, { title: "Hồ sơ", render: (_, item) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${item.evaluationId}`)}>Xem hồ sơ</Button> }]} locale={{ emptyText: "Chưa có hồ sơ bị trừ điểm" }} />; } }} locale={{ emptyText: "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>
+      <Card title="Tiêu chí bị trừ điểm ở hồ sơ đã chốt" style={{ marginTop: 16 }}><PaginatedTable key={periodId} rowKey="criterionId" dataSource={snapshot.deductions.items} columns={[{ title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" }, { title: "Số đơn vị", dataIndex: "unitsDeducted" }, { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", render: formatNumber }]} expandable={{ expandedRowRender: (row) => <DeductionDetail periodId={periodId} criterionId={row.criterionId} revision={row} /> }} locale={{ emptyText: "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>
     </>}
   </div></ConfigProvider>;
 }

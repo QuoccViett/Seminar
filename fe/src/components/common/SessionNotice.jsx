@@ -13,5 +13,5 @@ export default function SessionNotice() {
     window.addEventListener("auth:session", update);
     return () => { clearInterval(timer); window.removeEventListener("auth:session", update); };
   }, []);
-  return warning ? <Alert type="warning" showIcon title="Phiên truy cập sắp hết hạn, hệ thống sẽ thử làm mới khi bạn tiếp tục thao tác" /> : null;
+  return warning ? <Alert type="info" showIcon title="Bạn có thể tiếp tục làm việc. Hệ thống sẽ tự động làm mới phiên đăng nhập." /> : null;
 }

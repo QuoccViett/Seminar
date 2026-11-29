@@ -330,7 +330,12 @@ export default function AdminUsers() {
     { title: "Quyền", dataIndex: "role", key: "role", render: (value) => displayLabel(ROLE_LABELS, value, "Vai trò chưa xác định") },
     { title: "Đơn vị", key: "unit", render: (_, user) => user.unit?.name ?? "Toàn hệ thống" },
     { title: "Trạng thái", key: "status", render: (_, user) => <Space orientation="vertical"><Tag color={user.isActive ? "green" : "red"}>{user.isActive ? "Đang hoạt động" : "Đã khóa"}</Tag>{user.mustChangePassword && <Tag color="orange">Phải đổi mật khẩu</Tag>}{!user.credentialsSentAt && <Tag>Chưa gửi thông tin đăng nhập</Tag>}</Space> },
-    { title: "Hành động", key: "action", render: (_, user) => <Space wrap><Button icon={<EditOutlined />} onClick={() => openForm(user)}>Sửa</Button><Button icon={user.isActive ? <LockOutlined /> : <UnlockOutlined />} onClick={() => toggleStatus(user)}>{user.isActive ? "Khóa" : "Mở"}</Button><Button icon={<KeyOutlined />} onClick={() => resetPassword(user)}>Đặt lại mật khẩu</Button><Button onClick={() => showDeliveryStatus(user)}>Trạng thái gửi</Button><Button disabled={!user.email || !user.mustChangePassword} onClick={() => confirmEmail(user)}>Xác nhận email</Button></Space> },
+    { title: "Hành động", key: "action", width: 230, render: (_, user) => <div className={styles.accountActions}>
+      <div className={styles.accountActionRow}><Button icon={<EditOutlined />} onClick={() => openForm(user)}>Sửa</Button><Button icon={user.isActive ? <LockOutlined /> : <UnlockOutlined />} onClick={() => toggleStatus(user)}>{user.isActive ? "Khóa" : "Mở"}</Button></div>
+      <Button icon={<KeyOutlined />} onClick={() => resetPassword(user)}>Đặt lại mật khẩu</Button>
+      <Button onClick={() => showDeliveryStatus(user)}>Trạng thái gửi</Button>
+      <Button disabled={!user.email || !user.mustChangePassword} onClick={() => confirmEmail(user)}>Xác nhận email</Button>
+    </div> },
   ];
 
   return <div className={styles.pageContainer}>
