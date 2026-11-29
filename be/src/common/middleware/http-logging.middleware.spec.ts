@@ -30,12 +30,15 @@ test("lưu điểm giữ cache danh tính, sửa tài khoản vẫn thu hồi ng
   let role = "ADMIN"; let userReads = 0; let dashboardReads = 0;
   const user = () => cache.remember("auth:user:0", 5000, async () => { userReads++; return { role }; });
   const dashboard = () => cache.remember("dashboard:period", 5000, async () => ++dashboardReads);
-  const finish = (path: string) => {
+  const finish = (path: string, method = "PUT") => {
     const response = Object.assign(new EventEmitter(), { setHeader: () => {}, statusCode: 200 });
-    middleware.use({ method: "PUT", path } as Request, response as unknown as Response, () => {});
+    middleware.use({ method, path } as Request, response as unknown as Response, () => {});
     response.emit("finish");
   };
   assert.equal((await user()).role, "ADMIN"); assert.equal(await dashboard(), 1);
+  finish("/api/v1/auth/heartbeat", "POST");
+  assert.equal((await user()).role, "ADMIN"); assert.equal(userReads, 1);
+  assert.equal(await dashboard(), 1, "Heartbeat không xóa cache dữ liệu không thay đổi");
   finish("/api/v1/evaluations/evaluation/scores/criterion/self");
   assert.equal((await user()).role, "ADMIN"); assert.equal(userReads, 1);
   assert.equal(await dashboard(), 2);
