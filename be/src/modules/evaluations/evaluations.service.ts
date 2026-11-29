@@ -95,7 +95,11 @@ export class EvaluationsService {
       await lockPeriod(tx, ref.periodId, "shared");
       await tx.$queryRaw`SELECT id FROM evaluations WHERE id = ${id}::uuid FOR UPDATE`;
       // Lưu một ô chỉ cần score của lá đó; nộp/tổng điểm và use-case khác vẫn tải đầy đủ.
-      const include = scoreCriterionId ? { ...contextInclude, criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } } } : contextInclude;
+      const include = scoreCriterionId ? {
+        ...contextInclude,
+        period: { include: { ...contextInclude.period.include, criteria: { ...contextInclude.period.include.criteria, where: { OR: [{ id: scoreCriterionId }, { parentId: scoreCriterionId }] } } } },
+        criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } },
+      } : contextInclude;
       const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
       if (!context) throw this.notFound();
       const now = await this.state.databaseNow(tx);

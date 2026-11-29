@@ -182,7 +182,7 @@ POST heartbeat chỉ gia hạn SID nên không xóa cache danh tính hoặc nghi
 
 GET tổng điểm chỉ chọn ID cây tiêu chí, điểm tự chấm và ngưỡng cùng metadata của hồ sơ/kỳ; không tải diễn giải, minh chứng hoặc thông tin người thẩm định. Kết quả dùng chung phép tính Decimal với chi tiết hồ sơ. Khi quá hạn, cả hai đường đọc vẫn đọc lại đầy đủ dưới khóa trước reconcile. Bộ chuyển JSON duyệt trực tiếp thuộc tính để giảm mảng tạm trong cây lớn, giữ nguyên Date/Decimal/BigInt và thuộc tính dữ liệu `__proto__`.
 
-GET chi tiết bỏ timestamp nội bộ không xuất ra API và chỉ chọn metadata công khai của minh chứng; không tải key storage. PUT lưu một ô lọc score theo criterionId ngay trong snapshot đã khóa, vẫn tải cây để kiểm tiêu chí lá và toàn bộ lịch/trạng thái để kiểm quyền, deadline và audit. Reconcile chỉ dùng metadata hồ sơ/kỳ, không phụ thuộc danh sách score. Use-case nộp vẫn tải toàn bộ score để kiểm đủ điểm/minh chứng.
+GET chi tiết bỏ timestamp nội bộ không xuất ra API và chỉ chọn metadata công khai của minh chứng; không tải key storage. PUT lưu một ô lọc score theo criterionId ngay trong snapshot đã khóa, đọc tiêu chí đích/con trực tiếp để kiểm lá và toàn bộ lịch/trạng thái để kiểm quyền, deadline và audit. Reconcile chỉ dùng metadata hồ sơ/kỳ, không phụ thuộc danh sách score. Use-case nộp vẫn tải toàn bộ score để kiểm đủ điểm/minh chứng.
 
 Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
 

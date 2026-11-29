@@ -114,15 +114,19 @@ test("VC09 hồ sơ tự chấm, quyền, transaction, cạnh tranh và khóa qu
     assert.equal((await request("PUT", `${path}/scores/${leaf2}/self`, unitToken, { selfNote: "Không cho diễn giải" })).status, 422);
     // Quan sát snapshot thật sau khóa: lưu một lá không kéo các score không liên quan vào Node.
     const state = app.get<StateServiceType>(EvaluationStateService);
-    const reconcileInitial = state.reconcileInitial.bind(state); let loadedScoreIds: string[] = [];
+    const reconcileInitial = state.reconcileInitial.bind(state); let loadedScoreIds: string[] = []; let loadedCriterionIds: string[] = [];
     state.reconcileInitial = async (...args) => {
       const snapshot = args[1] as typeof args[1] & { criterionScores: { criterionId: string }[] };
-      if (snapshot.id === id) loadedScoreIds = snapshot.criterionScores.map((score) => score.criterionId);
+      if (snapshot.id === id) {
+        loadedScoreIds = snapshot.criterionScores.map((score) => score.criterionId);
+        loadedCriterionIds = (args[2] as typeof args[2] & { criteria: { id: string }[] }).criteria.map((criterion) => criterion.id);
+      }
       return reconcileInitial(...args);
     };
     try {
       assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 0, selfNote: "Nội dung có dấu" })).status, 200);
       assert.deepEqual(loadedScoreIds, [leaf1], "Snapshot lưu một ô chỉ tải đúng score cần sửa");
+      assert.deepEqual(loadedCriterionIds, [leaf1], "Snapshot lưu một lá không tải cả cây tiêu chí");
     } finally { state.reconcileInitial = reconcileInitial; }
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: null })).body.selfNote, "Nội dung có dấu");
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 8.25 })).body.selfScore, 8.25);
