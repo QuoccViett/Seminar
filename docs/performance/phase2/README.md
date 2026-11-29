@@ -10,6 +10,7 @@ Phạm vi: Phase 2 của yêu cầu CODEX_TASK_LITE, triển khai trên nhánh `
 - Cây/ngưỡng kỳ đã công bố cache 10 phút; phase/lịch và hồ sơ đơn vị đọc DB. Khóa kỳ → hồ sơ, kiểm giờ DB và trigger được giữ nguyên.
 - Dashboard ADMIN chuẩn hóa query, cache JSON đã tuần tự hóa 15 giây, xóa version khi ghi/thẩm định/chốt/chuyển trạng thái. Chuông cache 15 giây theo user và xóa sau enqueue/fanout/đọc.
 - `AUTH_CACHE_TTL_MS=60000`, `DASHBOARD_CACHE_TTL_MS=15000`, nhận 0–60000. Dùng lại `REDIS_URL`, không thêm biến môi trường runtime.
+- Compose và mẫu cấu hình triển khai dùng cùng mặc định 60000/15000; đã kiểm `docker compose config` với biến trống và khi ghi đè TTL bằng 0.
 
 ## Năm kịch bản thực tế
 
