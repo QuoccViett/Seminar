@@ -30,6 +30,10 @@ envVarGroups:
         value: evidences
       - key: REPORT_EXPORT_PROVIDER
         value: supabase
+      - key: REPORT_EXPORT_AUTHORITY
+        value: BAN THANH NIÊN CATP
+      - key: REPORT_EXPORT_LOCATION
+        value: ""
       - key: BACKGROUND_JOBS_ENABLED
         value: "false"
       - key: BACKGROUND_QUEUE_ENABLED

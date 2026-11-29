@@ -78,6 +78,10 @@ export const envValidationSchema = Joi.object({
   REPORT_EXPORT_PROVIDER: Joi.string().valid("local", "supabase").default("local"),
   REPORT_EXPORT_BUCKET: Joi.string().pattern(/^[a-z0-9][a-z0-9-]{1,62}$/).allow("").optional(),
   REPORT_EXPORT_FONT_PATH: Joi.string().allow("").optional(),
+  REPORT_EXPORT_FONT_BOLD_PATH: Joi.string().allow("").optional(),
+  REPORT_EXPORT_FONT_ITALIC_PATH: Joi.string().allow("").optional(),
+  REPORT_EXPORT_AUTHORITY: Joi.string().max(160).allow("").optional(),
+  REPORT_EXPORT_LOCATION: Joi.string().max(100).allow("").optional(),
   // Giới hạn URL tải ở server, FE luôn xin metadata mới trước khi tải thay vì tin giờ máy
   REPORT_EXPORT_DOWNLOAD_TTL_SECONDS: Joi.number().integer().min(30).max(300).default(120),
   OPENAPI_OUTPUT_FILE: Joi.string().allow("").optional(),

@@ -67,6 +67,10 @@ export function reportStatus(value: string | null): string {
 /** Chuẩn hóa số để trình bày trong văn bản, giữ null khác với điểm không */
 export function reportValue(value: number | string | null): string { return value === null ? "Chưa có" : String(value); }
 
+export function reportFeedbackType(type: string): string {
+  return ({ GENERAL: "Nhận xét chung", UNIT_REPLY: "Phản hồi của đơn vị", SUPPLEMENT_REQUEST: "Yêu cầu bổ sung" } as Record<string, string>)[type] ?? "Phản hồi";
+}
+
 export const APPRAISAL_SCORE_HEADERS = ["Mã", "Tiêu chí", "Tối đa", "Tự chấm", "Thẩm định", "Chênh lệch"];
 
 /** Hai định dạng dùng cùng cột điểm; nhóm để trống điểm, số 0 khác chưa chấm. */
@@ -112,9 +116,8 @@ export function appraisalSections(data: AppraisalReportData) {
       `Điểm chính thức: ${reportValue(e.finalScore)}; Tỷ lệ chính thức: ${reportValue(e.finalPercent)}%; Xếp loại chính thức: ${e.finalRatingLabel ?? "Chưa có"}`,
       `Người chốt: ${e.finalizedByName ?? "Chưa có"}; Thời điểm chốt: ${reportDate(e.finalizedAt)}`,
       `Yêu cầu bổ sung lúc: ${reportDate(e.supplementRequestedAt)}`,
-      `Cửa sổ bổ sung: [${reportDate(e.supplementStartAt)}, ${reportDate(e.supplementDeadline)}) — Mốc kết thúc loại trừ`,
+      `Thời gian bổ sung: ${e.supplementStartAt || e.supplementDeadline ? `từ ${reportDate(e.supplementStartAt)} đến trước ${reportDate(e.supplementDeadline)}` : "Không có"}`,
       `Nộp bổ sung lúc: ${reportDate(e.supplementSubmittedAt)}`,
-      "Lịch bổ sung là snapshot đã lưu theo phương án tạm, chờ giảng viên xác nhận",
     ],
   };
 }
