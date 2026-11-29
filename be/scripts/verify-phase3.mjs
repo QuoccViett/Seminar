@@ -177,10 +177,16 @@ try {
   await until(() => db.reportExport.count(), count => count === countBefore + 1);
   passed("05-timeout-and-resume", { timeoutStatus: 504, completedAfterResume: true });
 
-  const exportId = randomUUID(); const job = await reports.add("report-export", { exportId, actorId: adminId, dto: dto("XLSX") }, { jobId: exportId, attempts: 5 });
-  await until(() => job.isActive(), Boolean, 10000);
-  compose("kill", "worker");
-  assert.equal(await db.reportExport.findUnique({ where: { id: exportId } }), null, "Cần kill trước COMMIT để kiểm phục hồi stalled thật");
+  const exportId = randomUUID();
+  await db.$transaction(async tx => {
+    // Giữ INSERT chờ ở ranh giới COMMIT thật, tránh phụ thuộc tốc độ CPU của runner.
+    await tx.$executeRaw`LOCK TABLE report_exports IN SHARE MODE`;
+    const job = await reports.add("report-export", { exportId, actorId: adminId, dto: dto("XLSX") }, { jobId: exportId, attempts: 5 });
+    await until(() => job.isActive(), Boolean, 10000);
+    await until(() => tx.$queryRaw`SELECT count(*)::int AS pending FROM pg_locks WHERE relation = 'report_exports'::regclass AND NOT granted`, rows => rows[0].pending > 0, 20000);
+    compose("kill", "worker");
+    assert.equal(await tx.reportExport.findUnique({ where: { id: exportId } }), null);
+  }, { timeout: 30000, maxWait: 10000 });
   compose("start", "worker"); await waitRecord(exportId);
   assert.equal(await db.reportExport.count({ where: { id: exportId } }), 1);
   assert.equal(await db.auditLog.count({ where: { entityId: exportId, action: "REPORT_EXPORTED" } }), 1);
@@ -213,9 +219,11 @@ try {
   assert.equal((await request("GET", "health")).status, 200);
   compose("start", "redis"); redisStopped = false;
   await until(() => redis.ping(), value => value === "PONG");
-  passed("09-redis-outage", { readStatus: 200, writeStatus: 200, exportStatus: 503, recovered: true });
+  await sleep(2500);
+  await json("POST", "admin/reports/exports", dto("XLSX"), 201);
+  passed("09-redis-outage", { readStatus: 200, writeStatus: 200, exportStatus: 503, exportAfterRecoveryStatus: 201, recovered: true });
   result.passed = true;
-} catch { console.error("Nghiệm thu Phase 3 chưa đạt; xem bước cuối đã hoàn tất trong result.json"); process.exitCode = 1; }
+} catch (error) { result.failure = { type: error?.name ?? "Error" }; console.error("Nghiệm thu Phase 3 chưa đạt; xem bước cuối đã hoàn tất trong result.json"); process.exitCode = 1; }
 finally {
   if (redisStopped) compose("start", "redis");
   try { compose("start", "worker"); } catch { /* Giữ lỗi gốc, không che kết quả nghiệm thu. */ }
