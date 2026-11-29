@@ -460,7 +460,7 @@ jobs:
           fi
 
   phase1-load:
-    name: ${{ inputs.phase3 && 'k6 Phase 3: 1.000 VU và 5 báo cáo' || inputs.profile_only && 'Chẩn đoán CPU Phase 1 (không nghiệm thu)' || 'k6 1.000 VU và đối chiếu main' }}
+    name: "${{ inputs.phase3 && 'k6 Phase 3: 1.000 VU và 5 báo cáo' || inputs.profile_only && 'Chẩn đoán CPU Phase 1 (không nghiệm thu)' || 'k6 1.000 VU và đối chiếu main' }}"
     if: github.event_name == 'workflow_dispatch' && inputs.load_test == true
     runs-on: ubuntu-latest
     timeout-minutes: 35
