@@ -16,7 +16,7 @@ export class PdfReportGenerator {
    * Lắng nghe lỗi stream trước khi render để lỗi font hoặc ghi PDF không làm request treo
    */
   async generateAppraisal(data: AppraisalReportData): Promise<GeneratedReport> {
-    const doc = new PDFDocument({ size: "A4", margins: { ...REPORT_LAYOUT.margins }, bufferPages: true, info: { Title: "Biên bản thẩm định kết quả thi đua", Author: data.period.createdByName } });
+    const doc = new PDFDocument({ size: "A4", margins: { ...REPORT_LAYOUT.margins }, bufferPages: true, info: { Title: "BIÊN BẢN THẨM ĐỊNH KẾT QUẢ THI ĐUA", Author: data.period.createdByName } });
     const chunks: Buffer[] = [];
     const finished = new Promise<Buffer>((resolve, reject) => {
       doc.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -28,7 +28,7 @@ export class PdfReportGenerator {
       doc.registerFont("Report", fonts.regular); doc.registerFont("ReportBold", fonts.bold); doc.registerFont("ReportItalic", fonts.italic);
       this.letterhead(doc, data);
       doc.font("ReportBold").fontSize(14).text("BIÊN BẢN", { align: "center" });
-      doc.moveDown(0.3).text("Thẩm định kết quả thi đua", { align: "center" });
+      doc.moveDown(0.3).text("THẨM ĐỊNH KẾT QUẢ THI ĐUA", { align: "center" });
       doc.moveDown(0.5);
       const sections = appraisalSections(data);
       doc.font(data.evaluation.status === "FINALIZED" ? "ReportBold" : "ReportItalic").fontSize(13).text(sections.heading[0], { align: "center" });
@@ -39,19 +39,22 @@ export class PdfReportGenerator {
       this.scoreTable(doc, data);
       this.heading(doc, "III. DIỄN GIẢI VÀ MINH CHỨNG");
       for (const score of data.scores) {
-        this.heading(doc, `${score.code} — ${score.name}`);
+        this.heading(doc, `${score.code} — ${score.name}`, 13, 5 + Math.min(score.depth, 3) * 3);
         if (!score.isGroup) {
-          for (const line of scoreDetails(score)) this.line(doc, line);
+          for (const line of scoreDetails(score)) {
+            if (line.startsWith("Minh chứng")) this.bullet(doc, line, REPORT_LAYOUT.evidenceTextInsetMm);
+            else this.line(doc, line, REPORT_LAYOUT.bodyInsetMm + Math.min(score.depth, 3) * 3);
+          }
         }
       }
       this.heading(doc, "IV. TỔNG KẾT VÀ LỊCH BỔ SUNG");
       for (const line of sections.conclusion) this.line(doc, line);
       this.heading(doc, "V. LỊCH SỬ HỒ SƠ");
       if (!data.histories.length) this.line(doc, "Chưa có lịch sử chuyển trạng thái");
-      for (const history of data.histories) this.line(doc, `${reportDate(history.createdAt)} — ${history.actorName}: ${reportStatus(history.fromStatus)} → ${reportStatus(history.toStatus)}; ${history.comment ?? "Không có ghi chú"}`);
+      for (const history of data.histories) this.bullet(doc, `${reportDate(history.createdAt)} — ${history.actorName}: ${reportStatus(history.fromStatus)} → ${reportStatus(history.toStatus)}; ${history.comment ?? "Không có ghi chú"}`);
       this.heading(doc, "VI. NHẬN XÉT VÀ PHẢN HỒI");
       if (!data.feedbacks.length) this.line(doc, "Chưa có phản hồi");
-      for (const feedback of data.feedbacks) this.line(doc, `${reportDate(feedback.createdAt)} — ${feedback.authorName} (${reportFeedbackType(feedback.type)}): ${feedback.content}`);
+      for (const feedback of data.feedbacks) this.bullet(doc, `${reportDate(feedback.createdAt)} — ${feedback.authorName} (${reportFeedbackType(feedback.type)}): ${feedback.content}`);
       this.signatures(doc);
       this.pageNumbers(doc);
       doc.end();
@@ -94,7 +97,7 @@ export class PdfReportGenerator {
 
   /** Bảng sáu cột như Word; lặp tiêu đề khi sang trang và để PDFKit wrap ô dài. */
   private scoreTable(doc: PDFKit.PDFDocument, data: AppraisalReportData): void {
-    const left = doc.page.margins.left;
+    const left = doc.page.margins.left + mmToPoints(REPORT_LAYOUT.bodyInsetMm);
     const width = doc.page.width - left - doc.page.margins.right;
     const columns = REPORT_LAYOUT.scoreColumnRatios.map((ratio) => ratio * width);
     const bottom = () => doc.page.height - doc.page.margins.bottom;
@@ -126,8 +129,9 @@ export class PdfReportGenerator {
 
   /** Giữ khối ký trên cùng trang, định vị hai cột theo lề thay cho khoảng trắng. */
   private signatures(doc: PDFKit.PDFDocument): void {
-    if (doc.y + 180 > doc.page.height - doc.page.margins.bottom) doc.addPage();
-    this.heading(doc, "VII. XÁC NHẬN");
+    const gap = 15 + REPORT_LAYOUT.signatureBlankLines * (REPORT_LAYOUT.bodySize * 1.15 + 6);
+    if (doc.y + gap + 115 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    doc.y += gap;
     const left = doc.page.margins.left;
     const half = (doc.page.width - left - doc.page.margins.right) / 2;
     const top = doc.y;
@@ -140,18 +144,26 @@ export class PdfReportGenerator {
   }
 
   /** Giữ tiêu đề gần nội dung kế tiếp, chỉ chủ động sang trang khi khoảng trống không đủ */
-  private heading(doc: PDFKit.PDFDocument, text: string, size = 13): void {
+  private heading(doc: PDFKit.PDFDocument, text: string, size = 13, insetMm = 0): void {
     if (doc.y > doc.page.height - doc.page.margins.bottom - 80) doc.addPage();
-    doc.x = doc.page.margins.left;
+    doc.x = doc.page.margins.left + mmToPoints(insetMm);
     doc.y += 8;
-    doc.font("ReportBold").fontSize(size).text(text, { width: doc.page.width - doc.page.margins.left - doc.page.margins.right });
+    doc.font("ReportBold").fontSize(size).text(text, { width: doc.page.width - doc.x - doc.page.margins.right });
     doc.y += 6;
   }
 
   /** Ghi một đoạn Unicode có thể dài nhiều trang, PDFKit tự wrap và giữ lề A4 */
-  private line(doc: PDFKit.PDFDocument, text: string): void {
-    doc.x = doc.page.margins.left;
-    doc.font("Report").fontSize(REPORT_LAYOUT.bodySize).text(text, { width: doc.page.width - doc.page.margins.left - doc.page.margins.right, align: "justify", lineGap: 2.5 });
+  private line(doc: PDFKit.PDFDocument, text: string, insetMm: number = REPORT_LAYOUT.bodyInsetMm): void {
+    doc.x = doc.page.margins.left + mmToPoints(insetMm);
+    doc.font("Report").fontSize(REPORT_LAYOUT.bodySize).text(text, { width: doc.page.width - doc.x - doc.page.margins.right, align: "justify", lineGap: 2.5 });
     doc.y += 6;
+  }
+
+  /** Dấu đầu dòng và thụt treo theo mẫu Word, không để dấu nằm riêng ở cuối trang. */
+  private bullet(doc: PDFKit.PDFDocument, text: string, insetMm: number = REPORT_LAYOUT.listTextInsetMm): void {
+    if (doc.y + 20 > doc.page.height - doc.page.margins.bottom) doc.addPage();
+    const markerX = doc.page.margins.left + mmToPoints(insetMm - REPORT_LAYOUT.listHangingMm);
+    doc.save().circle(markerX + 1.6, doc.y + 6.5, 1.6).fill("black").restore();
+    this.line(doc, text, insetMm);
   }
 }

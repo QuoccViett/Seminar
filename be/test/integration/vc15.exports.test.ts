@@ -86,7 +86,8 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.equal(sheet.getCell("C12").type, 3); assert.equal(sheet.getCell("E12").value, 85); assert.equal(sheet.getCell("F12").value, 84); assert.equal(sheet.getCell("G12").value, 84);
       assert.equal(sheet.getCell("H12").value, 84); assert.equal(sheet.getCell("I12").value, "Tốt");
       assert.equal(sheet.getCell("G13").value, null); assert.equal(sheet.getCell("I13").value, null);
-      assert.equal(sheet.getCell("E15").value, 255); assert.equal(sheet.getCell("F15").value, 254); assert.equal(sheet.getCell("G15").value, 84);
+      assert.equal(sheet.getCell("E15").value, null); assert.equal(sheet.getCell("F15").value, null); assert.equal(sheet.getCell("G15").value, null);
+      assert.equal(sheet.getCell("D15").value, "3 hồ sơ");
       assert.equal(sheet.getCell("A18").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G18").value, "BAN THANH NIÊN");
       assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "11:11");
       assert.equal((sheet.getCell("I12").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FFE3F5E7");
@@ -106,7 +107,7 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.equal(pdfFile.response.status, 200); assert.equal(wordFile.response.status, 200);
       assert.match(pdfFile.response.headers.get("content-type")!, /application\/pdf/);
       const parsed = await readReportPdf(pdfFile.bytes); const xml = await readReportWord(wordFile.bytes);
-      for (const text of ["BIÊN BẢN", "Thẩm định kết quả thi đua", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "CHƯA CHỐT", "TẠM TÍNH", "Minh chứng", "LỊCH SỬ HỒ SƠ", "Trước bổ sung", "BAN THANH NIÊN", "Nội dung bổ sung tiếng Việt đầy đủ", "Báo cáo bổ sung tiếng Việt đã được cập nhật"]) {
+      for (const text of ["BIÊN BẢN", "THẨM ĐỊNH KẾT QUẢ THI ĐUA", "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "CHƯA CHỐT", "TẠM TÍNH", "Minh chứng", "LỊCH SỬ HỒ SƠ", "Trước bổ sung", "BAN THANH NIÊN", "Nội dung bổ sung tiếng Việt đầy đủ", "Báo cáo bổ sung tiếng Việt đã được cập nhật"]) {
         assert.ok(parsed.text.includes(text), `PDF thiếu nội dung: ${text}`); assert.ok(xml.includes(text), `Word thiếu nội dung: ${text}`);
       }
       assert.ok(parsed.pages >= 2); assert.ok(xml.includes("w:tblHeader"));

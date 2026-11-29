@@ -5,12 +5,16 @@ import { ConfigService } from "@nestjs/config";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import JSZip from "jszip";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { ExcelReportGenerator } from "./excel.generator.js";
 import { PdfReportGenerator } from "./pdf.generator.js";
 import { WordReportGenerator } from "./word.generator.js";
 import type { AppraisalReportData, ReportPeriodData, SummaryReportData } from "./report-data.js";
 import { readReportExcel, readReportPdf, readReportWord } from "../../../../test/integration/vc15-files.js";
 import { mmToPoints } from "./report-layout.js";
+
+// Hồ sơ định dạng trích từ hai file người dùng sửa; không phụ thuộc đường dẫn máy cá nhân khi chạy CI.
+const approvedLayout = JSON.parse(readFileSync(new URL("../../../../test/fixtures/approved-report-layout-20261130.json", import.meta.url), "utf8"));
 
 /** Snapshot cố định phục vụ parser độc lập, không gọi hoặc thay backend thật của luồng nghiệm thu
  * Ngưỡng giữ nhãn theo kỳ, thời gian UTC cố định để kiểm hiển thị Việt Nam không phụ thuộc máy chạy
@@ -27,13 +31,30 @@ test("XLSX 34 đơn vị giữ số và chuỗi thuần, không cắt mất dòn
   const workbook = await readReportExcel((await new ExcelReportGenerator().generateSummary(data)).buffer);
   const sheet = workbook.getWorksheet("Tổng hợp")!;
   assert.equal(sheet.rowCount, 51); assert.equal(sheet.getCell("A45").value, 34);
-  assert.equal(sheet.getCell("E46").value, 3060); assert.equal(sheet.getCell("G46").value, 2142);
-  for (let row = 12; row <= 45; row++) { assert.equal(sheet.getCell(`C${row}`).type, 3); assert.equal(typeof sheet.getCell(`G${row}`).value, "number"); }
+  for (let col = 5; col <= 11; col++) assert.equal(sheet.getRow(46).getCell(col).value, null);
+  assert.equal(sheet.getCell("D46").value, "34 hồ sơ"); assert.equal(sheet.getCell("L46").value, "34 hồ sơ đã chốt");
+  for (let row = 12; row <= 46; row++) {
+    if (row <= 45) { assert.equal(sheet.getCell(`C${row}`).type, 3); assert.equal(typeof sheet.getCell(`G${row}`).value, "number"); }
+    for (let col = 1; col <= 12; col++) {
+      assert.equal(sheet.getRow(row).getCell(col).alignment.horizontal, "center");
+      assert.equal(sheet.getRow(row).getCell(col).alignment.vertical, "middle");
+    }
+  }
   assert.match(String(sheet.getCell("A8").value), /07:00:00/);
   assert.equal(sheet.getCell("A49").value, "ĐẠI DIỆN ĐƠN VỊ");
   assert.equal(sheet.getCell("G49").value, "BAN THANH NIÊN");
-  assert.equal(sheet.getCell("A49").alignment.horizontal, "left");
-  assert.equal(sheet.getCell("G49").alignment.horizontal, "right");
+  for (const address of ["A49", "G49", "A50", "G50"]) {
+    assert.equal(sheet.getCell(address).alignment.horizontal, approvedLayout.excel.signatureAlignment);
+    assert.ok(!sheet.getCell(address).alignment.indent);
+  }
+  assert.equal(sheet.getCell("A48").value, null, "Mẫu không có nhãn XÁC NHẬN ở trên hai khối ký");
+  for (const row of [6, 7, 8, 9]) assert.equal(sheet.getCell(`A${row}`).alignment.indent, 1);
+  assert.deepEqual(sheet.columns.map((column) => column.width), approvedLayout.excel.columns);
+  for (const item of approvedLayout.excel.headerHeights) assert.equal(sheet.getRow(item.row).height, item.height);
+  assert.equal(sheet.pageSetup.scale, approvedLayout.excel.printScale);
+  assert.equal(sheet.properties.defaultRowHeight, approvedLayout.excel.defaultRowHeight);
+  assert.equal(sheet.getRow(12).height, 37.95);
+  assert.equal(sheet.getRow(46).height, 28.05);
   assert.equal(sheet.getCell("A50").value, "(Ký, ghi rõ họ tên)");
   assert.equal(sheet.getCell("G50").value, "(Ký, ghi rõ họ tên)");
   assert.deepEqual(sheet.getCell("A49").border ?? {}, {});
@@ -67,6 +88,11 @@ test("biên bản 30 tiêu chí dài giữ tiếng Việt qua ngắt trang PDF v
   assert.ok(pdf.pages >= 5); assert.ok(pdf.text.includes("TC30"));
   assert.ok(pdf.text.includes("KẾT THÚC NỘI DUNG KIỂM CHỨNG") && pdf.text.includes("BAN THANH NIÊN"));
   assert.ok(xml.includes("TC30") && xml.includes("&amp; đối chiếu")); assert.ok(xml.includes("CHƯA CHỐT"));
+  for (const content of [pdf.text, xml]) {
+    assert.ok(content.includes("THẨM ĐỊNH KẾT QUẢ THI ĐUA"));
+    assert.ok(!content.includes("Thẩm định kết quả thi đua"));
+    assert.ok(!content.includes("VII. XÁC NHẬN"));
+  }
   assert.equal((xml.match(/<w:tbl>/g) ?? []).length, 2, "Đầu trang không viền và bảng điểm; chữ ký phải là đoạn văn");
   assert.match(xml, /w:val="right" w:pos="9071"/);
   assert.ok(xml.includes("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"));
@@ -77,7 +103,19 @@ test("biên bản 30 tiêu chí dài giữ tiếng Việt qua ngắt trang PDF v
   assert.ok(styles.includes('w:ascii="Times New Roman"') && styles.includes('w:sz w:val="26"'));
   const headers = await Promise.all(Object.keys(zip.files).filter((name) => /^word\/header\d+\.xml$/.test(name)).map((name) => zip.file(name)!.async("string")));
   assert.ok(headers.some((header) => header.includes("PAGE")), "Số trang phải là trường Word cập nhật được");
-  const signatureXml = xml.slice(xml.indexOf("XÁC NHẬN"));
+  const wordParagraphs = xml.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)!;
+  const numbering = await zip.file("word/numbering.xml")!.async("string");
+  for (const left of [approvedLayout.word.evidenceIndentTwips, approvedLayout.word.eventIndentTwips]) {
+    assert.match(numbering, new RegExp(`<w:ind(?=[^>]*w:left="${left}")(?=[^>]*w:hanging="${approvedLayout.word.hangingTwips}")[^>]*>`));
+  }
+  assert.equal((xml.match(/<w:numPr>/g) ?? []).length, 31, "Mỗi minh chứng và phản hồi dùng một mục danh sách");
+  const signatureIndex = wordParagraphs.findIndex((paragraph) => paragraph.includes("ĐẠI DIỆN ĐƠN VỊ"));
+  for (const paragraph of wordParagraphs.slice(signatureIndex - approvedLayout.word.signatureBlankParagraphs, signatureIndex)) {
+    assert.ok(!/<w:t[\s>]/.test(paragraph), "Giữ ba đoạn trắng trước phần ký như mẫu người dùng");
+  }
+  const metadataParagraph = wordParagraphs.find((paragraph) => paragraph.includes("Kỳ đánh giá:"))!;
+  assert.match(metadataParagraph, /<w:ind[^>]*w:left="567"/);
+  const signatureXml = xml.slice(xml.indexOf("ĐẠI DIỆN ĐƠN VỊ"));
   assert.ok(!signatureXml.includes("<w:tbl>"));
   assert.ok(signatureXml.includes("<w:tab/>") && signatureXml.includes("BAN THANH NIÊN"));
 
@@ -87,10 +125,22 @@ test("biên bản 30 tiêu chí dài giữ tiếng Việt qua ngắt trang PDF v
   try {
     let tablePages = 0;
     let signatures = false;
+    let indentedMetadata = false;
+    let indentedCriterion = false;
+    let evidenceList = false;
+    let feedbackList = false;
     for (let index = 1; index <= document.numPages; index++) {
       const page = await document.getPage(index);
       const items = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => ({ ...item, str: item.str.normalize("NFC") }));
       const header = items.find((item) => item.str === "Mã");
+      const metadata = items.find((item) => item.str.startsWith("Kỳ đánh giá:"));
+      if (metadata) { indentedMetadata = true; assert.ok(Math.abs(metadata.transform[4] - mmToPoints(40)) < 1); }
+      const criterion = items.find((item) => item.str.startsWith("TC1 —"));
+      if (criterion) { indentedCriterion = true; assert.ok(Math.abs(criterion.transform[4] - mmToPoints(38)) < 1); }
+      const evidence = items.find((item) => item.str.startsWith("Minh chứng [tham-chieu]"));
+      if (evidence) { evidenceList = true; assert.ok(Math.abs(evidence.transform[4] - mmToPoints(49.05)) < 1); }
+      const feedback = items.find((item) => item.str.includes("Người kiểm (Nhận xét chung)"));
+      if (feedback) { feedbackList = true; assert.ok(Math.abs(feedback.transform[4] - mmToPoints(42.7)) < 1); }
       if (header) {
         tablePages++;
         const names = ["Mã", "Tiêu chí", "Tối đa", "Tự chấm", "Thẩm định", "Chênh lệch"];
@@ -114,13 +164,16 @@ test("biên bản 30 tiêu chí dài giữ tiếng Việt qua ngắt trang PDF v
     }
     assert.ok(tablePages >= 2, "Bảng dài phải lặp tiêu đề ở trang kế tiếp");
     assert.ok(signatures, "Chữ ký hai bên phải nằm cùng trang");
+    assert.ok(indentedMetadata && indentedCriterion, "Nội dung và tiêu chí phải thụt vào dưới tiêu đề La Mã");
+    assert.ok(evidenceList && feedbackList, "PDF phải đồng bộ thụt treo của danh sách trong Word mẫu");
   } finally { await task.destroy(); }
 });
 
 test("XLSX không có hồ sơ vẫn có tổng bằng không và phần ký trong vùng in", async () => {
   const workbook = await readReportExcel((await new ExcelReportGenerator().generateSummary({ period, rows: [] })).buffer);
   const sheet = workbook.getWorksheet("Tổng hợp")!;
-  assert.equal(sheet.getCell("E12").value, 0);
+  assert.equal(sheet.getCell("E12").value, null);
+  assert.equal(sheet.getCell("D12").value, "0 hồ sơ");
   assert.equal(sheet.getCell("A15").value, "ĐẠI DIỆN ĐƠN VỊ");
   assert.equal(sheet.getCell("G15").value, "BAN THANH NIÊN");
   assert.equal(sheet.pageSetup.printArea, "A1:L17");
