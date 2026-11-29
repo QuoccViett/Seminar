@@ -1,5 +1,7 @@
 import { Controller, Get, Inject, ServiceUnavailableException } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import type { Redis } from "ioredis";
+import { REDIS } from "../common/redis/redis.module.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 @ApiTags("Health")
@@ -9,6 +11,7 @@ export class HealthController {
   constructor(
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(REDIS) private readonly redis: Redis | null,
   ) {}
 
   @Get()
@@ -18,10 +21,12 @@ export class HealthController {
   /** Kiểm tra kết nối DB bằng truy vấn không thay đổi dữ liệu và trả thời gian UTC
    * Khi kết nối lỗi chỉ ghi thông báo chung, tránh lộ chuỗi kết nối hoặc chi tiết provider
    */
-  async check(): Promise<{ status: "ok"; timestamp: string; database: "up" }> {
+  async check(): Promise<{ status: "ok"; timestamp: string; database: "up"; redis: "up" | "down" | "disabled" }> {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      return { status: "ok", timestamp: new Date().toISOString(), database: "up" };
+      let redis: "up" | "down" | "disabled" = "disabled";
+      if (this.redis) { try { redis = await this.redis.ping() === "PONG" ? "up" : "down"; } catch { redis = "down"; } }
+      return { status: "ok", timestamp: new Date().toISOString(), database: "up", redis };
     } catch {
   console.error("Không thể kiểm tra kết nối cơ sở dữ liệu");
 

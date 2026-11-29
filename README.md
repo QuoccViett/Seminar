@@ -125,7 +125,7 @@ docker stats --no-stream seminar-load-postgres
 
 Hướng tối ưu dựa trên source hiện tại (cần đo trước/sau, chưa phải kết luận đã chịu được 1.000 người):
 
-- Ưu tiên đo `lockPeriod`: các thao tác đọc/lưu hồ sơ đang lấy `FOR UPDATE` trên cùng kỳ rồi khóa hồ sơ, dễ tuần tự hóa cả 1.000 đơn vị. Thiết kế lại khóa đọc/chia sẻ cấu hình kỳ và khóa riêng hồ sơ, giữ khóa độc quyền cho thay lịch/giai đoạn. Phải kiểm lại race công bố, deadline và scheduler trước khi thay đổi cơ chế khóa.
+- Lệnh ghi và đọc cần reconcile lấy `FOR SHARE` trên kỳ, rồi `FOR UPDATE` trên từng hồ sơ; thay lịch/giai đoạn lấy khóa độc quyền trên kỳ. Đọc detail/summary chưa quá hạn dùng snapshot JOIN nhất quán và giờ DB, khi tới hạn sẽ đọc lại dưới khóa để cập nhật nguyên tử. Phải giữ thứ tự khóa và kiểm lại race công bố, deadline, scheduler khi tối ưu truy vấn.
 - Giảm dữ liệu và query của từng lần lưu: hiện context tải cây, mọi điểm và minh chứng; tách truy vấn/response chỉ cho lá đang lưu. UNIT đang polling hồ sơ mỗi 15 giây: 1.000 phiên riêng polling đã khoảng 67 vòng tải/giây, mỗi vòng còn có nhiều request; cân nhắc tăng nhịp, backoff khi tab ẩn hoặc cập nhật theo thay đổi.
 - Đọc `EXPLAIN (ANALYZE, BUFFERS)`, lock wait và pool queue để chọn index hoặc chỉnh pool/PgBouncer; không tăng số connection mù quáng. Giữ API phân trang; cache dữ liệu cấu hình đã công bố và aggregate có invalidation/quyền rõ ràng.
 - Khi CPU/query đã được xử lý mới cân nhắc nhiều replica, dùng store rate limit chung (hiện store nằm trong process), kiểm worker/scheduler và chuyển công việc nặng xuất báo cáo/thông báo sang hàng đợi. FE dùng bản build qua Nginx/CDN. Test upload/report/login riêng, giữ giới hạn login: 1.000 login từ cùng IP sẽ gặp 429 theo thiết kế, không coi đó là phép đo năng lực toàn hệ thống.
@@ -167,3 +167,39 @@ Restore chỉ chấp nhận project mới `seminar-restore-*` và DB trống, đ
 ## Bàn giao và diễn tập
 
 Xem [kịch bản nghiệm thu](./docs/DEMO_NGHIEM_THU.md), [slide trình chiếu](./docs/bao-ve.html) và [slide PDF](./docs/BAO_VE_DO_AN.pdf). Các bằng chứng lịch sử nằm trong tài liệu VC tương ứng; kết quả local chỉ xác nhận bản/DB đã kiểm. Chỉ đóng Supabase, triển khai public, Email/Push thật và hai lần diễn tập trên URL bảo vệ sau khi có môi trường/thiết bị được chỉ định và kết quả thực tế.
+
+### Phiên đăng nhập và Redis
+
+Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `true`. Redis lỗi được báo trong health và metric `seminar_session_store_errors_total`; khi fail-open, hệ thống tạm không bảo đảm một phiên. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
+
+Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.
+
+Prisma Client bật `relationJoins` để đọc quan hệ bằng JOIN tại PostgreSQL, giảm số truy vấn và công việc ghép dữ liệu trong Node khi chịu tải. Cần chạy lại `npm run db:generate --prefix be` trước build sau khi cập nhật schema. Đây là cấu hình sinh client, không thêm migration database. Khóa kỳ/hồ sơ và quy tắc quyền vẫn được kiểm bằng các bộ tích hợp/race hiện có; số đo tải phải lấy từ bản build đã sinh lại client.
+
+Prisma dùng định dạng lỗi `minimal` để tránh tạo callsite ở từng truy vấn; filter API tiếp tục chuẩn hóa mã và thông báo. Lệnh PUT lưu một điểm chỉ xóa cache nghiệp vụ, giữ cache danh tính GET còn hạn; các đường ghi khác vẫn xóa toàn bộ cache để thay đổi tài khoản/quyền có hiệu lực ngay. Bài đo CI đặt `AUTH_CACHE_TTL_MS=5000` cho cả main và Phase 1, nằm trong giới hạn GET hiện có; request ghi vẫn đọc danh tính mới từ DB.
+
+POST heartbeat chỉ gia hạn SID nên không xóa cache danh tính hoặc nghiệp vụ. Login/refresh/logout và các thao tác đổi tài khoản/quyền vẫn giữ cơ chế xóa cache như các đường ghi khác.
+
+Nếu cần tìm chi phí CPU trên Linux, bật thêm `profile_only=true` cùng `load_test=true` trong CI. Job có tên chẩn đoán riêng, chỉ chạy Phase 1 với profiler, ramp 10 giây và giữ 60 giây; `result.passed` luôn false nên không dùng số đo này để nghiệm thu. Artifact chỉ thêm bảng tên hàm/module và số mẫu, giữ profile thô và log/fixture trong thư mục private. Lượt nghiệm thu thông thường vẫn chạy hai bản, không profiler, ramp/hold và ngưỡng không đổi.
+
+GET tổng điểm chỉ chọn ID cây tiêu chí, điểm tự chấm và ngưỡng cùng metadata của hồ sơ/kỳ; không tải diễn giải, minh chứng hoặc thông tin người thẩm định. Kết quả dùng chung phép tính Decimal với chi tiết hồ sơ. Khi quá hạn, cả hai đường đọc vẫn đọc lại đầy đủ dưới khóa trước reconcile. Bộ chuyển JSON duyệt trực tiếp thuộc tính để giảm mảng tạm trong cây lớn, giữ nguyên Date/Decimal/BigInt và thuộc tính dữ liệu `__proto__`.
+
+GET chi tiết bỏ timestamp nội bộ không xuất ra API và chỉ chọn metadata công khai của minh chứng; không tải key storage. PUT lưu một ô lọc score theo criterionId ngay trong snapshot đã khóa, đọc tiêu chí đích/con trực tiếp để kiểm lá và toàn bộ lịch/trạng thái để kiểm quyền, deadline và audit. Reconcile chỉ dùng metadata hồ sơ/kỳ, không phụ thuộc danh sách score. Use-case nộp vẫn tải toàn bộ score để kiểm đủ điểm/minh chứng.
+
+Bài k6 bắt buộc `session_replaced == 0`. Khi lưu nhiều lượt đo, đặt `LOAD_TEST_INTEGRITY_PATH` để mỗi lượt có kết quả kiểm dữ liệu riêng.
+
+Nghiệm thu tám kịch bản Phase 1 trên compose mới (cần Docker và Chromium của Playwright, cổng 3006/5186/5556/6386/8086/8446 còn trống):
+
+```powershell
+node be/scripts/prepare-phase1-acceptance.mjs
+docker compose --env-file be/.tmp/phase1-acceptance/compose.env -p seminar-phase1-acceptance -f deploy/compose.yml -f be/.tmp/phase1-acceptance/compose.override.yml up -d --build --wait
+Push-Location be
+$env:PHASE1_CONFIG_PATH = '.tmp/phase1-acceptance/private.json'
+$env:PHASE1_RESULTS_PATH = '.tmp/phase1-acceptance/results.json'
+node scripts/verify-phase1.mjs
+Pop-Location
+```
+
+Script tạo tài khoản giả trong DB nghiệm thu, kiểm UNIT/ADMIN, TTL 60 giây, đổi về TTL 300 giây, chạy trang nền Chrome có `document.visibilityState === 'hidden'` trên ba phút với đồng hồ/HTTP thật, kiểm nhiều tài khoản cùng IP, rồi dừng và bật lại Redis của đúng project. Trang nền được tạo bằng CDP, không sửa thuộc tính visibility hoặc giả lập heartbeat. Kết quả JSON không chứa credential. Cấu hình private nằm trong thư mục test được Git bỏ qua; không chia sẻ hoặc commit các tệp cấu hình/token.
+
+Chạy tay workflow `CI Checks` trên nhánh cần kiểm, chọn `load_test=true` để chạy riêng [bài đo đối chiếu Phase 1](./be/scripts/benchmark-phase1.mjs) trên Linux và bỏ qua deploy frontend. Job checkout `main` riêng, cài đúng hai lockfile, dùng hai DB mới, role ứng dụng bị hạn chế, Redis có mật khẩu/AOF và giữ rate limit. Mỗi bản chạy smoke 5 VU rồi 1.000 VU theo cùng kịch bản; job chỉ đạt khi bản Phase 1 qua ngưỡng và hậu kiểm đủ 1.000 hồ sơ. Artifact `phase1-load-results` lưu cấu hình máy, commit, summary, metric và integrity; fixture cùng log tiến trình nằm ở thư mục private riêng và không được upload.

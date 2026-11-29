@@ -15,6 +15,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Cần REDIS_PASSWORD}
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 512mb --maxmemory-policy noeviction --appendonly yes --appendfsync everysec']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
   migrate:
     image: seminar-migrate:${RELEASE_TAG:-local}
     build:
@@ -51,6 +64,10 @@ services:
       NODE_ENV: ${RUNTIME_ENV:-production}
       TZ: UTC
       DATABASE_URL: postgresql://seminar_app:${DB_APP_PASSWORD}@postgres:5432/seminar
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SINGLE_SESSION_ENABLED: ${SINGLE_SESSION_ENABLED:-true}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-300}
+      SESSION_FAIL_OPEN: ${SESSION_FAIL_OPEN:-true}
       UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-8}
       DB_POOL_MAX: ${DB_POOL_MAX:-20}
       AUTH_CACHE_TTL_MS: ${AUTH_CACHE_TTL_MS:-3000}
@@ -96,6 +113,7 @@ services:
       - local-files:/app/.private-storage
     depends_on:
       permissions: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
   frontend:
     image: seminar-frontend:${RELEASE_TAG:-local}
     build:
@@ -145,6 +163,7 @@ services:
       backend: { condition: service_healthy }
       frontend: { condition: service_healthy }
 volumes:
+  redis-data:
   database:
   reports:
   local-files:

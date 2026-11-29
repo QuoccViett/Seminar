@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import { MetricsService } from "../common/services/metrics.service.js";
 
 @Injectable()
-export class PrismaService extends PrismaClient<{ adapter: PrismaPg; log: [{ emit: "event"; level: "query" }] }> implements OnModuleInit, OnModuleDestroy {
+export class PrismaService extends PrismaClient<{ adapter: PrismaPg; errorFormat: "minimal"; log: [{ emit: "event"; level: "query" }] }> implements OnModuleInit, OnModuleDestroy {
   /** Tạo kết nối PostgreSQL từ cấu hình và yêu cầu mỗi phiên dùng múi giờ UTC
    * Dữ liệu lịch được xử lý nhất quán giữa các môi trường có múi giờ máy khác nhau
    */
@@ -14,6 +14,8 @@ export class PrismaService extends PrismaClient<{ adapter: PrismaPg; log: [{ emi
     const pool = new Pool({ connectionString: configService.getOrThrow<string>("DATABASE_URL"), options: "-c timezone=UTC",
       max: configService.get<number>("DB_POOL_MAX") ?? 20, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 });
     super({
+      // Tránh tạo callsite chẩn đoán trên từng truy vấn; lỗi API vẫn do filter chuẩn hóa.
+      errorFormat: "minimal",
       // Pool thuộc service: cả $disconnect() trực tiếp và Nest shutdown đều phải đóng pool.
       adapter: new PrismaPg(pool, { disposeExternalPool: true }),
       log: [{ emit: "event", level: "query" }],

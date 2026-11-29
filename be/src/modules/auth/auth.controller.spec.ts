@@ -204,3 +204,11 @@ test("ChangePasswordDto rejects a new password longer than 72 characters", async
     (error: unknown) => getStatus(error) === 400,
   );
 });
+
+test("force phải là boolean và heartbeat yêu cầu guard, trả 204", async () => {
+  assert.equal((await validate(LoginDto, { username: "admin", password: "secret", force: true })).force, true);
+  await assert.rejects(validate(LoginDto, { username: "admin", password: "secret", force: "true" }), (error: unknown) => getStatus(error) === 400);
+  assert.deepEqual(guardsOf(AuthController.prototype.heartbeat), [JwtAuthGuard]);
+  assert.equal(httpCodeOf(AuthController.prototype.heartbeat), 204);
+  assert.equal(Reflect.getMetadata("auth:allow-password-change", AuthController.prototype.heartbeat), true);
+});

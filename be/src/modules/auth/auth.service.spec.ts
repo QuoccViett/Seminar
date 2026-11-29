@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import bcrypt from "bcryptjs";
+import { MemorySessionStore } from "../../common/session/session.service.js";
 import { AuthService } from "./auth.service.js";
 
 type Row = Record<string, unknown>;
 type Overrides = {
   prisma?: Record<string, unknown>;
   jwtService?: Record<string, unknown>;
+  sessions?: Record<string, unknown>;
 };
 type HttpError = { getStatus(): number; getResponse(): { code?: string } };
 
@@ -41,6 +43,7 @@ async function makeService(overrides: Overrides = {}) {
       callback({
         refreshToken: {
           create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data),
+          updateMany: async () => ({ count: 1 }),
         },
         user: {
           updateMany: async ({ data }: { data: Row }) => { updatedUsers.push(data); return { count: 1 }; },
@@ -55,7 +58,7 @@ async function makeService(overrides: Overrides = {}) {
   };
 
   return {
-    service: new AuthService(prisma as never, jwtService as never),
+    service: new AuthService(prisma as never, jwtService as never, undefined, undefined, undefined, overrides.sessions as never),
     user,
     createdRefreshTokens,
     updatedUsers,
@@ -177,6 +180,7 @@ test("logout succeeds when the refresh token is already unknown or revoked", asy
   const { service } = await makeService({
     prisma: {
       refreshToken: {
+        findUnique: async () => null,
         updateMany: async () => {
           updateManyCalled = true;
           return { count: 0 };
@@ -202,6 +206,7 @@ test("change password rejects a new password shorter than eight characters", asy
         id: "11111111-1111-4111-8111-111111111111",
         role: "ADMIN",
         unitId: null,
+        sid: "test-sid",
       },
       {
         currentPassword: "correct-password",
@@ -223,6 +228,7 @@ test("refresh rotates the token: revokes the old one and stores only the new has
         findUnique: async () => ({
           id: "22222222-2222-4222-8222-222222222222",
           userId: "11111111-1111-4111-8111-111111111111",
+          sessionId: "22222222-2222-4222-8222-222222222222",
           expiresAt: new Date(Date.now() + 60_000),
           revokedAt: null,
         }),
@@ -263,6 +269,7 @@ test("refresh rejects an already revoked refresh token", async () => {
         findUnique: async () => ({
           id: "22222222-2222-4222-8222-222222222222",
           userId: "11111111-1111-4111-8111-111111111111",
+          sessionId: "22222222-2222-4222-8222-222222222222",
           expiresAt: new Date(Date.now() + 60_000),
           revokedAt: new Date(),
         }),
@@ -284,7 +291,7 @@ test("change password rejects a wrong current password with 400", async () => {
 
   await assert.rejects(
     service.changePassword(
-      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null },
+      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
       { currentPassword: "wrong-password", newPassword: "new-password-123" },
     ),
     (error: unknown) =>
@@ -313,7 +320,7 @@ test("change password updates the hash, clears mustChangePassword and revokes re
   });
 
   const result = await service.changePassword(
-    { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null },
+    { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
     { currentPassword: "correct-password", newPassword: "new-password-123" },
   );
 
@@ -397,7 +404,7 @@ test("change password rejects a new password equal to the current one", async ()
 
   await assert.rejects(
     service.changePassword(
-      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null },
+      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
       { currentPassword: "same-password-1", newPassword: "same-password-1" },
     ),
     (error: unknown) =>
@@ -411,7 +418,7 @@ test("change password rejects a new password longer than 72 characters", async (
 
   await assert.rejects(
     service.changePassword(
-      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null },
+      { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
       { currentPassword: "correct-password", newPassword: "a".repeat(73) },
     ),
     (error: unknown) => http(error).getStatus() === 400,
@@ -420,15 +427,16 @@ test("change password rejects a new password longer than 72 characters", async (
 /** Yêu cầu dùng lại refresh token phải thu hồi phiên đang hoạt động trước khi báo lỗi
  * Bộ nhớ giả ghi nhận điều kiện cập nhật để kiểm tra tác dụng phụ không bị bỏ qua
  */
-test("dùng lại refresh token thu hồi các phiên khác", async () => {
+test("dùng lại refresh token thu hồi các token cùng phiên", async () => {
   const updates: Row[] = [];
   const { service } = await makeService({ prisma: { refreshToken: {
-    findUnique: async () => ({ id: "token-cu", userId: "11111111-1111-4111-8111-111111111111", expiresAt: new Date(Date.now() + 60000), revokedAt: new Date() }),
+    findUnique: async () => ({ id: "token-cu", userId: "11111111-1111-4111-8111-111111111111", sessionId: "22222222-2222-4222-8222-222222222222", expiresAt: new Date(Date.now() + 60000), revokedAt: new Date() }),
     updateMany: async ({ where }: { where: Row }) => { updates.push(where); return { count: 1 }; },
   } } });
   await assert.rejects(service.refresh({ refreshToken: "da-dung" }), (error: unknown) => http(error).getResponse().code === "INVALID_REFRESH_TOKEN");
   assert.equal(updates[0]?.userId, "11111111-1111-4111-8111-111111111111");
   assert.equal(updates[0]?.revokedAt, null);
+  assert.equal(updates[0]?.sessionId, "22222222-2222-4222-8222-222222222222");
 });
 
 /** Mật khẩu Unicode có thể ít ký tự nhưng vượt giới hạn byte của bcrypt
@@ -437,7 +445,76 @@ test("dùng lại refresh token thu hồi các phiên khác", async () => {
 test("từ chối mật khẩu mới vượt 72 byte UTF-8", async () => {
   const { service } = await makeService();
   await assert.rejects(service.changePassword(
-    { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null },
+    { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
     { currentPassword: "correct-password", newPassword: "ấ".repeat(25) + "1a" },
   ), (error: unknown) => http(error).getResponse().code === "VALIDATION_ERROR");
+});
+
+
+test("đăng nhập chỉ báo phiên khác sau mật khẩu đúng; force thay sid và thu hồi token", async () => {
+  const store = new MemorySessionStore();
+  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  let revocations = 0;
+  const { service, createdRefreshTokens, user } = await makeService({ sessions, prisma: { $transaction: async (callback: (tx: unknown) => unknown) => callback({ user: { updateMany: async () => ({ count: 1 }) }, refreshToken: { create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data), updateMany: async () => { revocations++; return { count: 1 }; } } }) } });
+  const first = await service.login({ username: "admin", password: "correct-password" });
+  const sid = String(createdRefreshTokens[0].sessionId);
+  assert.equal(JSON.parse(first.accessToken).payload.sid, sid);
+  await assert.rejects(service.login({ username: "admin", password: "wrong-password" }), (error: unknown) => http(error).getResponse().code === "INVALID_CREDENTIALS");
+  await assert.rejects(service.login({ username: "admin", password: "correct-password" }), (error: unknown) => http(error).getResponse().code === "SESSION_ACTIVE_ELSEWHERE");
+  await assert.rejects(service.login({ username: "admin", password: "correct-password", force: "true" }), (error: unknown) => http(error).getStatus() === 400);
+  await service.login({ username: "admin", password: "correct-password", force: true });
+  assert.equal(revocations, 1);
+  assert.notEqual(createdRefreshTokens[1].sessionId, sid);
+  assert.equal(await store.touch(user.id, sid, 1000), false);
+});
+
+test("lỗi ký token giải phóng khóa đăng nhập", async () => {
+  const store = new MemorySessionStore();
+  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  const { service, user } = await makeService({ sessions, jwtService: { signAsync: async () => { throw new Error("sign"); } } });
+  await assert.rejects(service.login({ username: "admin", password: "correct-password" }));
+  assert.equal(await store.claim(user.id, "next", 1000, false), true);
+});
+
+
+test("refresh cũ thiếu sessionId bị từ chối", async () => {
+  const { service } = await makeService({ prisma: { refreshToken: { findUnique: async () => ({ id: "old", userId: "user", sessionId: null, expiresAt: new Date(Date.now() + 10000), revokedAt: null }) } } });
+  await assert.rejects(service.refresh({ refreshToken: "old" }), (error: unknown) => http(error).getResponse().code === "INVALID_REFRESH_TOKEN");
+});
+
+test("refresh nhận lại khóa hết hạn và từ chối khóa đã có phiên khác", async () => {
+  const store = new MemorySessionStore();
+  const uid = "11111111-1111-4111-8111-111111111111";
+  const sid = "22222222-2222-4222-8222-222222222222";
+  const sessions = { claim: (id: string, tokenSid: string, force = false) => store.claim(id, tokenSid, 5000, force) };
+  let revoked: Row | undefined;
+  const { service, createdRefreshTokens } = await makeService({ sessions, prisma: {
+    refreshToken: { findUnique: async () => ({ id: "old", userId: uid, sessionId: sid, expiresAt: new Date(Date.now() + 60000), revokedAt: null }), updateMany: async ({ where }: { where: Row }) => { revoked = where; return { count: 1 }; } },
+    $transaction: async (callback: (tx: unknown) => unknown) => callback({ refreshToken: { updateMany: async () => ({ count: 1 }), create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data) } }),
+  } });
+  const refreshed = await service.refresh({ refreshToken: "old" });
+  assert.equal(JSON.parse(refreshed.accessToken).payload.sid, sid);
+  assert.equal(createdRefreshTokens[0].sessionId, sid);
+  await store.claim(uid, "different", 5000, true);
+  await assert.rejects(service.refresh({ refreshToken: "old" }), (error: unknown) => http(error).getResponse().code === "SESSION_REPLACED");
+  assert.equal(revoked?.sessionId, sid);
+});
+
+test("logout chỉ giải phóng khóa của refresh token còn hiệu lực", async () => {
+  const store = new MemorySessionStore();
+  await store.claim("user", "sid", 5000, false);
+  const sessions = { release: (user: string, sid: string) => store.release(user, sid) };
+  const { service } = await makeService({ sessions, prisma: { refreshToken: { findUnique: async () => ({ userId: "user", sessionId: "sid", revokedAt: null }), updateMany: async () => ({ count: 1 }) } } });
+  await service.logout({ refreshToken: "logout" });
+  assert.equal(await store.claim("user", "next", 5000, false), true);
+});
+
+
+test("logout không giải phóng khóa nếu refresh đã xoay token trước khi thu hồi", async () => {
+  const store = new MemorySessionStore();
+  await store.claim("user", "sid", 5000, false);
+  const sessions = { release: (user: string, sid: string) => store.release(user, sid) };
+  const { service } = await makeService({ sessions, prisma: { refreshToken: { findUnique: async () => ({ userId: "user", sessionId: "sid", revokedAt: null }), updateMany: async () => ({ count: 0 }) } } });
+  await service.logout({ refreshToken: "old" });
+  assert.equal(await store.touch("user", "sid", 5000), true);
 });

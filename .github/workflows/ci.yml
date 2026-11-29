@@ -7,6 +7,15 @@ on:
       - dev
       - fix/admin-unit-ui
   workflow_dispatch:
+    inputs:
+      load_test:
+        description: Chỉ đo tải 1.000 VU và đối chiếu main, không deploy frontend
+        type: boolean
+        default: false
+      profile_only:
+        description: Chẩn đoán CPU riêng, không tính là nghiệm thu tải (cần load_test)
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -17,6 +26,7 @@ permissions:
 
 jobs:
   gitleaks:
+    if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
     name: Secret Scanning (Gitleaks)
     runs-on: ubuntu-latest
     steps:
@@ -31,6 +41,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
   backend-ci:
+    if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
     name: Backend CI
     runs-on: ubuntu-latest
     services:
@@ -219,9 +230,20 @@ jobs:
   # Chạy toàn bộ VC17 bằng cùng entrypoint local, database mới và provider ngoài chỉ là Mailpit hoặc giả trong test
   # Thống kê truy vấn bật riêng trong container dùng một lần, không cần quyền hoặc secret của môi trường demo
   system-vc17:
+    if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
     name: VC17 toàn hệ thống và cạnh tranh
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     defaults:
       run:
         working-directory: ./be
@@ -229,6 +251,7 @@ jobs:
       VC17_ADMIN_DATABASE_URL: postgresql://vc17:vc17_test@127.0.0.1:55433/vc17_control_test
       VC17_LOAD_P95_MS: 15000
       VC17_FE_ORIGIN: http://127.0.0.1:5187
+      TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -271,6 +294,7 @@ jobs:
             be/.tmp/vc15-artifacts
 
   frontend-ci:
+    if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
     name: Frontend CI
     runs-on: ubuntu-latest
     defaults:
@@ -306,7 +330,7 @@ jobs:
   frontend-changes:
     name: Kiểm tra thay đổi frontend
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && inputs.load_test != true) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
@@ -408,3 +432,42 @@ jobs:
           else
             npx --yes vercel@66.6.0 deploy --yes --token "$VERCEL_TOKEN"
           fi
+
+  phase1-load:
+    name: ${{ inputs.profile_only && 'Chẩn đoán CPU Phase 1 (không nghiệm thu)' || 'k6 1.000 VU và đối chiếu main' }}
+    if: github.event_name == 'workflow_dispatch' && inputs.load_test == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - name: Checkout baseline riêng
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          path: .tmp/phase1-main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            be/package-lock.json
+            .tmp/phase1-main/be/package-lock.json
+      - name: Cài dependency đúng lockfile của hai bản
+        run: |
+          npm ci --prefix be --no-audit --no-fund
+          npm ci --prefix .tmp/phase1-main/be --no-audit --no-fund
+      - name: Smoke, 1.000 VU, metric và hậu kiểm đủ hồ sơ
+        env:
+          LOAD_BENCH_BASELINE_PATH: ${{ github.workspace }}/.tmp/phase1-main
+          LOAD_BENCH_PROFILE_ONLY: ${{ inputs.profile_only }}
+        run: node be/scripts/benchmark-phase1.mjs
+      - name: Lưu số đo không chứa credential
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.profile_only && 'phase1-cpu-diagnostic' || 'phase1-load-results' }}
+          path: be/.tmp/phase1-load-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

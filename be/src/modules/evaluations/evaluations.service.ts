@@ -18,6 +18,24 @@ const contextInclude = {
   criterionScores: { include: { evidences: true, reviewedBy: { select: { fullName: true } } } },
 } satisfies Prisma.EvaluationInclude;
 type Context = Prisma.EvaluationGetPayload<{ include: typeof contextInclude }>;
+const detailInclude = {
+  unit: true,
+  period: { include: { criteria: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], omit: { createdAt: true, updatedAt: true, periodId: true } }, ratingThresholds: true } },
+  criterionScores: { omit: { createdAt: true, updatedAt: true, evaluationId: true }, include: {
+    reviewedBy: { select: { fullName: true } },
+    evidences: { select: { id: true, kind: true, round: true, fileName: true, mimeType: true, sizeBytes: true, externalUrl: true, description: true, previewStatus: true, createdAt: true } },
+  } },
+} satisfies Prisma.EvaluationInclude;
+type DetailContext = Prisma.EvaluationGetPayload<{ include: typeof detailInclude }>;
+const summaryInclude = {
+  unit: true,
+  period: { include: { criteria: { select: { id: true, parentId: true } }, ratingThresholds: true } },
+  criterionScores: { select: { criterionId: true, selfScore: true } },
+} satisfies Prisma.EvaluationInclude;
+type SummaryContext = Prisma.EvaluationGetPayload<{ include: typeof summaryInclude }>;
+type ReadProjection<T> =
+  | { kind: "detail"; project: (context: DetailContext, now: Date) => Promise<T | HttpException> }
+  | { kind: "summary"; project: (context: SummaryContext, now: Date) => Promise<T | HttpException> };
 
 /** Quản lý hồ sơ và điểm tự chấm, chỉ nhận danh tính đã được Auth kiểm tra
  * Mọi đường ghi khóa kỳ rồi hồ sơ, không dựa vào quyền FE hoặc status do client gửi
@@ -42,18 +60,47 @@ export class EvaluationsService {
     return user.role === "ADMIN" ? {} : { unitId: user.unitId ?? "00000000-0000-4000-8000-000000000000", period: { publishedAt: { not: null } } };
   }
 
+  /** Đọc snapshot bằng một JOIN, chỉ mở transaction khóa khi cần reconcile quá hạn.
+   * Giờ DB lấy sau snapshot; nhánh cập nhật đọc lại dữ liệu và giờ sau khi giữ đủ khóa.
+   * Không giữ dữ liệu hồ sơ trong cache và không dùng snapshot này cho bất kỳ lệnh ghi nào.
+   */
+  private async read<T>(id: string, user: CurrentUser, projection: ReadProjection<T>): Promise<T> {
+    const where = { id, ...this.scope(user) };
+    // Tổng điểm không cần tải diễn giải, minh chứng hoặc thông tin người thẩm định.
+    const snapshot = projection.kind === "detail"
+      ? { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: detailInclude, relationLoadStrategy: "join" }) }
+      : { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: summaryInclude, relationLoadStrategy: "join" }) };
+    const { context } = snapshot;
+    if (!context) throw this.notFound();
+    const now = await this.state.databaseNow(this.prisma);
+    const initialDue = context.status === "DRAFT" && context.period.publishedAt && context.period.selfEvalDeadline && now >= context.period.selfEvalDeadline;
+    const supplementDue = context.status === "SUPPLEMENT_REQUESTED" && context.supplementDeadline && now >= context.supplementDeadline;
+    if (initialDue || supplementDue) return this.run(id, user, async (_tx, fresh, lockedAt) => projection.project(fresh, lockedAt));
+    const result = snapshot.kind === "detail"
+      ? await snapshot.project(snapshot.context!, now)
+      : await snapshot.project(snapshot.context!, now);
+    if (result instanceof HttpException) throw result;
+    return result;
+  }
+
   /** Đọc và reconcile hồ sơ trong một transaction giữ khóa theo thứ tự chung
    * callback trả HttpException cho lỗi nghiệp vụ đã dự kiến để reconcile vẫn commit
    * Lỗi DB/audit không được bắt tại đây, toàn transaction phải rollback trước khi báo lỗi
    * Trả lỗi ra HTTP sau commit giúp request quá hạn khóa hồ sơ dù lệnh lưu bị từ chối
    */
-  private async run<T>(id: string, user: CurrentUser, work: (tx: Prisma.TransactionClient, context: Context, now: Date) => Promise<T | HttpException>): Promise<T> {
+  private async run<T>(id: string, user: CurrentUser, work: (tx: Prisma.TransactionClient, context: Context, now: Date) => Promise<T | HttpException>, scoreCriterionId?: string): Promise<T> {
     const result = await this.prisma.$transaction(async (tx) => {
       const ref = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, select: { periodId: true } });
       if (!ref) throw this.notFound();
       await lockPeriod(tx, ref.periodId, "shared");
       await tx.$queryRaw`SELECT id FROM evaluations WHERE id = ${id}::uuid FOR UPDATE`;
-      const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: contextInclude });
+      // Lưu một ô chỉ cần score của lá đó; nộp/tổng điểm và use-case khác vẫn tải đầy đủ.
+      const include = scoreCriterionId ? {
+        ...contextInclude,
+        period: { include: { ...contextInclude.period.include, criteria: { ...contextInclude.period.include.criteria, where: { OR: [{ id: scoreCriterionId }, { parentId: scoreCriterionId }] } } } },
+        criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } },
+      } : contextInclude;
+      const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
       if (!context) throw this.notFound();
       const now = await this.state.databaseNow(tx);
       Object.assign(context, await this.state.reconcileInitial(tx, context, context.period, now));
@@ -134,7 +181,7 @@ export class EvaluationsService {
    * Không trả storagePath hoặc thông tin người thẩm định cho UNIT trước chốt
    */
   detail(id: string, user: CurrentUser) {
-    return this.run(id, user, async (_tx, context, now) => {
+    return this.read(id, user, { kind: "detail", project: async (context, now) => {
       const metadata = this.metadata(context, now, user);
       if (!metadata.criteriaVisible) return { ...metadata, criteria: [] };
       const scores = new Map(context.criterionScores.map((score) => [score.criterionId, score]));
@@ -162,20 +209,20 @@ export class EvaluationsService {
         };
       });
       return { ...metadata, criteria: tree(null), summary: this.summarySnapshot(context) };
-    });
+    } });
   }
 
   /** Tính summary chỉ từ điểm tự chấm, ẩn hẳn trước mở với UNIT
    * Lá và ngưỡng cùng snapshot khóa, kết quả cuối chỉ thêm khi trạng thái đã FINALIZED
    */
   summary(id: string, user: CurrentUser) {
-    return this.run(id, user, async (_tx, context, now) => {
+    return this.read(id, user, { kind: "summary", project: async (context, now) => {
       if (!this.metadata(context, now, user).criteriaVisible) return new ForbiddenException({ code: "NOT_OPEN_YET", message: "Chưa đến giờ mở tiêu chí và tổng điểm tự chấm" });
       return this.summarySnapshot(context);
-    });
+    } });
   }
 
-  private summarySnapshot(context: Context) {
+  private summarySnapshot(context: SummaryContext) {
       const parents = new Set(context.period.criteria.map((criterion) => criterion.parentId));
       return { ...selfSummary(context.id, context.period.maxTotalScore, context.period.criteria.filter((criterion) => !parents.has(criterion.id)), context.criterionScores, context.period.ratingThresholds),
         isFinal: context.status === "FINALIZED", ...(context.status === "FINALIZED" ? { finalResult: this.finalResult(context) } : {}),
@@ -221,7 +268,7 @@ export class EvaluationsService {
         after: { selfScore: after.selfScore?.toNumber() ?? null, selfNote: after.selfNote, adminScore: after.adminScore?.toNumber() ?? null, adminComment: after.adminComment },
       }, tx);
       return { evaluationId: id, criterionId, selfScore: after.selfScore?.toNumber() ?? null, selfNote: after.selfNote, updatedAt: after.updatedAt.toISOString() };
-    });
+    }, criterionId);
   }
 
   /** Lưu tuần tự từng ô bằng transaction độc lập, giữ kết quả theo thứ tự request

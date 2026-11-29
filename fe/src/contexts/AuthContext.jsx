@@ -60,15 +60,16 @@ export function AuthProvider({ children }) {
   }, [retry]);
 
   useEffect(() => {
-    const onUnauthorized = () => {
+    const onUnauthorized = (event) => {
+      const text = event.detail?.reason === "replaced" ? "Tài khoản vừa đăng nhập ở nơi khác" : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
       // Guard cũng điều hướng khi user thành null và có thể ghi đè location.state của lệnh navigate
       // Giữ câu thông báo trong provider tới lần đăng nhập/đăng xuất có chủ đích để nhiều 401 không làm mất lý do
-      setSessionMessage("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+      setSessionMessage(text);
       clearSession();
       setUser(null);
       navigate("/login", {
         replace: true,
-        state: { message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+        state: { message: text },
       });
     };
     window.addEventListener("auth:unauthorized", onUnauthorized);
@@ -83,8 +84,14 @@ export function AuthProvider({ children }) {
   /** Gửi credential và nhận toàn bộ cặp token/hồ sơ/TTL từ backend, thiếu dữ liệu thì từ chối phiên
    * Không dùng role nhập từ client để dựng user, sự kiện session đồng bộ các thành phần cùng tab
    */
-  const login = useCallback(async (username, password) => {
-    const result = await authService.login(username, password);
+  useEffect(() => {
+    if (!user) return undefined;
+    const timer = setInterval(() => { authService.heartbeat().catch(() => {}); }, 60_000);
+    return () => clearInterval(timer);
+  }, [user]);
+
+  const login = useCallback(async (username, password, options) => {
+    const result = await authService.login(username, password, options);
     // contract login: { accessToken, refreshToken, tokenType, expiresIn, user }
     const { accessToken, refreshToken, user: nextUser } = result ?? {};
 

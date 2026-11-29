@@ -30,7 +30,7 @@ export function selfLockedReason(period: EvaluationPeriod, evaluation: Evaluatio
  * Xếp loại bằng so chéo tổng và ngưỡng chưa làm tròn, percent chỉ làm tròn khi hiển thị
  * Không đọc adminScore hoặc view currentTotal nên UNIT chưa chốt không suy ra điểm thẩm định
  */
-export function selfSummary(evaluationId: string, maxTotalScore: Prisma.Decimal, leaves: Criterion[], scores: CriterionScore[], thresholds: RatingThreshold[]) {
+export function selfSummary(evaluationId: string, maxTotalScore: Prisma.Decimal, leaves: Pick<Criterion, "id">[], scores: Pick<CriterionScore, "criterionId" | "selfScore">[], thresholds: RatingThreshold[]) {
   const leafIds = new Set(leaves.map((leaf) => leaf.id));
   const selected = scores.filter((score) => leafIds.has(score.criterionId));
   const total = selected.reduce((sum, score) => sum.add(score.selfScore ?? 0), new Prisma.Decimal(0));

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Form, Input, Button, Card, Typography, message, Alert } from "antd";
+import { Form, Input, Button, Card, Typography, message, Alert, Modal } from "antd";
 import { UserOutlined, LockOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
@@ -31,17 +31,19 @@ export default function LoginPage() {
   }
 
   /** Gửi username/password, chờ danh tính server và hiển thị cả lỗi tổng lẫn lỗi trường */
-  const onFinish = async (values) => {
+  const onFinish = async (values, force = false) => {
     setLoading(true);
     try {
-      const loggedUser = await login(values.username, values.password);
+      const loggedUser = await login(values.username, values.password, { force });
       if (loggedUser.mustChangePassword) {
         navigate("/change-password", { replace: true });
       } else {
         navigate(destination(loggedUser), { replace: true });
       }
     } catch (error) {
-      message.error(applyFormError(form, error, "Đăng nhập thất bại"));
+      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") {
+        Modal.confirm({ title: "Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?", okText: "Đồng ý", cancelText: "Hủy", onOk: () => onFinish(values, true) });
+      } else message.error(applyFormError(form, error, "Đăng nhập thất bại"));
     } finally {
       setLoading(false);
     }

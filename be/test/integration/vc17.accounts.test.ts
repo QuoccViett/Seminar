@@ -34,14 +34,14 @@ test("VC17 hồ sơ UNIT, đổi vai trò/đơn vị và thu hồi phiên cùng 
     const cleared = await h.request("GET", userPath, owner.token);
     assert.equal((cleared.body as unknown as AccountPayload).email, null); assert.equal((cleared.body as unknown as AccountPayload).phone, null);
 
-    const login = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password });
+    const login = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password, force: true });
     assert.equal(login.status, 200);
     const refreshToken = (login.body as unknown as { refreshToken: string }).refreshToken;
     const pushId = randomUUID();
     await h.prisma.webPushSubscription.create({ data: { id: pushId, userId: owner.userId, endpoint: `https://fcm.googleapis.com/qa-${suffix}`, p256dh: "fixture-only", auth: "fixture-only", createdAt: new Date(), updatedAt: new Date() } });
     const promoted = await h.request("PATCH", userPath, h.adminToken, { role: "ADMIN" });
     assert.equal(promoted.status, 200); assert.equal((promoted.body as unknown as AccountPayload).role, "ADMIN"); assert.equal((promoted.body as unknown as AccountPayload).unitId, null);
-    assert.equal((await h.request("GET", "auth/me", owner.token)).status, 401);
+    assert.equal((await h.request("GET", "auth/me", login.body.accessToken)).status, 401);
     assert.equal((await h.request("POST", "auth/refresh", undefined, { refreshToken })).status, 401);
     assert.ok((await h.prisma.webPushSubscription.findUniqueOrThrow({ where: { id: pushId } })).revokedAt);
     assert.equal((await h.request("PATCH", userPath, h.adminToken, { role: "ADMIN", unitId: other.unitId })).status, 400);
@@ -54,12 +54,12 @@ test("VC17 hồ sơ UNIT, đổi vai trò/đơn vị và thu hồi phiên cùng 
     assert.equal((await h.request("PATCH", `units/${newUnit.body.id}`, h.adminToken, { isActive: false })).status, 200);
     assert.equal((await h.request("PATCH", userPath, h.adminToken, { role: "UNIT", unitId: newUnit.body.id })).status, 400);
     assert.equal((await h.request("PATCH", `units/${newUnit.body.id}`, h.adminToken, { isActive: true })).status, 200);
-    const promotedLogin = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password });
+    const promotedLogin = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password, force: true });
     assert.equal(promotedLogin.status, 200);
     const demoted = await h.request("PATCH", userPath, h.adminToken, { role: "UNIT", unitId: newUnit.body.id });
     assert.equal(demoted.status, 200); assert.equal((demoted.body as unknown as AccountPayload).role, "UNIT"); assert.equal((demoted.body as unknown as AccountPayload).unitId, newUnit.body.id);
     assert.equal((await h.request("GET", "auth/me", promotedLogin.body.accessToken)).status, 401);
-    const movedLogin = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password });
+    const movedLogin = await h.request("POST", "auth/login", undefined, { username: owner.username, password: h.password, force: true });
     assert.equal(movedLogin.status, 200);
     assert.equal((await h.request("GET", `units/${newUnit.body.id}`, movedLogin.body.accessToken)).status, 200);
     assert.equal((await h.request("GET", `units/${owner.unitId}`, movedLogin.body.accessToken)).status, 404);

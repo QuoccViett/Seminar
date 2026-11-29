@@ -6,6 +6,7 @@ export interface CurrentUser {
   id: string;
   role: UserRole;
   unitId: string | null;
+  sid?: string;
 }
 
 interface AuthenticatedRequest {

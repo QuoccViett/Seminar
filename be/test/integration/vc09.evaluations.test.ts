@@ -5,6 +5,7 @@ import { test } from "node:test";
 import bcrypt from "bcryptjs";
 import { NestFactory } from "@nestjs/core";
 import type { PrismaService as PrismaServiceType } from "../../src/prisma/prisma.service.js";
+import type { EvaluationStateService as StateServiceType } from "../../src/modules/evaluations/evaluation-state.service.js";
 
 /** Shape tối thiểu của phản hồi kiểm thử, không dùng any để tránh bỏ qua sai kiểu ở assertion
  * Chỉ trường API công khai được đọc, credential tạm chỉ ở bộ nhớ và không ghi vào log
@@ -29,6 +30,7 @@ test("VC09 hồ sơ tự chấm, quyền, transaction, cạnh tranh và khóa qu
   const { AppModule } = await import(new URL("app.module.js", dist).href);
   const { PrismaService } = await import(new URL("prisma/prisma.service.js", dist).href);
   const { AuditService } = await import(new URL("common/services/audit.service.js", dist).href);
+  const { EvaluationStateService } = await import(new URL("modules/evaluations/evaluation-state.service.js", dist).href);
   const { AllExceptionsFilter } = await import(new URL("common/filters/all-exceptions.filter.js", dist).href);
   const { createApiValidationPipe } = await import(new URL("common/pipes/api-validation.pipe.js", dist).href);
   const app = await NestFactory.create(AppModule, { logger: false });
@@ -110,7 +112,22 @@ test("VC09 hồ sơ tự chấm, quyền, transaction, cạnh tranh và khóa qu
     assert.equal((await request("PUT", `${path}/scores/${randomUUID()}/self`, unitToken, { selfScore: 1 })).status, 404);
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 60.01 })).status, 422);
     assert.equal((await request("PUT", `${path}/scores/${leaf2}/self`, unitToken, { selfNote: "Không cho diễn giải" })).status, 422);
-    assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 0, selfNote: "Nội dung có dấu" })).status, 200);
+    // Quan sát snapshot thật sau khóa: lưu một lá không kéo các score không liên quan vào Node.
+    const state = app.get<StateServiceType>(EvaluationStateService);
+    const reconcileInitial = state.reconcileInitial.bind(state); let loadedScoreIds: string[] = []; let loadedCriterionIds: string[] = [];
+    state.reconcileInitial = async (...args) => {
+      const snapshot = args[1] as typeof args[1] & { criterionScores: { criterionId: string }[] };
+      if (snapshot.id === id) {
+        loadedScoreIds = snapshot.criterionScores.map((score) => score.criterionId);
+        loadedCriterionIds = (args[2] as typeof args[2] & { criteria: { id: string }[] }).criteria.map((criterion) => criterion.id);
+      }
+      return reconcileInitial(...args);
+    };
+    try {
+      assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 0, selfNote: "Nội dung có dấu" })).status, 200);
+      assert.deepEqual(loadedScoreIds, [leaf1], "Snapshot lưu một ô chỉ tải đúng score cần sửa");
+      assert.deepEqual(loadedCriterionIds, [leaf1], "Snapshot lưu một lá không tải cả cây tiêu chí");
+    } finally { state.reconcileInitial = reconcileInitial; }
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: null })).body.selfNote, "Nội dung có dấu");
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/self`, unitToken, { selfScore: 8.25 })).body.selfScore, 8.25);
     assert.equal((await request("GET", path, unitToken)).body.criteria[0].children[0].selfScore, 8.25);

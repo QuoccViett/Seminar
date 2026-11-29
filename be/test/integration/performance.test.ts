@@ -4,12 +4,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../../src/prisma/prisma.service.js";
+import { Prisma } from "../../src/generated/prisma/client.js";
 import { AuditService } from "../../src/common/services/audit.service.js";
 import { ClockService } from "../../src/common/services/clock.service.js";
 import { lockPeriod } from "../../src/common/services/period-lock.js";
 import { MetricsService } from "../../src/common/services/metrics.service.js";
 import { NotificationsService } from "../../src/modules/notifications/notifications.service.js";
 import { EvaluationStateService } from "../../src/modules/evaluations/evaluation-state.service.js";
+import { EvaluationsService } from "../../src/modules/evaluations/evaluations.service.js";
 import { SchedulerService } from "../../src/modules/scheduler/scheduler.service.js";
 import { CredentialDispatchService } from "../../src/modules/notifications/credential-dispatch.service.js";
 
@@ -27,7 +29,7 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
   const raw = process.env.PERF_TEST_DATABASE_URL;
   assert.ok(raw, "Cần PERF_TEST_DATABASE_URL cho DB seminar_load_test riêng");
   const url = new URL(raw);
-  assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && url.pathname === "/seminar_load_test");
+  assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /^\/seminar_load_test(?:_[a-z0-9_]+)?$/.test(url.pathname));
   const config = new ConfigService({ DATABASE_URL: raw, METRICS_ENABLED: true, EMAIL_ENABLED: false, WEB_PUSH_ENABLED: false });
   const metrics = new MetricsService(config);
   const db = new PrismaService(config, metrics);
@@ -49,6 +51,38 @@ test("PostgreSQL: khóa chia sẻ, fanout nguyên tử và hủy credential đan
     await db.unit.createMany({ data: units.map((unit) => ({ id: unit.id, code: `P-${unit.index}`, name: "Unit test", createdAt: now, updatedAt: now })) });
     await db.user.createMany({ data: units.map((unit) => ({ id: unit.userId, unitId: unit.id, username: `unit-${unit.index}`, fullName: "Unit test", role: "UNIT", email: `unit-${unit.index}@example.invalid`, passwordHash: "test-only-no-login", mustChangePassword: true, createdAt: now, updatedAt: now })) });
     await db.evaluation.createMany({ data: units.map((unit) => ({ id: unit.evaluationId, unitId: unit.id, periodId, createdAt: now, updatedAt: now })) });
+
+    // Ngữ cảnh quan hệ chỉ dùng một lượt SQL, vẫn giữ Date/Decimal và đúng phạm vi hồ sơ.
+    // Bỏ relationJoins sẽ làm ngân sách truy vấn này thất bại dù dữ liệu trả về còn giống nhau.
+    let queryCount = 0; let countQueries = false; const queries: string[] = [];
+    db.$on("query", (event) => { if (countQueries) { queryCount++; queries.push(event.query); } });
+    countQueries = true;
+    const context = await db.evaluation.findUniqueOrThrow({ where: { id: units[0]!.evaluationId }, include: {
+      unit: true,
+      period: { include: { criteria: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }, ratingThresholds: true } },
+      criterionScores: { include: { evidences: true, reviewedBy: { select: { fullName: true } } } },
+    } });
+    countQueries = false;
+    assert.equal(queryCount, 1, "Đọc quan hệ hồ sơ phải dùng một truy vấn SQL");
+    assert.equal(context.unit.id, units[0]!.id);
+    assert.equal(context.period.id, periodId);
+    assert.ok(context.period.publishedAt instanceof Date);
+    assert.ok(Prisma.Decimal.isDecimal(context.period.maxTotalScore));
+    assert.deepEqual(context.criterionScores, []);
+    const evaluations = new EvaluationsService(db, audit, state);
+    queryCount = 0; countQueries = true;
+    const snapshot = await evaluations.detail(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });
+    countQueries = false;
+    assert.equal(queryCount, 2, "Đọc hồ sơ chưa quá hạn chỉ cần snapshot và giờ DB");
+    assert.doesNotMatch(queries.slice(-2).join("\n"), /"storage_path"/, "Chi tiết không tải key lưu trữ minh chứng để rồi bỏ đi");
+    assert.equal(snapshot.id, units[0]!.evaluationId);
+    queryCount = 0; queries.length = 0; countQueries = true;
+    const summary = await evaluations.summary(units[0]!.evaluationId, { id: units[0]!.userId, unitId: units[0]!.id, role: "UNIT", sid: randomUUID() });
+    countQueries = false;
+    assert.equal(queryCount, 2);
+    assert.ok("summary" in snapshot);
+    assert.deepEqual(summary, snapshot.summary);
+    assert.doesNotMatch(queries.join("\n"), /"evidences"|"self_note"|"reviewed_by_id"/, "Tổng điểm không tải nội dung diễn giải, minh chứng hoặc người thẩm định");
 
     // Hai hồ sơ giữ SHARE đồng thời; UPDATE kỳ phải chờ tới khi cả hai nhả khóa.
     const firstLocked = deferred<void>(); const release = deferred<void>();
