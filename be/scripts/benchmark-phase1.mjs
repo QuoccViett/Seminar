@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdir, open, readdir, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import process from "node:process";
 import console from "node:console";
 import os from "node:os";
+import { summarizeCpuProfile } from "./summarize-cpu-profile.mjs";
 
 // Hai database/container mới; không đọc .env hoặc dùng DATABASE_URL của ứng dụng đang chạy.
 assert.equal(process.platform, "linux", "Bài đo này cần Linux và Docker host networking.");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const backend = resolve(root, "be");
+const profileOnly = process.env.LOAD_BENCH_PROFILE_ONLY === "true";
 const baseline = resolve(process.env.LOAD_BENCH_BASELINE_PATH ?? "", "be");
 assert.ok(process.env.LOAD_BENCH_BASELINE_PATH && baseline !== backend, "Cần checkout main riêng trong LOAD_BENCH_BASELINE_PATH.");
 const output = resolve(root, "be/.tmp/phase1-load-results");
@@ -31,7 +33,7 @@ const pgPort = 55436; const redisPort = 56379; const apiPort = 53001;
 const baseUrl = `http://127.0.0.1:${apiPort}`;
 const image = "grafana/k6:2.4.0";
 const commands = []; const created = [];
-const result = { startedAt: new Date().toISOString(), passed: false, versions: {}, commands };
+const result = { startedAt: new Date().toISOString(), mode: profileOnly ? "cpu-diagnostic-only" : "acceptance", passed: false, versions: {}, commands };
 let server; let serverExit; let serverLog;
 
 /** Ghi log tiến trình vào thư mục private, chỉ in nhãn cố định và mã thoát. */
@@ -75,6 +77,7 @@ async function measure(name, users, fixture) {
     "--mount", `type=bind,source=${output},target=/results`, image, "run", "--quiet", "-e", "FIXTURE_PATH=/fixture.json", "-e", `TARGET_VUS=${users}`,
     "--summary-export", `/results/${name}-${users}-summary.json`];
   if (users === 5) args.push("-e", "RAMP_DURATION=2s", "-e", "HOLD_DURATION=15s");
+  else if (profileOnly) args.push("-e", "RAMP_DURATION=10s", "-e", "HOLD_DURATION=60s");
   args.push("/work/be/test/load/workload.k6.js");
   const samples = []; let finished = false;
   const sampling = (async () => {
@@ -99,7 +102,7 @@ async function measure(name, users, fixture) {
 try {
   await writeFile(resolve(output, "environment.json"), JSON.stringify({ node: process.version, platform: os.platform(), arch: os.arch(), cpus: os.availableParallelism(), memoryBytes: os.totalmem(), cpu: os.cpus()[0]?.model, k6Image: image,
     currentCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), baselineCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: baseline, encoding: "utf8" }).trim(),
-    model: "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: 5000,
+    model: profileOnly ? "Chẩn đoán CPU, không nghiệm thu: 1000 VU, ramp 10 giây/mức, giữ 60 giây" : "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: 5000,
   }, null, 2));
   await run("postgres-start", "docker", ["run", "--rm", "-d", "--name", pgName, "-p", `127.0.0.1:${pgPort}:5432`, "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=seminar_owner", "-e", "POSTGRES_DB=seminar",
     "--mount", `type=bind,source=${resolve(root, "deploy/app-role.sql")},target=/app-role.sql,readonly`, "postgres:16-alpine", "postgres", "-c", "shared_preload_libraries=pg_stat_statements"], { env: { POSTGRES_PASSWORD: secrets.owner } }); created.push(pgName);
@@ -114,9 +117,11 @@ try {
   await run("k6-image", "docker", ["pull", image]);
   await run("current-generate", process.execPath, ["node_modules/prisma/build/index.js", "generate"], { cwd: backend, env: { DATABASE_URL: ownerUrl("seminar") } });
   await run("current-build", process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json"], { cwd: backend });
-  await run("baseline-generate", process.execPath, ["node_modules/prisma/build/index.js", "generate"], { cwd: baseline, env: { DATABASE_URL: ownerUrl("seminar") } });
-  await run("baseline-build", process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json"], { cwd: baseline });
-  for (const [name, directory] of [["baseline", baseline], ["phase1", backend]]) {
+  if (!profileOnly) {
+    await run("baseline-generate", process.execPath, ["node_modules/prisma/build/index.js", "generate"], { cwd: baseline, env: { DATABASE_URL: ownerUrl("seminar") } });
+    await run("baseline-build", process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json"], { cwd: baseline });
+  }
+  for (const [name, directory] of profileOnly ? [["phase1", backend]] : [["baseline", baseline], ["phase1", backend]]) {
     const database = `seminar_load_test_${name}`;
     await run(`${name}-database`, "docker", ["exec", pgName, "createdb", "-U", "seminar_owner", database]);
     await run(`${name}-migrate`, process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { cwd: directory, env: { DATABASE_URL: ownerUrl(database) } });
@@ -125,7 +130,7 @@ try {
     const fixtureEnv = { ...common, LOAD_TEST_DATABASE_URL: ownerUrl(database), LOAD_TEST_FIXTURE_PATH: fixture, LOAD_TEST_BASE_URL: baseUrl, LOAD_TEST_REDIS_URL: common.REDIS_URL, LOAD_TEST_USERS: "1000", LOAD_TEST_CRITERIA: "30" };
     await run(`${name}-seed`, process.execPath, ["scripts/load-test-fixture.mjs"], { cwd: backend, env: fixtureEnv });
     serverLog = await open(resolve(privateDir, `${name}-backend.log`), "w");
-    server = spawn(process.execPath, ["dist/main.js"], { cwd: directory, env: { ...process.env, ...common, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
+    server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
     serverExit = new Promise(done => server.once("exit", done));
     let healthy = false;
     for (let attempt = 0; attempt < 120; attempt++) {
@@ -140,9 +145,10 @@ try {
     const integrity = await run(`${name}-integrity`, process.execPath, ["scripts/load-test-fixture.mjs", "--verify"], { cwd: backend, env: { ...fixtureEnv, LOAD_TEST_INTEGRITY_PATH: resolve(output, `${name}-integrity.json`) }, allowFailure: true });
     result.versions[name] = { smokeExitCode: smoke, loadExitCode: load, integrityExitCode: integrity };
     await stopServer();
+    if (profileOnly) await writeFile(resolve(output, "cpu-summary.json"), JSON.stringify(summarizeCpuProfile(JSON.parse(await readFile(resolve(privateDir, "phase1.cpuprofile"), "utf8")), root), null, 2));
   }
-  result.passed = result.versions.phase1.loadExitCode === 0 && result.versions.phase1.integrityExitCode === 0;
-  if (!result.passed) process.exitCode = 1;
+  result.passed = !profileOnly && result.versions.phase1.loadExitCode === 0 && result.versions.phase1.integrityExitCode === 0;
+  if (!profileOnly && !result.passed) process.exitCode = 1;
 } catch {
   console.error("Bài kiểm tải chưa đạt; kết quả công khai không chứa fixture hoặc credential."); process.exitCode = 1;
 } finally {

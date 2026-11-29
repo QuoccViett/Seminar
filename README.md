@@ -180,6 +180,8 @@ Prisma dùng định dạng lỗi `minimal` để tránh tạo callsite ở từ
 
 POST heartbeat chỉ gia hạn SID nên không xóa cache danh tính hoặc nghiệp vụ. Login/refresh/logout và các thao tác đổi tài khoản/quyền vẫn giữ cơ chế xóa cache như các đường ghi khác.
 
+Nếu cần tìm chi phí CPU trên Linux, bật thêm `profile_only=true` cùng `load_test=true` trong CI. Job có tên chẩn đoán riêng, chỉ chạy Phase 1 với profiler, ramp 10 giây và giữ 60 giây; `result.passed` luôn false nên không dùng số đo này để nghiệm thu. Artifact chỉ thêm bảng tên hàm/module và số mẫu, giữ profile thô và log/fixture trong thư mục private. Lượt nghiệm thu thông thường vẫn chạy hai bản, không profiler, ramp/hold và ngưỡng không đổi.
+
 GET tổng điểm chỉ chọn ID cây tiêu chí, điểm tự chấm và ngưỡng cùng metadata của hồ sơ/kỳ; không tải diễn giải, minh chứng hoặc thông tin người thẩm định. Kết quả dùng chung phép tính Decimal với chi tiết hồ sơ. Khi quá hạn, cả hai đường đọc vẫn đọc lại đầy đủ dưới khóa trước reconcile. Bộ chuyển JSON duyệt trực tiếp thuộc tính để giảm mảng tạm trong cây lớn, giữ nguyên Date/Decimal/BigInt và thuộc tính dữ liệu `__proto__`.
 
 GET chi tiết bỏ timestamp nội bộ không xuất ra API và chỉ chọn metadata công khai của minh chứng; không tải key storage. PUT lưu một ô lọc score theo criterionId ngay trong snapshot đã khóa, đọc tiêu chí đích/con trực tiếp để kiểm lá và toàn bộ lịch/trạng thái để kiểm quyền, deadline và audit. Reconcile chỉ dùng metadata hồ sơ/kỳ, không phụ thuộc danh sách score. Use-case nộp vẫn tải toàn bộ score để kiểm đủ điểm/minh chứng.
