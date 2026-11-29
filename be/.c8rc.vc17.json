@@ -13,6 +13,10 @@
     "src/common/interceptors/*.ts",
     "src/common/pipes/*.ts",
     "src/common/services/*.ts",
+    "src/common/jobs/*.service.ts",
+    "src/common/jobs/job-mode.ts",
+    "src/worker/*.service.ts",
+    "src/worker/schedulers.ts",
     "src/common/utils/*.ts",
     "src/modules/evaluation-periods/*policy.ts",
     "src/common/middleware/http-security.ts"

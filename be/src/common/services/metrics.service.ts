@@ -21,6 +21,12 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
   private readonly query = new Histogram({ name: "seminar_db_query_duration_seconds", help: "Database query latency without SQL or parameters", buckets: [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5], registers: [this.registry] });
   private readonly eventLoop = new Gauge({ name: "seminar_event_loop_lag_p99_seconds", help: "Event loop delay p99 over the last 10 seconds", registers: [this.registry] });
   private readonly connections = new Gauge({ name: "seminar_db_connections", help: "Postgres pool connections", labelNames: ["state"], registers: [this.registry] });
+  private readonly jobs = new Gauge({ name: "seminar_queue_jobs", help: "Số job theo queue và trạng thái", labelNames: ["queue", "state"], registers: [this.registry] });
+  private readonly jobDuration = new Histogram({ name: "seminar_job_duration_seconds", help: "Thời gian xử lý job không kèm payload", labelNames: ["queue"], buckets: [0.01, 0.1, 0.5, 1, 5, 15, 60, 120], registers: [this.registry] });
+  setJobCount(queue: string, state: string, count: number): void { if (this.enabled) this.jobs.set({ queue, state }, count); }
+  observeJob(queue: string, ms: number): void { if (this.enabled) this.jobDuration.observe({ queue }, ms / 1000); }
+  private readonly workerDuration = new Gauge({ name: "seminar_worker_job_duration_seconds", help: "Thời lượng tổng cộng và số job từ các worker qua Redis", labelNames: ["queue", "stat"], registers: [this.registry] });
+  setWorkerDuration(queue: string, stat: string, value: number): void { if (this.enabled) this.workerDuration.set({ queue, stat }, value); }
   constructor(@Inject(ConfigService) config: ConfigService) { this.enabled = config.get<boolean>("METRICS_ENABLED") === true; }
   registerPool(pool: Pool): void { this.pool = pool; }
   observeQuery(ms: number): void { if (this.enabled) this.query.observe(ms / 1000); }

@@ -16,6 +16,7 @@ const target = Number(__ENV.TARGET_VUS || 1000);
 if (!Number.isInteger(target) || target < 1 || target > users.length) throw new Error("TARGET_VUS vượt số danh tính test hoặc không hợp lệ");
 if (baseUrl !== config.baseUrl) throw new Error("BASE_URL phải trùng backend local trong fixture");
 const failures = new Rate("workload_errors");
+const exportFailures = new Rate("report_export_errors");
 const replacedSessions = new Counter("session_replaced");
 const ramp = __ENV.RAMP_DURATION || "30s";
 const stage = (ratio) => ({ duration: ramp, target: Math.max(1, Math.ceil(target * ratio)) });
@@ -32,6 +33,23 @@ export const options = {
     checks: ["rate>0.99"],
   },
 };
+
+if (__ENV.REPORT_EXPORT_BURST === "true" && target === 1000) {
+  options.scenarios.reportExports = { executor: "per-vu-iterations", exec: "exportReport", vus: 5, iterations: 1, startTime: "120s", maxDuration: "2m" };
+  options.thresholds.report_export_errors = ["rate<0.01"];
+}
+
+/** Năm ADMIN xuất đồng thời khi workload vừa đạt 1.000 người dùng. */
+export function exportReport() {
+  const admin = config.admins[exec.scenario.iterationInTest % 5];
+  const response = http.post(`${baseUrl}/api/v1/admin/reports/exports`, JSON.stringify({ periodId: config.periodId, reportType: "SUMMARY_ALL_UNITS", format: "XLSX" }), {
+    headers: { Authorization: `Bearer ${admin.token}`, "Content-Type": "application/json" }, timeout: "120s", tags: { name: "report_export", operation: "export" },
+  });
+  exportFailures.add(!check(response, { "báo cáo hoàn tất và trả metadata READY": result => {
+    if (result.status !== 201) return false;
+    try { return result.json()?.status === "READY" && result.json()?.sizeBytes > 0; } catch { return false; }
+  } }));
+}
 
 /** Kiểm cấu hình/phiên bằng một request trước khi khởi động toàn bộ tải. */
 export function setup() {

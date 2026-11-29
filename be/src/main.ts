@@ -107,7 +107,7 @@ async function bootstrap(): Promise<void> {
     for (const operation of Object.values(pathItem)) {
       if (operation && typeof operation === "object" && "responses" in operation) {
         const responses = operation.responses as Record<string, { description?: string }>;
-        for (const status of ["400", "401", "403", "404", "409", "500", "503"]) {
+        for (const status of ["400", "401", "403", "404", "409", "500", "503", "504"]) {
           if (responses[status]) {
             responses[status] = {
               ...responses[status],

@@ -12,6 +12,7 @@ import { EvaluationStateService } from "../evaluations/evaluation-state.service.
 import type { EvidenceBatchDto, EvidenceItemDto, UploadBatchDto, UploadItemDto } from "./dto/evidence.dto.js";
 import { checkFile, checkMetadata, invalidFile, MAX_RECORD_BYTES, safeExternalUrl } from "./file-policy.js";
 import { StorageProvider } from "./storage.provider.js";
+import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 const include = { period: { include: { criteria: true } }, criterionScores: { include: { evidences: true } } } satisfies Prisma.EvaluationInclude;
 type Context = Prisma.EvaluationGetPayload<{ include: typeof include }>;
@@ -40,7 +41,7 @@ export class EvidencesService implements OnModuleInit, OnModuleDestroy {
    * unref tránh giữ tiến trình test; lỗi ghi câu cố định, không ghi key/URL/provider
    */
   onModuleInit(): void {
-    if (!this.config.get<boolean>("STORAGE_ENABLED")) return;
+    if (!legacyJobsEnabled(this.config) || !this.config.get<boolean>("STORAGE_ENABLED")) return;
     this.timer = setInterval(() => { void this.cleanup().catch(() => this.logger.warn("Chưa dọn được tệp chờ, hệ thống sẽ thử lại")); }, 60000);
     this.timer.unref();
   }

@@ -1,21 +1,6 @@
-# Blueprint cho BE; chưa tạo tài nguyên cho đến khi người dùng chọn New > Blueprint.
-# Starter và disk có tính phí. Chuẩn bị DB/migration trước khi tạo dịch vụ.
-services:
-  - type: web
-    name: seminar-api
-    runtime: node
-    plan: starter
-    region: singapore
-    branch: main
-    rootDir: be
-    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
-    startCommand: npm start
-    healthCheckPath: /api/v1/health
-    autoDeployTrigger: checksPass
-    disk:
-      name: seminar-reports
-      mountPath: /var/data
-      sizeGB: 1
+# Blueprint chỉ tạo tài nguyên khi triển khai từ Render; API/worker chia sẻ Supabase private.
+envVarGroups:
+  - name: seminar-runtime
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -25,14 +10,36 @@ services:
         value: UTC
       - key: DATABASE_URL
         sync: false
-      - key: WEB_ORIGINS
-        sync: false
-      - key: PUBLIC_APP_URL
-        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: INITIAL_ACCOUNT_PASSWORD
         sync: false
+      - key: WEB_ORIGINS
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: STORAGE_ENABLED
+        value: "true"
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: STORAGE_BUCKET
+        value: evidences
+      - key: REPORT_EXPORT_PROVIDER
+        value: supabase
+      - key: BACKGROUND_JOBS_ENABLED
+        value: "false"
+      - key: BACKGROUND_QUEUE_ENABLED
+        value: "true"
+      - key: QUEUE_PREFIX
+        value: seminar
+      - key: REPORT_EXPORT_CONCURRENCY
+        value: "2"
+      - key: REPORT_EXPORT_WAIT_MS
+        value: "110000"
       - key: RATE_LIMIT_ENABLED
         value: "true"
       - key: TRUST_PROXY
@@ -45,25 +52,52 @@ services:
         value: "false"
       - key: WEB_PUSH_ENABLED
         value: "false"
-      - key: WEB_PUSH_VAPID_PUBLIC_KEY
-        sync: false
-      - key: WEB_PUSH_VAPID_PRIVATE_KEY
-        sync: false
-      - key: WEB_PUSH_SUBJECT
-        sync: false
       - key: ZALO_ZNS_ENABLED
         value: "false"
-      - key: STORAGE_ENABLED
-        value: "true"
-      - key: STORAGE_PROVIDER
-        value: supabase
-      - key: STORAGE_BUCKET
-        value: evidences
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_KEY
-        sync: false
-      - key: REPORT_EXPORT_DIR
-        value: /var/data/report-exports
-      - key: REPORT_EXPORT_PROVIDER
-        value: supabase
+
+services:
+  - type: keyvalue
+    name: seminar-redis
+    plan: starter
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+  - type: web
+    name: seminar-api
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: main
+    rootDir: be
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: seminar-runtime
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: seminar-redis
+          property: connectionString
+      - key: DB_POOL_MAX
+        value: "20"
+  - type: worker
+    name: seminar-worker
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: main
+    rootDir: be
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: node dist/worker.js
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: seminar-runtime
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: seminar-redis
+          property: connectionString
+      - key: DB_POOL_MAX
+        value: "5"

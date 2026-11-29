@@ -6,6 +6,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import { EvaluationStateService } from "../evaluations/evaluation-state.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { isDeadlineReminderDue } from "../../common/services/deadline-calculator.js";
+import { legacyJobsEnabled, queueMode } from "../../common/jobs/job-mode.js";
 
 /** Hiển thị snapshot thời gian UTC theo giờ Việt Nam để thông báo nêu rõ cửa sổ đã lưu
  * start và deadline là hai đầu cửa sổ loại trừ, không suy ra deadline từ số giờ legacy
@@ -36,7 +37,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
    * Nếu một lượt chưa kết thúc thì bỏ nhịp chồng lấn trong tiến trình hiện tại
    */
   onModuleInit(): void {
-    if (this.config?.get<boolean>("BACKGROUND_JOBS_ENABLED") === false) return;
+    if (!legacyJobsEnabled(this.config)) return;
     void this.run();
     this.timer = setInterval(() => { void this.run(); }, 60_000);
     this.timer.unref?.();
@@ -54,13 +55,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     let processed = 0;
     let failed = 0;
     try {
-      // Chỉ xóa token đã hết hạn, giữ token bị thu hồi còn hạn để phát hiện dùng lại
-      // Hai phép dọn độc lập được thử lại ở nhịp sau nếu DB tạm thời gián đoạn
-      const now = new Date();
-      try { await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lte: now } } }); }
-      catch { failed += 1; this.logger.error("Không thể dọn phiên đăng nhập hết hạn, hệ thống sẽ thử lại"); }
-      try { await this.prisma.onboardingToken.deleteMany({ where: { expiresAt: { lte: now } } }); }
-      catch { failed += 1; this.logger.error("Không thể dọn liên kết đăng ký hết hạn, hệ thống sẽ thử lại"); }
+      if (!queueMode(this.config)) {
+        try { await this.cleanupTokens(); }
+        catch { failed += 1; this.logger.error("Không thể dọn token hết hạn, hệ thống sẽ thử lại"); }
+      }
       const periods = await this.prisma.evaluationPeriod.findMany({
         where: { publishedAt: { not: null }, OR: [{ phase: { in: ["SETUP", "SELF_EVAL"] } }, { evaluations: { some: { status: { in: ["DRAFT", "SUPPLEMENT_REQUESTED"] } } } }] },
         select: { id: true }, orderBy: { id: "asc" },
@@ -72,6 +70,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     } catch { failed += 1; this.logger.error("Không thể quét lịch kỳ đánh giá, hệ thống sẽ thử lại"); }
     finally { this.running = false; }
     return { processed, failed, busy: false };
+  }
+
+  /** Chỉ xóa token hết hạn; giữ token bị thu hồi còn hạn để phát hiện sử dụng lại. */
+  async cleanupTokens(now = new Date()): Promise<void> {
+    await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lte: now } } });
+    await this.prisma.onboardingToken.deleteMany({ where: { expiresAt: { lte: now } } });
   }
 
   /** Đổi phase và reconcile theo các transaction ngắn, thứ tự khóa kỳ trước hồ sơ.

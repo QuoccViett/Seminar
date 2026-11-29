@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
-    environment:
+    environment: &backend-environment
       NODE_ENV: ${RUNTIME_ENV:-production}
       TZ: UTC
       DATABASE_URL: postgresql://seminar_app:${DB_APP_PASSWORD}@postgres:5432/seminar
@@ -75,7 +75,11 @@ services:
       NOTIFICATION_WORKER_CONCURRENCY: ${NOTIFICATION_WORKER_CONCURRENCY:-5}
       CREDENTIAL_WORKER_CONCURRENCY: ${CREDENTIAL_WORKER_CONCURRENCY:-5}
       WORKER_BUDGET_MS: ${WORKER_BUDGET_MS:-4000}
-      BACKGROUND_JOBS_ENABLED: ${BACKGROUND_JOBS_ENABLED:-true}
+      BACKGROUND_JOBS_ENABLED: false
+      BACKGROUND_QUEUE_ENABLED: ${BACKGROUND_QUEUE_ENABLED:-true}
+      QUEUE_PREFIX: ${QUEUE_PREFIX:-seminar}
+      REPORT_EXPORT_CONCURRENCY: ${REPORT_EXPORT_CONCURRENCY:-2}
+      REPORT_EXPORT_WAIT_MS: ${REPORT_EXPORT_WAIT_MS:-110000}
       METRICS_ENABLED: ${METRICS_ENABLED:-false}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       JWT_SECRET: ${JWT_SECRET:?Cần JWT_SECRET}
@@ -108,12 +112,29 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_KEY: ${SUPABASE_KEY:-}
       REPORT_EXPORT_DIR: /app/storage/report-exports
+      REPORT_EXPORT_PROVIDER: ${REPORT_EXPORT_PROVIDER:-local}
+      REPORT_EXPORT_BUCKET: ${REPORT_EXPORT_BUCKET:-}
     volumes:
       - reports:/app/storage/report-exports
       - local-files:/app/.private-storage
     depends_on:
       permissions: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+  worker:
+    image: seminar-backend:${RELEASE_TAG:-local}
+    restart: unless-stopped
+    init: true
+    command: [node, dist/worker.js]
+    healthcheck: { disable: true }
+    stop_grace_period: 60s
+    environment:
+      <<: *backend-environment
+      DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-5}
+    volumes:
+      - reports:/app/storage/report-exports
+      - local-files:/app/.private-storage
+    depends_on:
+      backend: { condition: service_healthy }
   frontend:
     image: seminar-frontend:${RELEASE_TAG:-local}
     build:

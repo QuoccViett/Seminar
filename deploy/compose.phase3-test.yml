@@ -1,0 +1,20 @@
+# Chỉ dùng cùng env RUNTIME_ENV=test trên project seminar-phase3-* riêng.
+# Mailpit chia sẻ network namespace API để SMTP loopback vượt đúng validation hiện có.
+services:
+  mailpit:
+    image: axllent/mailpit
+    network_mode: service:backend
+  postgres:
+    ports: ["127.0.0.1:55437:5432"]
+  redis:
+    ports: ["127.0.0.1:56383:6379"]
+  backend:
+    ports: ["127.0.0.1:53103:3000", "127.0.0.1:58025:8025"]
+    environment:
+      SMTP_AUTH_REQUIRED: false
+      SMTP_ALLOW_INSECURE_LOCAL: true
+  worker:
+    network_mode: service:backend
+    environment:
+      SMTP_AUTH_REQUIRED: false
+      SMTP_ALLOW_INSECURE_LOCAL: true

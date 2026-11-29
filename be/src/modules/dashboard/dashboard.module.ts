@@ -8,5 +8,6 @@ import { DashboardCacheInterceptor } from "./dashboard-cache.interceptor.js";
   imports: [AuthModule],
   controllers: [DashboardController],
   providers: [DashboardService, DashboardCacheInterceptor],
+  exports: [DashboardService],
 })
 export class DashboardModule {}

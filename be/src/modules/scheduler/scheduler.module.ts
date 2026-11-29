@@ -8,5 +8,5 @@ import { AuthModule } from "../auth/auth.module.js";
 /** Đăng ký bộ quét nghiệp vụ cùng use-case trạng thái và outbox đã dùng ở API
  * Các provider được Nest dùng chung, không tạo worker gửi ngoài trong transaction kỳ
  */
-@Module({ imports: [AuthModule, EvaluationStateModule, NotificationsModule], controllers: [SchedulerController], providers: [SchedulerService] })
+@Module({ imports: [AuthModule, EvaluationStateModule, NotificationsModule], controllers: [SchedulerController], providers: [SchedulerService], exports: [SchedulerService] })
 export class SchedulerModule {}

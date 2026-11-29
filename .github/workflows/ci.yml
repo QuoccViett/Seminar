@@ -20,6 +20,14 @@ on:
         description: Đo Phase 2 với baseline Phase 1 và đếm query cho request ghi
         type: boolean
         default: false
+      phase3:
+        description: Đo Phase 3 với 1.000 VU và 5 báo cáo đồng thời trên baseline inline
+        type: boolean
+        default: false
+      phase3_acceptance:
+        description: Chạy chín bước Compose Phase 3 trên môi trường CI riêng
+        type: boolean
+        default: false
       baseline_ref:
         description: Commit baseline tùy chọn; Phase 2 mặc định dùng main ngay trước Phase 2
         type: string
@@ -53,6 +61,14 @@ jobs:
     name: Backend CI
     runs-on: ubuntu-latest
     services:
+      redis:
+        image: redis:7-alpine
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
       postgres:
         image: postgres:16-alpine
         env:
@@ -70,6 +86,7 @@ jobs:
       run:
         working-directory: ./be
     env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       JWT_SECRET: ci-only-jwt-secret-with-at-least-32-characters
       WEB_ORIGINS: http://127.0.0.1:5173
@@ -447,8 +464,8 @@ jobs:
           fi
 
   phase1-load:
-    name: ${{ inputs.profile_only && 'Chẩn đoán CPU Phase 1 (không nghiệm thu)' || 'k6 1.000 VU và đối chiếu main' }}
-    if: github.event_name == 'workflow_dispatch' && inputs.load_test == true
+    name: "${{ inputs.phase3 && 'k6 Phase 3: 1.000 VU và 5 báo cáo' || inputs.profile_only && 'Chẩn đoán CPU Phase 1 (không nghiệm thu)' || 'k6 1.000 VU và đối chiếu main' }}"
+    if: github.event_name == 'workflow_dispatch' && inputs.load_test == true && inputs.phase3_acceptance != true
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -474,7 +491,7 @@ jobs:
         env:
           LOAD_BENCH_BASELINE_PATH: ${{ github.workspace }}/.tmp/phase1-main
           LOAD_BENCH_PROFILE_ONLY: ${{ inputs.profile_only }}
-        run: node be/scripts/${{ inputs.phase2 && 'benchmark-phase2.mjs' || 'benchmark-phase1.mjs' }}
+        run: node be/scripts/${{ inputs.phase3 && 'benchmark-phase3.mjs' || inputs.phase2 && 'benchmark-phase2.mjs' || 'benchmark-phase1.mjs' }}
       - name: Tổng hợp số đo Phase 2 từ counter và summary thật
         if: inputs.phase2 == true && inputs.profile_only != true
         run: node be/scripts/summarize-phase2-load.mjs
@@ -482,8 +499,59 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.phase2 && 'phase2-load-results' || inputs.profile_only && 'phase1-cpu-diagnostic' || 'phase1-load-results' }}
-          path: be/.tmp/${{ inputs.phase2 && 'phase2-load-results' || 'phase1-load-results' }}/
+          name: ${{ inputs.phase3 && 'phase3-load-results' || inputs.phase2 && 'phase2-load-results' || inputs.profile_only && 'phase1-cpu-diagnostic' || 'phase1-load-results' }}
+          path: be/.tmp/${{ inputs.phase3 && 'phase3-load-results' || inputs.phase2 && 'phase2-load-results' || 'phase1-load-results' }}/
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+  phase3-acceptance:
+    name: Nghiệm thu Compose Phase 3
+    if: github.event_name == 'workflow_dispatch' && inputs.phase3_acceptance == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: ./be
+    env:
+      DATABASE_URL: postgresql://build:build@127.0.0.1/phase3_test
+      PHASE3_BROWSER: "true"
+      COMPOSE_PARALLEL_LIMIT: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: be/package-lock.json
+      - name: Chuẩn bị công cụ và cấu hình thử riêng
+        run: |
+          npm ci --no-audit --no-fund
+          npm run db:generate
+          npm run build
+          npx playwright install --with-deps chromium
+          node --import tsx scripts/verify-phase3.mjs --prepare
+      - name: Build và khởi động Compose
+        working-directory: .
+        run: docker compose --env-file .tmp/phase3-compose.env -p seminar-phase3-acceptance -f deploy/compose.yml -f deploy/compose.phase3-test.yml up -d --build --wait
+      - name: Kiểm đủ chín bước với trình duyệt và worker thật
+        run: node --import tsx scripts/verify-phase3.mjs
+      - name: Lưu trạng thái container
+        if: always()
+        working-directory: .
+        run: docker compose --env-file .tmp/phase3-compose.env -p seminar-phase3-acceptance -f deploy/compose.yml -f deploy/compose.phase3-test.yml ps --all --format json > be/.tmp/phase3-compose-status.json
+      - name: Lưu kết quả không chứa credential
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase3-compose-acceptance
+          path: |
+            be/.tmp/phase3-acceptance-*/result.json
+            be/.tmp/phase3-acceptance-*/browser-failure.png
+            be/.tmp/phase3-compose-status.json
+          include-hidden-files: true
+          retention-days: 14
+      - name: Dừng project thử riêng
+        if: always()
+        working-directory: .
+        run: docker compose --env-file .tmp/phase3-compose.env -p seminar-phase3-acceptance -f deploy/compose.yml -f deploy/compose.phase3-test.yml down --remove-orphans

@@ -209,3 +209,30 @@ Pop-Location
 Script tạo tài khoản giả trong DB nghiệm thu, kiểm UNIT/ADMIN, TTL 60 giây, đổi về TTL 300 giây, chạy trang nền Chrome có `document.visibilityState === 'hidden'` trên ba phút với đồng hồ/HTTP thật, kiểm nhiều tài khoản cùng IP, rồi dừng và bật lại Redis của đúng project. Trang nền được tạo bằng CDP, không sửa thuộc tính visibility hoặc giả lập heartbeat. Kết quả JSON không chứa credential. Cấu hình private nằm trong thư mục test được Git bỏ qua; không chia sẻ hoặc commit các tệp cấu hình/token.
 
 Chạy tay workflow `CI Checks` trên nhánh cần kiểm, chọn `load_test=true` để chạy riêng [bài đo đối chiếu Phase 1](./be/scripts/benchmark-phase1.mjs) trên Linux và bỏ qua deploy frontend. Job checkout `main` riêng, cài đúng hai lockfile, dùng hai DB mới, role ứng dụng bị hạn chế, Redis có mật khẩu/AOF và giữ rate limit. Mỗi bản chạy smoke 5 VU rồi 1.000 VU theo cùng kịch bản; job chỉ đạt khi bản Phase 1 qua ngưỡng và hậu kiểm đủ 1.000 hồ sơ. Artifact `phase1-load-results` lưu cấu hình máy, commit, summary, metric và integrity; fixture cùng log tiến trình nằm ở thư mục private riêng và không được upload.
+
+## Phase 3: BullMQ, worker và cronjob
+
+Có `REDIS_URL` và `BACKGROUND_QUEUE_ENABLED=true` (mặc định), API đưa báo cáo vào BullMQ; một tiến trình `node be/dist/worker.js` xử lý công việc. Chạy local từ thư mục `be`: `npm run build`, mở API bằng `npm start`, mở terminal thứ hai chạy `node dist/worker.js` với cùng cấu hình DB, Redis, JWT và storage. Không Redis hoặc tắt queue thì giữ xử lý inline và timer cũ khi `BACKGROUND_JOBS_ENABLED=true`. Compose/PM2 đặt cờ này false ở API và chạy worker riêng; metrics vẫn lấy mẫu.
+
+```mermaid
+flowchart LR
+  Browser --> API
+  API --> Redis
+  Worker --> Redis
+  API --> PostgreSQL
+  Worker --> PostgreSQL
+  API --> Storage[Kho private dùng chung]
+  Worker --> Storage
+```
+
+Worker upsert tám scheduler theo ID: quét kỳ mỗi phút UTC; gửi thông báo và credential mỗi 5 giây; dọn token mỗi 30 phút, minh chứng mỗi 5 phút, phiên import mỗi 15 phút, báo cáo mồ côi mỗi giờ; làm nóng cache mỗi phút. Năm queue không chứa dấu hai chấm, prefix mặc định `seminar`. Concurrency nền là 1; báo cáo mặc định 2. Mỗi job thử tối đa 5 lần, backoff exponential từ 2 giây; giữ job hoàn tất 1 giờ/tối đa 1000, job lỗi 7 ngày. Key cấu trúc BullMQ có TTL trượt 30 ngày, gia hạn bằng SCAN mỗi 10 giây và sau đăng ký/thêm job; giữ nguyên TTL ngắn của lock. Cần khởi động lại trong 30 ngày nếu toàn bộ API/worker ngừng hoạt động để không hết retention của namespace queue.
+
+`POST /admin/reports/exports` vẫn trả metadata READY sau khi bytes, metadata và audit hoàn tất. API kiểm quyền/phạm vi trước enqueue; worker dùng UUID exportId ổn định và khóa advisory PostgreSQL để retry/stalled không ghi trùng. Chờ quá `REPORT_EXPORT_WAIT_MS=110000` trả `504 REPORT_EXPORT_TIMEOUT`, job tiếp tục và báo cáo sẽ hiện trong danh sách; không tự gửi lại POST ngay. Redis lỗi trả `503 REPORT_QUEUE_UNAVAILABLE` cho xuất báo cáo, API hồ sơ vẫn dùng DB. Thêm `BACKGROUND_QUEUE_ENABLED=true`, `QUEUE_PREFIX=seminar`, `REPORT_EXPORT_CONCURRENCY=2`, `REPORT_EXPORT_WAIT_MS=110000` vào cấu hình chung. Không có migration hay quyền DB mới.
+
+Compose dùng cùng image và volume `reports`/`local-files`, worker không mở HTTP, tắt HEALTHCHECK của image, pool mặc định 5, thời gian dừng 60 giây. Render dùng `type: keyvalue` với `maxmemoryPolicy: noeviction`, một worker và một env group chung; `REPORT_EXPORT_PROVIDER=supabase` và bucket private loại bỏ phụ thuộc disk không chia sẻ. Cú pháp đối chiếu [Render Blueprint specification](https://render.com/docs/blueprint-spec).
+
+Metrics `/metrics` có `seminar_queue_jobs{queue,state}` (waiting/active/delayed/failed), `seminar_worker_job_duration_seconds{queue,stat}` (sum/count, worker chia sẻ qua Redis) và event loop/API/DB hiện có. Không log payload, token hoặc lỗi provider thô. Worker đóng consumer và chờ job trước khi Prisma/queue ngắt kết nối. Nên giữ thời lượng job dưới 60 giây để phù hợp stop grace period.
+
+Backup hằng ngày chạy trên host, tách khỏi BullMQ vì cần dừng API và worker để chụp nhất quán. Host UTC dùng `0 19 * * * cd /srv/seminar && node deploy/backup-restore.mjs backup seminar-demo deploy/.env /srv/backups/seminar-$(date -u +\%Y\%m\%d)` (02:00 giờ Việt Nam ngày tiếp theo). Windows Task Scheduler đặt Daily 02:00, Action `powershell.exe`, arguments `-NoProfile -Command "Set-Location E:\Seminar\Code\Seminar; node deploy/backup-restore.mjs backup seminar-demo deploy/.env ('E:\Backups\seminar-' + (Get-Date -Format yyyyMMdd))"`. Đổi đường dẫn/project theo máy triển khai; mỗi lần backup dùng thư mục mới. Script backup dừng và khởi động lại cả API/worker, restore chỉ vào project mới và khởi động worker sau khi dữ liệu/tệp đã được đối chiếu.
+
+Chạy lại chín bước nghiệm thu bằng project Compose thử riêng: từ `be`, chạy `node --import tsx scripts/verify-phase3.mjs --prepare` (tạo `.tmp/phase3-compose.env` ở gốc repo, từ chối ghi đè). Từ gốc repo, chạy `docker compose --env-file .tmp/phase3-compose.env -p seminar-phase3-acceptance -f deploy/compose.yml -f deploy/compose.phase3-test.yml up -d --build --wait`; sau đó từ `be` chạy `node --import tsx scripts/verify-phase3.mjs`. Override chỉ publish loopback, dùng SMTP Mailpit loopback và giữ nguyên validation bảo mật. Script tạo fixture riêng, kiểm đủ lịch/credential/ba định dạng, stop/kill/drain/scale worker và Redis outage; kết quả JSON không chứa secret nằm trong `be/.tmp/phase3-acceptance-*/result.json`. Đo tải riêng trên Linux bằng workflow `CI Checks`, `load_test=true`, `phase3=true`, `baseline_ref` là commit inline trước Phase 3; artifact `phase3-load-results` có summary 1.000 VU, 5 báo cáo đồng thời, event loop, độ sâu queue và CPU/RAM worker.

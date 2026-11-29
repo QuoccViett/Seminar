@@ -7,6 +7,7 @@ import { EmailNotificationProvider, WebPushNotificationProvider } from "./real-n
 import type { NotificationSendResult } from "./notification-provider.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
+import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 type CredentialPayload = { username: string; password: string; email: string | null; invitationUrl: string };
 type Claim = { id: string; claim_token: string };
@@ -32,7 +33,7 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
 
   /** Khởi động quét việc đã commit; interval nhỏ chỉ giúp lấy việc, mọi quyền gửi được kiểm lại tại DB */
   onModuleInit(): void {
-    if (this.config.get<boolean>("BACKGROUND_JOBS_ENABLED") === false) return;
+    if (!legacyJobsEnabled(this.config)) return;
     this.timer = setInterval(() => { void this.dispatchPending().catch(() => this.logger.error("Không thể xử lý hàng đợi cấp thông tin đăng nhập; hệ thống sẽ thử lại")); }, 5000);
     this.timer.unref?.();
   }

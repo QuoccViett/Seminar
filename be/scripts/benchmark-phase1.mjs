@@ -15,7 +15,7 @@ assert.equal(process.platform, "linux", "Bài đo này cần Linux và Docker ho
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const backend = resolve(root, "be");
 const profileOnly = process.env.LOAD_BENCH_PROFILE_ONLY === "true";
-const phase = process.env.LOAD_BENCH_PHASE === "phase2" ? "phase2" : "phase1";
+const phase = ["phase2", "phase3"].includes(process.env.LOAD_BENCH_PHASE) ? process.env.LOAD_BENCH_PHASE : "phase1";
 const baseline = resolve(process.env.LOAD_BENCH_BASELINE_PATH ?? "", "be");
 assert.ok(process.env.LOAD_BENCH_BASELINE_PATH && baseline !== backend, "Cần checkout main riêng trong LOAD_BENCH_BASELINE_PATH.");
 const output = resolve(root, `be/.tmp/${phase}-load-results`);
@@ -36,6 +36,7 @@ const image = "grafana/k6:2.4.0";
 const commands = []; const created = [];
 const result = { startedAt: new Date().toISOString(), mode: profileOnly ? "cpu-diagnostic-only" : "acceptance", passed: false, versions: {}, commands };
 let server; let serverExit; let serverLog;
+let worker; let workerExit; let workerLog;
 
 /** Ghi log tiến trình vào thư mục private, chỉ in nhãn cố định và mã thoát. */
 async function run(label, command, args, options = {}) {
@@ -54,6 +55,7 @@ const appUrl = database => `postgresql://seminar_app:${secrets.app}@127.0.0.1:${
 const common = {
   NODE_ENV: "test", TZ: "UTC", JWT_SECRET: secrets.jwt, JWT_ISSUER: "seminar", JWT_AUDIENCE: "seminar-client",
   REDIS_URL: `redis://:${secrets.redis}@127.0.0.1:${redisPort}`, SINGLE_SESSION_ENABLED: "true", SESSION_TTL_SECONDS: "300", SESSION_FAIL_OPEN: "true",
+  BACKGROUND_QUEUE_ENABLED: phase === "phase3" ? "true" : "false",
   RATE_LIMIT_ENABLED: "true", TRUST_PROXY: "", BACKGROUND_JOBS_ENABLED: "true", DB_POOL_MAX: "20", UV_THREADPOOL_SIZE: "8", AUTH_CACHE_TTL_MS: "5000",
   METRICS_ENABLED: "true", METRICS_TOKEN: secrets.metrics, INITIAL_ACCOUNT_PASSWORD: secrets.initial,
   EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "false", STORAGE_PROVIDER: "local", REPORT_EXPORT_PROVIDER: "local",
@@ -61,6 +63,12 @@ const common = {
 };
 
 async function stopServer() {
+  if (worker) {
+    const child = worker; worker = undefined; child.kill("SIGTERM");
+    await Promise.race([workerExit, sleep(60_000, undefined, { ref: false })]);
+    if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await workerExit; }
+    await workerLog.close(); workerLog = undefined;
+  }
   if (!server) return;
   const child = server; server = undefined;
   child.kill("SIGTERM");
@@ -94,13 +102,16 @@ async function measure(name, users, fixture) {
     "--summary-export", `/results/${name}-${users}-summary.json`];
   if (users === 5) args.push("-e", "RAMP_DURATION=2s", "-e", "HOLD_DURATION=15s");
   else if (profileOnly) args.push("-e", "RAMP_DURATION=10s", "-e", "HOLD_DURATION=60s");
+  if (phase === "phase3") args.push("-e", "REPORT_EXPORT_BURST=true");
   args.push("/work/be/test/load/workload.k6.js");
   const samples = []; let finished = false;
   const sampling = (async () => {
     while (!finished) {
       try {
         const data = await metrics();
-        samples.push({ at: new Date().toISOString(), metrics: data.split("\n").filter(line => /^(seminar_|process_(cpu|resident)|nodejs_(heap|eventloop))/.test(line)) });
+        const workerResources = worker ? execFileSync("ps", ["-p", String(worker.pid), "-o", "%cpu=,rss="], { encoding: "utf8" }).trim().split(/\s+/).map(Number) : undefined;
+        samples.push({ at: new Date().toISOString(), metrics: data.split("\n").filter(line => /^(seminar_|process_(cpu|resident)|nodejs_(heap|eventloop))/.test(line)),
+          ...(workerResources && { worker: { cpuPercentLifetime: workerResources[0], rssBytes: workerResources[1] * 1024 } }) });
       } catch { samples.push({ at: new Date().toISOString(), unavailable: true }); }
       if (!finished) await sleep(10_000);
     }
@@ -118,7 +129,8 @@ async function measure(name, users, fixture) {
 try {
   await writeFile(resolve(output, "environment.json"), JSON.stringify({ node: process.version, platform: os.platform(), arch: os.arch(), cpus: os.availableParallelism(), memoryBytes: os.totalmem(), cpu: os.cpus()[0]?.model, k6Image: image,
     currentCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), baselineCommit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: baseline, encoding: "utf8" }).trim(),
-    model: profileOnly ? "Chẩn đoán CPU, không nghiệm thu: 1000 VU, ramp 10 giây/mức, giữ 60 giây" : "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: 5000,
+    model: profileOnly ? "Chẩn đoán CPU, không nghiệm thu: 1000 VU, ramp 10 giây/mức, giữ 60 giây" : "1000 VU, 80% đọc / 20% ghi, nghỉ 1–3 giây, ramp 30 giây/mức và giữ 1000 trong 3 phút", rateLimit: true, pool: 20, authCacheTtlMs: phase === "phase3" ? 60000 : 5000,
+    ...(phase === "phase3" && { concurrentReportExports: 5, workerConcurrency: 2, workerDbPoolMax: 5 }),
   }, null, 2));
   await run("postgres-start", "docker", ["run", "--rm", "-d", "--name", pgName, "-p", `127.0.0.1:${pgPort}:5432`, "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=seminar_owner", "-e", "POSTGRES_DB=seminar",
     "--mount", `type=bind,source=${resolve(root, "deploy/app-role.sql")},target=/app-role.sql,readonly`, "postgres:16-alpine", "postgres", "-c", "shared_preload_libraries=pg_stat_statements"], { env: { POSTGRES_PASSWORD: secrets.owner } }); created.push(pgName);
@@ -143,12 +155,19 @@ try {
     await run(`${name}-migrate`, process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { cwd: directory, env: { DATABASE_URL: ownerUrl(database) } });
     await run(`${name}-permissions`, "docker", ["exec", "-e", "DB_APP_PASSWORD", pgName, "psql", "-U", "seminar_owner", "-d", database, "-f", "/app-role.sql"], { env: { DB_APP_PASSWORD: secrets.app } });
     const fixture = resolve(privateDir, `${name}-users.json`);
-    const authCacheTtlMs = phase === "phase2" && name === "phase2" ? "60000" : common.AUTH_CACHE_TTL_MS;
+    const authCacheTtlMs = phase === "phase3" || (phase === "phase2" && name === "phase2") ? "60000" : common.AUTH_CACHE_TTL_MS;
     const fixtureEnv = { ...common, LOAD_TEST_DATABASE_URL: ownerUrl(database), LOAD_TEST_FIXTURE_PATH: fixture, LOAD_TEST_BASE_URL: baseUrl, LOAD_TEST_REDIS_URL: common.REDIS_URL, LOAD_TEST_USERS: "1000", LOAD_TEST_CRITERIA: "30" };
     await run(`${name}-seed`, process.execPath, ["scripts/load-test-fixture.mjs"], { cwd: backend, env: fixtureEnv });
     serverLog = await open(resolve(privateDir, `${name}-backend.log`), "w");
     server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, AUTH_CACHE_TTL_MS: authCacheTtlMs, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
     serverExit = new Promise(done => server.once("exit", done));
+    if (phase === "phase3" && name === "phase3") {
+      workerLog = await open(resolve(privateDir, `${name}-worker.log`), "w");
+      worker = spawn(process.execPath, ["dist/worker.js"], { cwd: directory, env: { ...process.env, ...common,
+        DATABASE_URL: appUrl(database), DB_POOL_MAX: "5", BACKGROUND_QUEUE_ENABLED: "true", BACKGROUND_JOBS_ENABLED: "false",
+        STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", workerLog.fd, workerLog.fd] });
+      workerExit = new Promise(done => worker.once("exit", done));
+    }
     let healthy = false;
     for (let attempt = 0; attempt < 120; attempt++) {
       if (server.exitCode !== null) break;
@@ -167,6 +186,13 @@ try {
   }
   result.passed = !profileOnly && result.versions[phase].loadExitCode === 0 && result.versions[phase].integrityExitCode === 0;
   if (phase === "phase2" && !profileOnly) result.passed &&= result.versions.phase2.writeProbe.queriesPerWrite < result.versions.baseline.writeProbe.queriesPerWrite;
+  if (phase === "phase3") {
+    const lag = async name => JSON.parse(await readFile(resolve(output, `${name}-1000-resources.json`), "utf8")).flatMap(sample => sample.metrics ?? []).flatMap(line => /^seminar_event_loop_lag_p99_seconds ([\d.e+-]+)$/.exec(line)?.[1] ?? []).map(Number);
+    const oldLag = await lag("baseline"); const newLag = await lag("phase3");
+    assert.ok(oldLag.length && newLag.length, "Thiếu số đo event loop");
+    result.eventLoop = { baselineMaxP99Seconds: Math.max(...oldLag), workerMaxP99Seconds: Math.max(...newLag) };
+    result.passed &&= result.versions.baseline.loadExitCode === 0 && result.eventLoop.workerMaxP99Seconds < result.eventLoop.baselineMaxP99Seconds;
+  }
   if (!profileOnly && !result.passed) process.exitCode = 1;
 } catch {
   console.error("Bài kiểm tải chưa đạt; kết quả công khai không chứa fixture hoặc credential."); process.exitCode = 1;

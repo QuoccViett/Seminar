@@ -10,6 +10,7 @@ import type { NotificationQueryDto } from "./dto/notification-query.dto.js";
 import type { NotificationPreferencesDto } from "./dto/notification-preferences.dto.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
+import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 type Channel = "WEB_PUSH" | "EMAIL" | "ZALO_ZNS";
 const CHANNELS: Channel[] = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
@@ -114,7 +115,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
    * Mỗi nhịp tự chặn chồng lấn trong một tiến trình; nhiều tiến trình được DB khóa riêng
    */
   onModuleInit(): void {
-    if (this.config.get<boolean>("BACKGROUND_JOBS_ENABLED") === false) return;
+    if (!legacyJobsEnabled(this.config)) return;
     this.timer = setInterval(() => { void this.dispatchPending().catch(() => this.logger.error("Không thể xử lý hàng đợi thông báo; hệ thống sẽ thử lại ở lượt sau")); }, 5000);
     this.timer.unref?.();
   }

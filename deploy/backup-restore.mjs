@@ -42,7 +42,7 @@ try {
   if (action === "backup") {
     if (existsSync(resolve(directory, "manifest.json"))) throw new Error("Thư mục backup đã có dữ liệu");
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    compose("stop", "backend");
+    compose("stop", "worker", "backend");
     try {
       const postgres = compose("ps", "-q", "postgres"); const backend = compose("ps", "-aq", "backend");
       compose("exec", "-T", "postgres", "pg_dump", "-U", "seminar_owner", "-d", "seminar", "-Fc", "-f", "/tmp/seminar-backup.dump");
@@ -51,7 +51,7 @@ try {
       docker("cp", `${backend}:/app/.private-storage`, resolve(directory, "local-files"));
       const manifest = { createdAt: new Date().toISOString(), project, databaseSha256: sha256(resolve(directory, "database.dump")), tables: snapshot(), files: filesSnapshot(directory), scope: "PostgreSQL, local evidence and report volumes; bucket Supabase must be backed up separately" };
       writeFileSync(resolve(directory, "manifest.json"), JSON.stringify(manifest, null, 2), { mode: 0o600 });
-    } finally { compose("start", "backend"); }
+    } finally { compose("start", "backend", "worker"); }
   } else {
     const manifest = JSON.parse(readFileSync(resolve(directory, "manifest.json"), "utf8"));
     if (sha256(resolve(directory, "database.dump")) !== manifest.databaseSha256) throw new Error("Checksum backup không khớp");
@@ -73,6 +73,7 @@ try {
     if (JSON.stringify(filesSnapshot(verification)) !== JSON.stringify(manifest.files)) throw new Error("Checksum tệp restore không khớp");
     compose("start", "backend");
     compose("exec", "-T", "-u", "root", "backend", "chown", "-R", "node:node", "/app/storage", "/app/.private-storage");
+    compose("up", "-d", "worker");
     compose("up", "-d", "--wait", "proxy");
     writeFileSync(resolve(directory, `restore-${project}.json`), JSON.stringify({ project, verifiedAt: new Date().toISOString(), tablesMatch: true, fileHashesMatch: true, localVolumesRestored: true }, null, 2));
   }
