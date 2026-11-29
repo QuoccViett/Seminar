@@ -120,15 +120,24 @@ try {
       const browser = await chromium.launch({ headless: true, ...(process.platform === "win32" && { executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" }) });
       const context = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true, viewport: { width: 1680, height: 1100 } });
       const page = await context.newPage(); page.setDefaultTimeout(60000);
+      const progress = { stage: "open-login", formats: [], failedResponses: [] }; result.browser = progress;
+      page.on("response", response => {
+        const path = new URL(response.url()).pathname;
+        if (path.startsWith("/api/v1/") && response.status() >= 400 && progress.failedResponses.length < 20) progress.failedResponses.push({ path, status: response.status() });
+      });
       try {
         await page.goto(`${env.PUBLIC_APP_URL}/login`);
-        await page.getByPlaceholder("Tên đăng nhập (vd: coso01)").fill(browserUsername);
-        await page.getByPlaceholder("Mật khẩu (vd: coso123)").fill(password);
+        progress.stage = "login-form";
+        await page.getByPlaceholder("Tên đăng nhập", { exact: true }).fill(browserUsername);
+        await page.getByPlaceholder("Mật khẩu", { exact: true }).fill(password);
         await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+        progress.stage = "wait-dashboard";
         await page.waitForURL("**/admin/dashboard");
+        progress.stage = "open-reports";
         await page.goto(`${env.PUBLIC_APP_URL}/admin/reports?periodId=${periodId}`);
         await page.getByRole("button", { name: "Tạo báo cáo", exact: true }).waitFor();
         for (const format of ["XLSX", "PDF", "DOCX"]) {
+          progress.stage = `select-${format}`;
           if (format === "PDF") {
             // URL chọn hồ sơ là luồng FE hiện có, tránh phụ thuộc vị trí option ảo hóa.
             await page.goto(`${env.PUBLIC_APP_URL}/admin/reports?periodId=${periodId}&evaluationId=${evaluations[0].id}`);
@@ -137,19 +146,25 @@ try {
             await page.getByRole("combobox", { name: "Định dạng", exact: true }).click();
             await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("Word", { exact: true }).click();
           }
+          progress.stage = `create-${format}`;
           const [response] = await Promise.all([
             page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/admin/reports/exports"),
             page.getByRole("button", { name: "Tạo báo cáo", exact: true }).click(),
           ]);
           assert.equal(response.status(), 201);
           const raw = await response.json(); const metadata = raw.data ?? raw;
+          progress.stage = `download-${format}`;
           const row = page.locator(`tr[data-row-key="${metadata.id}"]`); await row.waitFor();
           const [download] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: `Tải ${format}`, exact: true }).click()]);
           assert.equal(await download.failure(), null); const bytes = await readFile(await download.path());
           if (format === "XLSX") await readReportExcel(bytes);
           else if (format === "PDF") await readReportPdf(bytes);
           else await readReportWord(bytes);
+          progress.formats.push(format);
         }
+      } catch (error) {
+        await page.screenshot({ path: resolve(output, "browser-failure.png"), fullPage: true, mask: [page.locator('input[type="password"]')] }).catch(() => undefined);
+        throw error;
       } finally { await context.close(); await browser.close(); }
     } else for (const format of ["XLSX", "PDF", "DOCX"]) {
       const before = await db.reportExport.findMany({ where: { createdById: adminId }, select: { id: true } });

@@ -547,6 +547,7 @@ jobs:
           name: phase3-compose-acceptance
           path: |
             be/.tmp/phase3-acceptance-*/result.json
+            be/.tmp/phase3-acceptance-*/browser-failure.png
             be/.tmp/phase3-compose-status.json
           include-hidden-files: true
           retention-days: 14
