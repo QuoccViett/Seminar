@@ -1,0 +1,34 @@
+{
+  "startedAt": "2026-11-29T05:49:24.589Z",
+  "passed": true,
+  "steps": {
+    "sharedRateLimit": {
+      "passed": true,
+      "firstFive": 401,
+      "sixthAcrossReplicas": 429
+    },
+    "immediateRevocation": {
+      "passed": true,
+      "nextRequest": 401,
+      "loginAfterUnlock": 200
+    },
+    "configuration": {
+      "passed": true,
+      "versionBefore": 1,
+      "versionAfter": 2
+    },
+    "ttl": {
+      "passed": true,
+      "keys": 251,
+      "nonExpiringVersions": 237,
+      "usedMemoryBytes": 1480296
+    },
+    "outage": {
+      "passed": true,
+      "readFromDb": 200,
+      "limiterFailsOpen": 401,
+      "revokedDuringOutageStillRejectedAfterRecovery": 401
+    }
+  },
+  "finishedAt": "2026-11-29T05:50:15.665Z"
+}

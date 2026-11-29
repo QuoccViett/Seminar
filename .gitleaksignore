@@ -59,3 +59,8 @@ c8178d24e0fff50e2876e8d506c0757b31fe2afb:be/test/integration/vc13.feedback-audit
 # Miễn trừ đúng commit, tệp, quy tắc và dòng; không miễn trừ mẫu khóa khác.
 ec035f4205b014ce1b989e94787e9ff9f28a4ee5:be/test/integration/vc03.auth.test.ts:generic-api-key:60
 ec035f4205b014ce1b989e94787e9ff9f28a4ee5:be/test/integration/vc03.auth.test.ts:generic-api-key:71
+
+# Hai literal mật khẩu giả cho fixture VC04 trong commit Phase 2; mã hiện tại dùng biến fixture.
+# Chỉ miễn trừ đúng phát hiện lịch sử, không bỏ qua tệp hoặc quy tắc quét secret.
+5c0f56fa476fa3cab220ae030014207a4b1bb6da:be/test/integration/vc04.management.test.ts:generic-api-key:129
+5c0f56fa476fa3cab220ae030014207a4b1bb6da:be/test/integration/vc04.management.test.ts:generic-api-key:134

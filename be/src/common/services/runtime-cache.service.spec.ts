@@ -76,11 +76,11 @@ test("Redis L1/L2, gộp 50 request giữa hai instance, version, TTL và lỗi 
     await assert.rejects(first.remember("auth:error", 5000, async () => { throw new Error("DB lỗi"); }));
     assert.equal(await second.remember("auth:error", 5000, async () => "phục hồi"), "phục hồi");
     let ttlReads = 0;
-    assert.equal(await first.remember("auth:ttl", 50, async () => ++ttlReads), 1);
-    await sleep(30);
-    assert.equal(await second.remember("auth:ttl", 50, async () => ++ttlReads), 1);
-    await sleep(35);
-    assert.equal(await second.remember("auth:ttl", 50, async () => ++ttlReads), 2, "L1 không được kéo dài hạn L2");
+    assert.equal(await first.remember("auth:ttl", 1000, async () => ++ttlReads), 1);
+    await sleep(300);
+    assert.equal(await second.remember("auth:ttl", 1000, async () => ++ttlReads), 1);
+    await sleep(750);
+    assert.equal(await second.remember("auth:ttl", 1000, async () => ++ttlReads), 2, "L1 không được kéo dài hạn L2");
   } finally {
     // Các version/payload hữu hạn của test được xóa tường minh; không SCAN/KEYS.
     for (const id of ["user", "error", "ttl"]) {
