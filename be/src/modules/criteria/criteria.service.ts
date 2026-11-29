@@ -80,7 +80,7 @@ export class CriteriaService {
     await lockPeriod(tx, periodId);
     const period = await this.getEditablePeriod(tx, periodId);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, period.id);
-    await this.assertScoreBounds(tx, periodId, dto.parentId ?? null, dto.maxScore);
+    await this.assertScoreBounds(tx, period, dto.parentId ?? null, dto.maxScore);
     const now = this.clock.now();
     const created = await tx.criterion.create({
       data: {
@@ -106,12 +106,12 @@ export class CriteriaService {
     return this.prisma.$transaction(async (tx) => {
     this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
-    await this.getEditablePeriod(tx, periodId);
+    const period = await this.getEditablePeriod(tx, periodId);
     const before = await tx.criterion.findUnique({ where: { id } });
     if (!before || before.periodId !== periodId) throw this.notFound("Không tìm thấy tiêu chí");
     if (dto.maxScore !== undefined) this.assertPositiveScore(dto.maxScore);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, before.periodId, id);
-    await this.assertScoreBounds(tx, periodId, dto.parentId === undefined ? before.parentId : dto.parentId, dto.maxScore ?? before.maxScore, id);
+    await this.assertScoreBounds(tx, period, dto.parentId === undefined ? before.parentId : dto.parentId, dto.maxScore ?? before.maxScore, id);
     const after = await tx.criterion.update({ where: { id }, data: { ...dto, updatedAt: this.clock.now() } });
     await this.audit.record({ actorId, action: "UPDATE", entity: "Criterion", entityId: id, before: this.snapshot(before), after: this.snapshot(after) }, tx);
     return after;
@@ -142,7 +142,7 @@ export class CriteriaService {
    * Khi publishedAt đã có mọi chỉnh sửa bị khóa để thang điểm không đổi sau khi công bố
    */
   private async getEditablePeriod(tx: Prisma.TransactionClient, periodId: string) {
-    const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId }, select: { id: true, publishedAt: true } });
+    const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId }, select: { id: true, publishedAt: true, maxTotalScore: true } });
     if (!period) throw this.notFound("Không tìm thấy kỳ đánh giá");
     if (period.publishedAt) throw this.businessRule("Không thể thay đổi tiêu chí sau khi công bố kỳ đánh giá");
     return period;
@@ -182,12 +182,12 @@ export class CriteriaService {
     }
   }
 
-  /** Cho phép cấu hình dần nhưng tổng con trực tiếp không được vượt điểm cha.
+  /** Cho phép cấu hình dần nhưng tổng gốc không vượt điểm kỳ, tổng con không vượt cha.
    * Khóa kỳ đã giữ nên hai lần thêm/sửa đồng thời không thể cùng dùng ngân sách cũ.
    * Khi sửa cha hoặc chuyển nhánh, kiểm cả các con hiện có và cha mới bằng Decimal.
    */
-  private async assertScoreBounds(tx: Prisma.TransactionClient, periodId: string, parentId: string | null, maxScore: Prisma.Decimal | number, id?: string): Promise<void> {
-    const nodes = await tx.criterion.findMany({ where: { periodId }, select: { id: true, parentId: true, maxScore: true } });
+  private async assertScoreBounds(tx: Prisma.TransactionClient, period: { id: string; maxTotalScore: Prisma.Decimal }, parentId: string | null, maxScore: Prisma.Decimal | number, id?: string): Promise<void> {
+    const nodes = await tx.criterion.findMany({ where: { periodId: period.id }, select: { id: true, parentId: true, maxScore: true } });
     const score = new Prisma.Decimal(maxScore);
     const sum = (items: typeof nodes) => items.reduce((total, item) => total.plus(item.maxScore), new Prisma.Decimal(0));
     if (parentId) {
@@ -196,6 +196,10 @@ export class CriteriaService {
       if (score.gt(parent.maxScore)) throw this.businessRule("Điểm tối đa của tiêu chí con không được lớn hơn điểm tối đa của tiêu chí cha", "maxScore");
       const siblings = nodes.filter((node) => node.parentId === parentId && node.id !== id);
       if (sum(siblings).plus(score).gt(parent.maxScore)) throw this.businessRule("Tổng điểm tối đa các tiêu chí con không được vượt điểm tối đa của tiêu chí cha", "maxScore");
+    } else {
+      if (score.gt(period.maxTotalScore)) throw this.businessRule("Điểm tối đa của tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá", "maxScore");
+      const roots = nodes.filter((node) => !node.parentId && node.id !== id);
+      if (sum(roots).plus(score).gt(period.maxTotalScore)) throw this.businessRule("Tổng điểm tối đa các tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá", "maxScore");
     }
     if (id && sum(nodes.filter((node) => node.parentId === id)).gt(score)) {
       throw this.businessRule("Điểm tối đa của tiêu chí cha không được nhỏ hơn tổng điểm tối đa các tiêu chí con hiện có", "maxScore");

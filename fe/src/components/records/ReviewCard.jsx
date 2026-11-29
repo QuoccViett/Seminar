@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ratingLabel, systemMessage } from "../../services/displayLabels";
 import { Alert, Button, Card, Checkbox, DatePicker, Input, InputNumber, Modal, Space, Table, Typography } from "antd";
 import { acceptAllScores, completeFirstReview, requestSupplement, reviewScores } from "../../services/evaluationService";
@@ -14,7 +14,7 @@ const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_RE
  * Các quyền do server cấp, busyRef ngăn gửi lặp trước render và không dùng giờ máy để mở quyền
  * Parent tải lại sau ghi nhưng không remount cùng hồ sơ nên nháp ô lỗi hoặc chưa lưu vẫn được giữ
  */
-export default function ReviewCard({ record, summary, ratingThresholds = [], disconnected, onReload, onBusyChange, onFinalize }) {
+export default function ReviewCard({ record, summary, ratingThresholds = [], disconnected, onReload, onBusyChange, onDirtyChange, onFinalize }) {
   const [drafts, setDrafts] = useRecordDrafts(`review:${record.id}`); const [states, setStates] = useState({});
   const [selected, setSelected] = useState([]); const [notes, setNotes] = useState({});
   const [start, setStart] = useState(null); const [end, setEnd] = useState(null); const [schedule, setSchedule] = useState(null);
@@ -22,6 +22,7 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
   const busyRef = useRef(false);
   const permissions = record.permissions ?? {};
   const dirty = Object.keys(drafts).length > 0;
+  useEffect(() => { onDirtyChange?.(record.id, dirty); }, [record.id, dirty, onDirtyChange]);
 
   /** Chặn thao tác chồng lấn và báo cha khóa chọn hồ sơ trong lúc gửi lệnh */
   function begin() {
@@ -117,7 +118,7 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
       {record.finalResult && <Alert type="success" title={`Đã chốt: ${record.finalResult.score} điểm · ${record.finalResult.percent}% · ${ratingLabel(record.finalResult.rating, record.finalResult.ratingLabel, ratingThresholds)}`} />}
       {disconnected && <Alert type="warning" title="Chưa tải lại được quyền từ máy chủ, vui lòng làm mới" />}
       <Table rowKey="criterionId" dataSource={tableRows(record.criteria)} columns={columns} pagination={false} defaultExpandAllRows scroll={{ x: 1500 }} />
-      <Space wrap><Button type="primary" loading={busy} disabled={disabled || !dirty || !permissions.canReview} onClick={() => save()}>Lưu tất cả thẩm định</Button><Button disabled={disabled || dirty || !permissions.canReview} onClick={() => confirm(() => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"), "Chấp nhận toàn bộ ô chưa duyệt?")}>Chấp nhận các ô chưa duyệt</Button><Button disabled={disabled || dirty || !permissions.canCompleteFirstReview} onClick={() => confirm(() => execute(() => completeFirstReview(record.id), "Đã hoàn tất thẩm định lần đầu"), "Hoàn tất thẩm định lần đầu?")}>Hoàn tất thẩm định lần đầu</Button><Button disabled={disabled || dirty || record.period.phase !== "FINAL_REVIEW"} title={record.period.phase !== "FINAL_REVIEW" ? "Chỉ có thể xem trước và chốt khi kỳ ở giai đoạn thẩm định cuối" : undefined} onClick={() => onFinalize([record.id])}>Xem trước và chốt hồ sơ</Button></Space>
+      <Space wrap><Button type="primary" loading={busy} disabled={disabled || !dirty || !permissions.canReview} onClick={() => save()}>Lưu tất cả thẩm định</Button><Button disabled={disabled || dirty || !permissions.canReview} onClick={() => confirm(() => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"), "Chấp nhận toàn bộ ô chưa duyệt?")}>Chấp nhận các ô chưa duyệt</Button><Button disabled={disabled || dirty || !permissions.canCompleteFirstReview} onClick={() => confirm(() => execute(() => completeFirstReview(record.id), "Đã hoàn tất thẩm định lần đầu"), "Hoàn tất thẩm định lần đầu?")}>Hoàn tất thẩm định lần đầu</Button><Button disabled={disabled || dirty || record.period.phase !== "FINAL_REVIEW" || !permissions.canFinalize} title={record.period.phase !== "FINAL_REVIEW" ? "Chỉ có thể xem trước và chốt khi kỳ ở giai đoạn thẩm định cuối" : undefined} onClick={() => onFinalize([record.id])}>Xem trước và chốt hồ sơ</Button></Space>
       {dirty && <Typography.Text type="warning">Có nháp chưa lưu, cần xử lý trước khi hoàn tất lượt đầu, yêu cầu bổ sung hoặc chốt</Typography.Text>}
       <Space wrap><DatePicker aria-label="Ngày giờ mở bổ sung theo giờ Việt Nam" showTime format="DD/MM/YYYY HH:mm" placeholder="Giờ mở theo giờ Việt Nam" value={start} disabled={disabled || !permissions.canRequestSupplement || dirty} onChange={(value) => { setStart(value); setSchedule(null); }} /><DatePicker showTime={{ format: "HH:mm" }} format="DD/MM/YYYY HH:mm" aria-label="Ngày giờ kết thúc bổ sung" placeholder="Giờ kết thúc theo giờ Việt Nam" value={end} disabled={disabled || !permissions.canRequestSupplement || dirty} onChange={(value) => { setEnd(value); setSchedule(null); }} /><Button disabled={disabled || !start || !end || !permissions.canRequestSupplement || dirty} onClick={previewSchedule}>Xem trước lịch bổ sung</Button><Button disabled={disabled || !schedule || !permissions.canRequestSupplement || dirty || !selected.length || selected.some((id) => !notes[id]?.trim())} onClick={() => confirm(supplement, "Gửi yêu cầu bổ sung theo lịch đã xem?")}>Gửi yêu cầu bổ sung</Button></Space>
       {schedule && <Alert type="info" title={`Mở ${vietnamTime(schedule.supplementStartAt)}, ${schedule.displayUntil}`} description={schedule.notice} />}

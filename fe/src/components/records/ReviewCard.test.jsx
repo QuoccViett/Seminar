@@ -31,7 +31,7 @@ function record() {
 
 describe("thẩm định giữ nháp và quyền từ backend", () => {
   it("chỉ cho xem trước chốt khi kỳ đến thẩm định cuối", () => {
-    const snapshot = record(); const onFinalize = vi.fn();
+    const snapshot = record(); snapshot.permissions.canFinalize = true; const onFinalize = vi.fn();
     const props = { summary: {}, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize };
     const view = render(<ReviewCard {...props} record={snapshot} />);
     const button = screen.getByRole("button", { name: "Xem trước và chốt hồ sơ" });
@@ -43,6 +43,8 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(onFinalize).toHaveBeenCalledWith([snapshot.id]);
+    view.rerender(<ReviewCard {...props} record={{ ...snapshot, period: { ...snapshot.period, phase: "FINAL_REVIEW" }, permissions: { ...snapshot.permissions, canFinalize: false } }} />);
+    expect(button).toBeDisabled();
   });
   /** Màn chốt dùng nhãn tùy chỉnh của kỳ, không in mã GOOD hoặc lấy nhãn tự chấm */
   it("hiển thị xếp loại chính thức theo cấu hình kỳ", () => {

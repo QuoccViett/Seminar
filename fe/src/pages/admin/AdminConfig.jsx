@@ -600,7 +600,7 @@ export default function AdminConfig() {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="maxScore" label="Điểm tối đa" dependencies={["parentId"]} rules={[{ required: true, message: "Nhập điểm" }, ({ getFieldValue }) => ({ validator: (_, maxScore) => {
-                const error = criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: getFieldValue("parentId"), maxScore });
+                const error = criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: getFieldValue("parentId"), maxScore }, periodsList.find((period) => period.id === currentPeriodId)?.maxTotalScore);
                 return error ? Promise.reject(new Error(error)) : Promise.resolve();
               } })]}>
                 <InputNumber min={0.01} precision={2} style={{ width: "100%" }} />

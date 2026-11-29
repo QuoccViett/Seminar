@@ -28,3 +28,14 @@ test("form thêm/sửa kiểm điểm cha, tổng anh em, giảm cha và chuyể
   expect(criterionScoreError(tree, { id: "c", parentId: null, maxScore: 20 })).toBeNull();
   expect(criterionScoreError([{ id: "p", maxScore: 0.3, children: [{ id: "a", parentId: "p", maxScore: 0.1 }] }], { parentId: "p", maxScore: 0.2 })).toBeNull();
 });
+
+test("tiêu chí gốc kiểm điểm riêng và tổng các gốc theo tổng điểm kỳ khi thêm, sửa, chuyển nhánh", () => {
+  expect(criterionScoreError(tree, { maxScore: 15.01 }, 15)).toMatch(/^Điểm tối đa của tiêu chí cha/u);
+  expect(criterionScoreError(tree, { maxScore: 0.01 }, 15)).toMatch(/^Tổng điểm tối đa các tiêu chí cha/u);
+  expect(criterionScoreError(tree, { id: "p", maxScore: 10.01 }, 15)).toMatch(/^Tổng điểm tối đa các tiêu chí cha/u);
+  expect(criterionScoreError(tree, { id: "c", parentId: null, maxScore: 0.01 }, 15)).toMatch(/^Tổng điểm tối đa các tiêu chí cha/u);
+  expect(criterionScoreError(tree, { id: "p", maxScore: 10 }, 15)).toBeNull();
+  expect(criterionScoreError(tree, { maxScore: 5 }, 20)).toBeNull();
+  expect(criterionScoreError(tree, { id: "c", parentId: null, maxScore: 5 }, 20)).toBeNull();
+  expect(criterionScoreError([{ id: "p", maxScore: 0.1 }], { maxScore: 0.2 }, 0.3)).toBeNull();
+});

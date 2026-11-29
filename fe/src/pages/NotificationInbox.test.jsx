@@ -53,6 +53,8 @@ test("hộp thư hiển thị thông báo thật và chặn thao tác ZNS khi t�
   expect(screen.getByText("Vui lòng xem hồ sơ")).toBeInTheDocument();
   expect(screen.getByText("Chưa kích hoạt")).toBeInTheDocument();
   expect(screen.getByRole("switch", { name: "Zalo ZNS" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Thử kênh" })).toBeNull();
+  expect(service.createTestNotification).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Đánh dấu đã đọc" }));
   await waitFor(() => expect(service.markNotificationRead).toHaveBeenCalledWith("notification-1"));
 });

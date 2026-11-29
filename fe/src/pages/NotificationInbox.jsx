@@ -109,7 +109,7 @@ export default function NotificationInbox() {
           <Switch checked={available(channel) && Boolean(preferences?.[channel])} disabled={busy || !preferences || !available(channel)} onChange={(enabled) => changeChannel(channel, enabled)} aria-label={CHANNEL_LABELS[channel]} />
           <Text>{CHANNEL_LABELS[channel]}</Text>
           {channel === "WEB_PUSH" && available(channel) && preferences?.WEB_PUSH && <Button size="small" disabled={busy} onClick={registerCurrentDevice}>Đăng ký thiết bị này</Button>}
-          {!available(channel) ? <Tag>{channel === "ZALO_ZNS" ? "Chưa kích hoạt" : "Chưa kích hoạt trên máy chủ"}</Tag> : <Button size="small" disabled={busy || !preferences?.[channel]} onClick={() => testChannel(channel)}>Thử kênh</Button>}
+          {!available(channel) && <Tag>{channel === "ZALO_ZNS" ? "Chưa kích hoạt" : "Chưa kích hoạt trên máy chủ"}</Tag>}
         </Space>)}
       </Space>
     </Card>
