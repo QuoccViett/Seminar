@@ -8,10 +8,20 @@ export const mmToTwips = (mm: number) => Math.round(mmToPoints(mm) * 20);
 export const REPORT_LAYOUT = {
   pageWidth: mmToPoints(210), pageHeight: mmToPoints(297),
   margins: { top: mmToPoints(20), bottom: mmToPoints(20), left: mmToPoints(30), right: mmToPoints(20) },
-  bodySize: 13, tableSize: 11, titleSize: 14,
+  bodySize: 13, tableSize: 11, titleSize: 14, bodyInsetMm: 10,
+  // Các thông số danh sách và khoảng trống lấy từ file Word người dùng chỉnh ngày 30/11/2026.
+  listTextInsetMm: 12.7, evidenceTextInsetMm: 19.05, listHangingMm: 6.35, signatureBlankLines: 3,
   scoreColumnRatios: [0.10, 0.34, 0.12, 0.13, 0.15, 0.16],
   nation: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
   motto: "Độc lập - Tự do - Hạnh phúc",
+} as const;
+
+/** Chiều cao và căn lề theo file Excel mẫu, không chứa dữ liệu hồ sơ của mẫu. */
+export const SUMMARY_LAYOUT = {
+  printScale: 72, defaultRowHeight: 14.4, notesRowHeight: 13.8, topSpacerHeight: 10.05, titleHeight: 31.95,
+  metadataHeight: 30, generatedAtHeight: 30.6, beforeTableHeight: 9, tableHeaderHeight: 39,
+  dataRowHeight: 37.95, totalRowHeight: 28.05, afterTableHeight: 16.05,
+  beforeSignatureHeight: 24, signatureHeight: 24, signingSpaceHeight: 64.95,
 } as const;
 
 /** Danh tính cơ quan dùng cấu hình triển khai; không tự đặt số văn bản hoặc địa danh. */
