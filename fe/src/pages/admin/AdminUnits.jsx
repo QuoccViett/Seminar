@@ -1,5 +1,7 @@
+import { PAGE_SIZE } from "../../services/pagination";
+import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, InputNumber, Modal, Select, Switch, Table, Tag, message } from "antd";
+import { Alert, Button, Form, Input, InputNumber, Modal, Select, Switch, Tag, message } from "antd";
 import { EditOutlined } from "@ant-design/icons";
 import { unitService } from "../../services/unitService";
 import PageHeader from "../../components/common/PageHeader";
@@ -31,7 +33,7 @@ export default function AdminUnits() {
   const [saving, setSaving] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = PAGE_SIZE;
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(false);
@@ -55,7 +57,7 @@ export default function AdminUnits() {
 
   useEffect(() => {
     // Tải trang đầu khi mở màn, thay đổi bộ lọc sẽ gọi load từ sự kiện tương ứng
-    load(1, 20, "");
+    load(1, PAGE_SIZE, "");
   }, []);
 
   /** Mở form với dữ liệu hiện có hoặc form trống, tránh giữ dữ liệu bản ghi trước
@@ -109,7 +111,7 @@ export default function AdminUnits() {
     <div className={styles.toolbar}><PageHeader title="Quản lý đơn vị" searchPlaceholder="Tìm mã hoặc tên đơn vị" onSearch={search} onAdd={() => openForm()} addButtonText="Thêm đơn vị" /></div>
     {loadError && <Alert type="error" title={loadError} showIcon action={<Button onClick={() => load()}>Thử tải lại đơn vị</Button>} />}
     <div className={styles.tableContainer}>
-      <Table columns={columns} dataSource={units} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách đơn vị" : "Không có đơn vị phù hợp" }} pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: (p, size) => { setPage(p); setPageSize(size); load(p, size, q); }, showTotal: (count) => `${count} đơn vị` }} />
+      <PaginatedTable columns={columns} dataSource={units} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách đơn vị" : "Không có đơn vị phù hợp" }} pagination={{ current: page, pageSize, total, onChange: (p) => { setPage(p); load(p, PAGE_SIZE, q); }, showTotal: (count) => `${count} đơn vị` }} />
     </div>
     {/* Cùng một form tạo và sửa để giữ quy tắc kiểm tra dữ liệu nhất quán */}
     <Modal title={editing ? "Sửa đơn vị" : "Thêm đơn vị"} open={open} confirmLoading={saving} okText="Lưu" cancelText="Hủy" onOk={() => form.submit()} onCancel={() => setOpen(false)}>

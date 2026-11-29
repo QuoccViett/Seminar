@@ -16,7 +16,7 @@ afterEach(() => { Modal.destroyAll(); cleanup(); });
  */
 beforeEach(() => {
   vi.clearAllMocks();
-  service.listNotifications.mockResolvedValue({ items: [{ id: "notification-1", title: "Có việc mới", body: "Vui lòng xem hồ sơ", isRead: false, createdAt: "2026-11-17T00:00:00Z" }], page: 1, pageSize: 20, total: 1 });
+  service.listNotifications.mockResolvedValue({ items: [{ id: "notification-1", title: "Có việc mới", body: "Vui lòng xem hồ sơ", isRead: false, createdAt: "2026-11-17T00:00:00Z" }], page: 1, pageSize: 10, total: 1 });
   service.getNotificationPreferences.mockResolvedValue({ SYSTEM: true, WEB_PUSH: true, EMAIL: true, ZALO_ZNS: false, zaloZnsAvailable: false });
   service.markNotificationRead.mockResolvedValue({ isRead: true });
   service.markAllNotificationsRead.mockResolvedValue({ updated: 1 });

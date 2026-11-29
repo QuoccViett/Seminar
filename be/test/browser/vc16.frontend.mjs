@@ -187,33 +187,7 @@ async function verify() {
     await admin.getByRole("button", { name: "Đóng", exact: true }).last().click();
     checks.push("realExcelDropPreviewConfirmDisabledChannels");
 
-    stage = "Tạo danh sách Excel qua form thật"; console.log(`VC16: ${stage}`);
-    const beforeGenerated = await prisma.user.count();
-    await admin.getByRole("button", { name: /Import Excel/u }).click();
-    await admin.getByRole("button", { name: "Tạo danh sách Excel", exact: true }).click();
-    const generatorDialog = admin.getByRole("dialog", { name: "Tạo danh sách Excel", exact: true });
-    await generatorDialog.getByLabel("Số lượng", { exact: true }).fill("1");
-    await generatorDialog.getByLabel("Tiền tố mã đơn vị", { exact: true }).fill(`GEN-${suffix}`);
-    await generatorDialog.getByLabel("Tiền tố tên đăng nhập", { exact: true }).fill(`gen-${suffix}`);
-    await generatorDialog.getByLabel("Domain email", { exact: true }).fill("example.invalid");
-    const [draftDownload] = await Promise.all([admin.waitForEvent("download"), generatorDialog.getByRole("button", { name: "Tải bản nháp Excel", exact: true }).click()]);
-    const draftBook = new ExcelJS.Workbook(); await draftBook.xlsx.load(await readFile(await draftDownload.path()));
-    assert.equal(draftBook.worksheets[0].getCell("D2").value, `gen-${suffix}001`);
-    await generatorDialog.getByRole("button", { name: "Dùng bản nháp để xem trước", exact: true }).click();
-    // Chờ modal con trả focus/quyền truy cập về modal import trước khi gửi preview.
-    await generatorDialog.waitFor({ state: "hidden" });
-    const generatedImportDialog = admin.getByRole("dialog", { name: "Nhập tài khoản đơn vị từ Excel", exact: true });
-    await generatedImportDialog.getByRole("button", { name: "Xem trước và kiểm tra", exact: true }).click();
-    await admin.getByText(/1 dòng, 1 hợp lệ, 0 có lỗi/u).waitFor();
-    assert.equal(await prisma.user.count(), beforeGenerated);
-    await generatedImportDialog.getByRole("button", { name: "Xác nhận tạo tài khoản", exact: true }).click();
-    await admin.getByText(/Đã tạo 1 tài khoản và 1 đơn vị mới/u).waitFor();
-    assert.equal(await prisma.user.count(), beforeGenerated + 1);
-    await admin.getByRole("button", { name: "Đóng", exact: true }).last().click();
-    checks.push("generatedExcelDownloadPreviewConfirm");
-
-    // Chỉ sửa tài khoản vừa import trong DB thử, kiểm cả xác nhận reset và trạng thái gửi chưa được tiếp nhận
-    // Không xác nhận địa chỉ Email hoặc gọi retry provider, mật khẩu tạm chỉ được đọc trong modal một lần
+    // Import workbook is verified above using a file supplied through the real UI.
     stage = "sửa tài khoản, đặt lại mật khẩu và khóa mở bằng UI"; console.log(`VC16: ${stage}`);
     const importedUsername = `vc16-import-${suffix}`;
     await admin.getByPlaceholder("Tìm tên đăng nhập, họ tên hoặc email").fill(importedUsername);

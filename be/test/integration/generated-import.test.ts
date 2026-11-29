@@ -4,20 +4,25 @@ import { test } from "node:test";
 import ExcelJS from "exceljs";
 import { createVc12Harness } from "./vc12-support.js";
 
-/** Dùng đúng generator FE, tải bytes XLSX rồi preview/confirm trên Nest/PostgreSQL thật */
-test("Excel sinh 1/34/100 dòng giữ preview khô và confirm idempotent", { timeout: 600_000 }, async () => {
+/** Tạo workbook chỉ trong kiểm thử; ứng dụng nhận tệp thực từ người dùng. */
+test("Excel 1/34/100 dòng giữ preview khô và confirm idempotent", { timeout: 600_000 }, async () => {
   const h = await createVc12Harness();
-  const generator = await import(new URL("../../../fe/src/services/importWorkbook.js", import.meta.url).href) as { IMPORT_DEFAULTS: Record<string, unknown>; createImportWorkbook(values: Record<string, unknown>): Promise<File> };
   try {
     for (const count of [1, 34, 100]) {
       const prefix = `gen${randomUUID().slice(0, 8)}`;
-      let file = await generator.createImportWorkbook({ ...generator.IMPORT_DEFAULTS, count, start: 7, usernamePrefix: prefix, unitPrefix: prefix, domain: "example.invalid" });
-      if (count === 1) {
-        const book = new ExcelJS.Workbook(); await book.xlsx.load(Buffer.from(await file.arrayBuffer()) as never);
-        book.worksheets[0]!.getCell("E2").value = "Người nhận đã sửa trong bản nháp";
-        book.worksheets[0]!.getCell("G2").value = "0900000001";
-        file = new File([new Uint8Array(await book.xlsx.writeBuffer())], file.name, { type: file.type });
+      const book = new ExcelJS.Workbook();
+      const sheet = book.addWorksheet("TaiKhoan");
+      sheet.addRow(["unitCode", "unitName", "unitType", "username", "fullName", "email", "phone"]);
+      for (let index = 0; index < count; index++) {
+        const number = String(index + 7).padStart(3, "0");
+        const username = `${prefix}${number}`;
+        sheet.addRow([`${prefix}${number}`, `Đơn vị ${number}`, "DON_VI_TRUC_THUOC", username, `Tài khoản ${number}`, `${username}@example.invalid`, ""]);
       }
+      if (count === 1) {
+        sheet.getCell("E2").value = "Người nhận đã sửa trong bản nháp";
+        sheet.getCell("G2").value = "0900000001";
+      }
+      const file = new File([new Uint8Array(await book.xlsx.writeBuffer())], "tai-khoan.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const before = await h.prisma.user.count();
       const form = new FormData(); form.append("file", file, file.name);
       const response = await fetch(`${h.base}/api/v1/users/import/preview`, { method: "POST", headers: { authorization: `Bearer ${h.adminToken}`, "Idempotency-Key": randomUUID() }, body: form });

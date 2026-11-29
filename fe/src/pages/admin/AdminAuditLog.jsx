@@ -1,5 +1,8 @@
+import { PAGE_SIZE } from "../../services/pagination";
+import PaginatedTable from "../../components/common/PaginatedTable";
+import styles from "./AdminAuditLog.module.css";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, ConfigProvider, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, ConfigProvider, Descriptions, Empty, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
 import { auditLogService } from "../../services/auditLogService";
 import { CHANNEL_LABELS, DELIVERY_REASON_LABELS, DELIVERY_STATUS_LABELS, FIELD_LABELS as COMMON_FIELD_LABELS, systemMessage } from "../../services/displayLabels";
@@ -130,7 +133,7 @@ function filters(values) {
  * Bỏ chart không có API, hiển thị lỗi/empty rõ và hủy kết quả tải muộn khi đổi bộ lọc
  */
 export default function AdminAuditLog() {
-  const [query, setQuery] = useState({}); const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20);
+  const [query, setQuery] = useState({}); const [page, setPage] = useState(1); const pageSize = PAGE_SIZE;
   const [rows, setRows] = useState({ items: [], total: 0 }); const [loading, setLoading] = useState(false);
   const [error, setError] = useState(""); const [refresh, setRefresh] = useState(0);
   const [detail, setDetail] = useState(null); const [detailError, setDetailError] = useState(""); const [detailLoading, setDetailLoading] = useState(false);
@@ -158,18 +161,17 @@ export default function AdminAuditLog() {
   return <ConfigProvider locale={viVN}><Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Typography.Title level={2}>Nhật ký hoạt động</Typography.Title>
     <Card title="Tìm và lọc nhật ký">
-      <Form layout="inline" onFinish={(values) => { setQuery(filters(values)); setPage(1); }}>
+      <Form className={styles.filterForm} layout="vertical" onFinish={(values) => { setQuery(filters(values)); setPage(1); }}>
         {[['actorId', 'Mã người thực hiện hoặc Hệ thống'], ['entityId', 'Mã đối tượng']].map(([name, label]) => <Form.Item key={name} name={name}><Input aria-label={label} placeholder={label} allowClear /></Form.Item>)}
         <Form.Item name="entity"><Select aria-label="Loại đối tượng" placeholder="Loại đối tượng" allowClear showSearch optionFilterProp="label" style={{ width: 220 }} options={Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))} /></Form.Item>
         <Form.Item name="action"><Select aria-label="Hành động" placeholder="Hành động" allowClear showSearch optionFilterProp="label" style={{ width: 260 }} options={ACTION_CODES.map((value) => ({ value, label: actionLabel(value) }))} /></Form.Item>
         <Form.Item name="from" label="Từ giờ Việt Nam"><Input aria-label="Từ giờ Việt Nam" type="datetime-local" /></Form.Item>
         <Form.Item name="to" label="Đến giờ Việt Nam"><Input aria-label="Đến giờ Việt Nam" type="datetime-local" /></Form.Item>
-        <Button htmlType="submit" type="primary">Lọc nhật ký</Button>
+        <Space className={styles.filterActions} wrap size="middle"><Button htmlType="submit" type="primary">Lọc nhật ký</Button><Button onClick={() => setRefresh((value) => value + 1)} loading={loading}>Tải lại nhật ký</Button></Space>
       </Form>
-      <Button onClick={() => setRefresh((value) => value + 1)} loading={loading}>Tải lại nhật ký</Button>
     </Card>
     {error && <Alert type="error" title={error} showIcon />}
-    <Table rowKey="id" loading={loading} dataSource={rows.items} locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, showSizeChanger: true, onChange: (next, size) => { setPage(next); setPageSize(size); } }} columns={[
+    <PaginatedTable rowKey="id" loading={loading} dataSource={rows.items} locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }} columns={[
       { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
       { title: "Người thực hiện", dataIndex: "actorName" }, { title: "Hành động", dataIndex: "action", render: actionLabel }, { title: "Loại đối tượng", dataIndex: "entity", render: entityLabel }, { title: "Mã đối tượng", dataIndex: "entityId" }, { title: "IP", dataIndex: "ip", render: (value) => value || "Không có" },
       { title: "Chi tiết", render: (_, row) => <Button onClick={() => inspect(row.id)}>Xem thay đổi</Button> },

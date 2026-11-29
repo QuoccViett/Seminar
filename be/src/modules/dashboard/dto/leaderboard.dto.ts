@@ -60,6 +60,15 @@ export class LeaderboardItemDto {
 }
 
 export class DashboardLeaderboardDto {
+  @ApiProperty({ type: Number })
+  total!: number;
+
+  @ApiProperty({ type: Number, default: 1 })
+  page!: number;
+
+  @ApiProperty({ type: Number, default: 10 })
+  pageSize!: number;
+
   @ApiProperty({ format: "uuid", type: String })
   periodId!: string;
 

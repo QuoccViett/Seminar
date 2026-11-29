@@ -85,10 +85,12 @@ test("summary dùng Decimal, giữ null/zero và biên EXCELLENT độc quyền"
     assert.equal(summary.suggestedRating, expected);
     assert.equal(summary.scoredCount, 2);
     assert.equal(summary.leafCount, 3);
+    assert.equal(summary.progressPercent, 66.67);
     assert.equal("currentTotal" in summary, false);
   }
   const precise = selfSummary("evaluation", decimal(1000), leaves, [{ criterionId: "a", selfScore: decimal(850.01) }] as CriterionScore[], thresholds);
   assert.equal(precise.selfPercent, 85);
   assert.equal(precise.suggestedRating, "EXCELLENT");
   assert.equal(selfSummary("evaluation", decimal(1), leaves, [{ criterionId: "a", selfScore: decimal(0.1) }, { criterionId: "b", selfScore: decimal(0.2) }] as CriterionScore[], thresholds).selfTotal, 0.3);
+  assert.equal(selfSummary("evaluation", decimal(100), [], [], thresholds).progressPercent, 0);
 });

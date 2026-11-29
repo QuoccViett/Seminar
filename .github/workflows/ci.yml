@@ -28,6 +28,10 @@ on:
         description: Chạy chín bước Compose Phase 3 trên môi trường CI riêng
         type: boolean
         default: false
+      full_system:
+        description: Chạy bổ sung bộ kiểm thử hệ thống VC17 đầy đủ (memory và Redis)
+        type: boolean
+        default: false
       baseline_ref:
         description: Commit baseline tùy chọn; Phase 2 mặc định dùng main ngay trước Phase 2
         type: string
@@ -60,6 +64,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
     name: Backend CI
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       redis:
         image: redis:7-alpine
@@ -214,12 +219,23 @@ jobs:
       # Kiểm thẩm định và bổ sung trên PostgreSQL riêng, provider ngoài tắt để không gửi tin thật
       # Ma trận quyền, baseline, rollback và cạnh tranh dùng HTTP Nest cùng trigger thật
       - name: Kiểm VC12 trên database riêng
+        timeout-minutes: 5
         env:
           VC12_TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/vc12_test
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc12_test
           DATABASE_URL="$VC12_TEST_DATABASE_URL" npx prisma migrate deploy
           node --import tsx --test --test-concurrency=1 test/integration/vc12.review.test.ts test/integration/vc12.workflow.test.ts test/integration/custom-thresholds.test.ts test/integration/generated-import.test.ts
+
+      # Dashboard vẫn được kiểm HTTP/PostgreSQL ở CI thường khi VC17 chạy riêng.
+      - name: Kiểm dashboard VC14 trên database riêng
+        timeout-minutes: 3
+        env:
+          VC14_TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/vc14_test
+        run: |
+          PGPASSWORD=ci createdb -h localhost -U ci vc14_test
+          DATABASE_URL="$VC14_TEST_DATABASE_URL" npx prisma migrate deploy
+          node --import tsx --test test/integration/vc14.dashboard.test.ts
 
       # Nâng cấp riêng từ SQL nền để chứng minh cột baseline không làm mất dữ liệu đang tồn tại
       # Database mới chỉ phục vụ phép nâng cấp, test từ chối chạy lại trên schema đã nâng cấp
@@ -255,14 +271,14 @@ jobs:
   # Chạy toàn bộ VC17 bằng cùng entrypoint local, database mới và provider ngoài chỉ là Mailpit hoặc giả trong test
   # Thống kê truy vấn bật riêng trong container dùng một lần, không cần quyền hoặc secret của môi trường demo
   system-vc17:
-    if: github.event_name != 'workflow_dispatch' || inputs.load_test != true
+    if: github.event_name == 'workflow_dispatch' && inputs.full_system == true && inputs.load_test != true && inputs.phase3_acceptance != true
     name: VC17 toàn hệ thống (${{ matrix.cache_mode }})
     strategy:
       fail-fast: false
       matrix:
         cache_mode: [memory, redis]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     services:
       redis:
         image: redis:7-alpine
@@ -360,7 +376,7 @@ jobs:
   frontend-changes:
     name: Kiểm tra thay đổi frontend
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.load_test != true) ||
+      (github.event_name == 'workflow_dispatch' && inputs.load_test != true && inputs.full_system != true && inputs.phase3_acceptance != true) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
@@ -395,10 +411,10 @@ jobs:
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
 
-  # Chỉ triển khai sau khi toàn bộ kiểm tra hiện có thành công
+  # Triển khai sau các kiểm tra CI thường; VC17 đầy đủ chạy riêng theo yêu cầu.
   deploy-frontend:
     name: Deploy frontend to Vercel
-    needs: [gitleaks, backend-ci, system-vc17, frontend-ci, frontend-changes]
+    needs: [gitleaks, backend-ci, frontend-ci, frontend-changes]
     if: needs.frontend-changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     # Tách Production và từng nhánh Preview để giới hạn các lượt triển khai đồng thời

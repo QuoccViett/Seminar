@@ -203,12 +203,15 @@ export class DashboardService {
   }
 
   /** Giới hạn số dòng nhưng giữ tổng hồ sơ toàn kỳ và thứ hạng do view SQL tính trên tất cả đơn vị
-   * limit mặc định 20 và chỉ nhận 1 đến 100; ngưỡng lấy theo periodId để label không lệch kỳ
+   * limit mặc định 10 và chỉ nhận 1 đến 100; thứ hạng vẫn tính trên toàn kỳ trước khi chia trang
    * Bản ghi chưa FINALIZED được đánh dấu tạm tính dù đã có điểm và gợi ý xếp loại
    */
-  async getLeaderboard(periodId: string, limit = 20) {
+  async getLeaderboard(periodId: string, limit = 10, page = 1) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: "Giới hạn bảng xếp hạng phải từ 1 đến 100" });
+    }
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger((page - 1) * limit)) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: "Trang bảng xếp hạng phải là số nguyên dương hợp lệ" });
     }
     await this.findPeriodOrThrow(periodId);
     const [items, totalUnits, thresholds] = await Promise.all([
@@ -216,6 +219,7 @@ export class DashboardService {
         where: { periodId },
         orderBy: { rank: "asc" },
         take: limit,
+        skip: (page - 1) * limit,
         select: {
           rank: true,
           scoreRank: true,
@@ -240,6 +244,9 @@ export class DashboardService {
     return {
       periodId,
       totalUnits,
+      total: totalUnits,
+      page,
+      pageSize: limit,
       items: items.map((item) => {
         const rating = item.suggestedRating ? ratingByCode.get(item.suggestedRating) : null;
         return { ...this.toLeaderboardItemDto(item), ratingLabel: rating?.label ?? null, ratingColor: rating?.color ?? null, isFinal: item.status === "FINALIZED" };
@@ -337,10 +344,9 @@ export class DashboardService {
       }
     }
 
-    const finalizedCount = [...countByRating.values()].reduce(
-      (total, count) => total + count,
-      0,
-    );
+    // Mẫu số là mọi hồ sơ đã chốt, kể cả dữ liệu cũ thiếu xếp loại.
+    const finalizedCount = ratingGroups.reduce((total, group) => total + group._count._all, 0);
+    const unratedCount = ratingGroups.filter((group) => !group.finalRating).reduce((total, group) => total + group._count._all, 0);
     const configuredRatings = new Set(
       thresholds.map((threshold) => threshold.rating),
     );
@@ -375,12 +381,16 @@ export class DashboardService {
       { key: "65-85", label: "Từ 65% đến 85%", count: 0 },
       { key: "85-100", label: "Trên 85%", count: 0 },
     ];
+    let missingPercentCount = 0;
     for (const row of finalPercents) {
-      const value = decimal(row.finalPercent ?? 0);
+      if (row.finalPercent === null) { missingPercentCount += 1; continue; }
+      const value = decimal(row.finalPercent);
       const index = value.lessThan(50) ? 0 : value.lessThan(65) ? 1 : value.lessThanOrEqualTo(85) ? 2 : 3;
       buckets[index].count += 1;
     }
-    return { finalizedCount, items: [...configuredItems, ...unconfiguredItems], buckets: buckets.map((bucket) => ({ ...bucket, percent: this.calculatePercent(bucket.count, finalizedCount) })) };
+    if (missingPercentCount) buckets.push({ key: "missing", label: "Chưa có tỷ lệ điểm", count: missingPercentCount });
+    const unratedItems = unratedCount ? [{ rating: "UNRATED", label: "Chưa có xếp loại", color: null, count: unratedCount, percent: this.calculatePercent(unratedCount, finalizedCount) }] : [];
+    return { finalizedCount, items: [...configuredItems, ...unconfiguredItems, ...unratedItems], buckets: buckets.map((bucket) => ({ ...bucket, percent: this.calculatePercent(bucket.count, finalizedCount) })) };
   }
 
   private createStatusCounts(

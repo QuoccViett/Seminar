@@ -1,6 +1,6 @@
 # Hệ thống đánh giá và xếp loại đơn vị
 
-Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; chỉ bật MSW khi phát triển fixture riêng.
+Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; MSW chỉ được nạp trong kiểm thử tự động.
 
 ## Luồng nghiệp vụ
 
@@ -47,7 +47,7 @@ Swagger local ở `/api/docs`, JSON ở `/api/docs-json`. Production tắt Swagg
 
 ## Hướng dẫn sử dụng
 
-- ADMIN → Quản lý tài khoản: tạo lẻ hoặc Import Excel. “Tạo danh sách Excel” sinh 1–100 dòng văn bản có số thứ tự/tiền tố/mẫu tên/domain/loại đơn vị. Tải để sửa hoặc dùng bản nháp, sau đó preview → confirm. Preview chưa tạo tài khoản. Kiểm đúng người nhận trước khi xác nhận gửi Email.
+- ADMIN → Quản lý tài khoản: tạo lẻ hoặc Import Excel bằng thông tin đơn vị/tài khoản thực tế. Tải mẫu định dạng từ backend, điền dữ liệu rồi preview → confirm. Preview chưa tạo tài khoản. Kiểm đúng người nhận trước khi xác nhận gửi Email. Phân trang dùng cố định 10 dòng và chỉ hiện khi có nhiều hơn một trang; xem [ghi chú giao diện và công thức dashboard](../../TaiLieu/PHAN_TRANG_GIAO_DIEN_DASHBOARD_2026-11-30.md).
 - ADMIN → Cấu hình: tạo kỳ/năm, mốc tự chấm, cây tiêu chí và bốn ngưỡng. Tổng lá phải khớp tổng kỳ; kiểm điều kiện rồi công bố. Mỗi năm một kỳ; thay ngưỡng chỉ trước công bố.
 - UNIT → Hồ sơ: nhập điểm/diễn giải, upload hoặc link minh chứng, lưu nháp rồi nộp. PDF/ảnh xem tại chỗ; Word tải về. Giữ nháp khi lỗi và xem thông báo server về quyền/hạn.
 - ADMIN → Hồ sơ: so tự chấm/thẩm định, ghi lý do khi giảm điểm, hoàn tất lượt đầu. Chọn mục và ghi chú, chọn hai mốc giờ Việt Nam, xem trước rồi gửi bổ sung. Sau nộp/hết hạn, tiếp tục thẩm định cuối và xác nhận chốt.
@@ -182,7 +182,7 @@ POST heartbeat chỉ gia hạn SID nên không xóa cache danh tính hoặc nghi
 
 Cấu hình tiêu chí/ngưỡng đã công bố cache 10 phút theo kỳ; phase/lịch vẫn đọc từ hàng kỳ, khóa kỳ/hồ sơ giữ nguyên. Không cache hồ sơ riêng của đơn vị. Dashboard ADMIN chuẩn hóa thứ tự query, lưu JSON đã chuyển Date/Decimal, mặc định `DASHBOARD_CACHE_TTL_MS=15000` (0–60000); ghi điểm, thẩm định, chốt và chuyển trạng thái xóa version. Chuông cache 15 giây theo user, xóa sau enqueue/fanout/đọc/đọc tất cả. Metric `seminar_cache_requests_total{result="l1|l2|miss|bypass"}` cung cấp hit ratio.
 
-CI kiểm toàn hệ thống với `REDIS_URL` trống và có Redis. Để đo Phase 2, chọn workflow `CI Checks`, `load_test=true`, `phase2=true`: chạy smoke 5 VU rồi 1.000 VU trên hai bản, đo query/25 lệnh ghi sau warm-up và lưu artifact `phase2-load-results`. Baseline mặc định là main trước Phase 2 (`a5f9a89`), có thể chỉ định `baseline_ref`; checkout riêng và giữ rate limit. Baseline dùng TTL danh tính 5000 ms (giới hạn Phase 1), Phase 2 dùng mặc định mới 60000 ms; ghi rõ cấu hình từng bản trong kết quả để đánh giá đúng tác động của Phase 2. [Bộ kiểm hai replica](./be/test/integration/phase2.cache.test.ts) kiểm hook sau commit, rollback và cấu hình kỳ trên DB thử riêng.
+CI thường chạy quét secret, lint, build, unit và tích hợp backend/frontend. Bộ VC17 toàn hệ thống với `REDIS_URL` trống và có Redis chạy theo yêu cầu: chọn workflow `CI Checks`, bật `full_system=true`; lần chạy này không triển khai frontend. Deploy thông thường chờ CI thường, không chờ VC17 đầy đủ, vì vậy cần chủ động chạy VC17 trước các đợt nghiệm thu. Để đo Phase 2, chọn workflow `CI Checks`, `load_test=true`, `phase2=true`: chạy smoke 5 VU rồi 1.000 VU trên hai bản, đo query/25 lệnh ghi sau warm-up và lưu artifact `phase2-load-results`. Baseline mặc định là main trước Phase 2 (`a5f9a89`), có thể chỉ định `baseline_ref`; checkout riêng và giữ rate limit. Baseline dùng TTL danh tính 5000 ms (giới hạn Phase 1), Phase 2 dùng mặc định mới 60000 ms; ghi rõ cấu hình từng bản trong kết quả để đánh giá đúng tác động của Phase 2. [Bộ kiểm hai replica](./be/test/integration/phase2.cache.test.ts) kiểm hook sau commit, rollback và cấu hình kỳ trên DB thử riêng.
 
 Để chạy năm bước nghiệm thu thực tế, dùng PostgreSQL local riêng có DB điều khiển `vc17_control_test` và container Redis local tên bắt đầu `seminar-phase2-`, không có mật khẩu, chỉ publish loopback. Sau build BE, đặt `PHASE2_ADMIN_DATABASE_URL`, `TEST_REDIS_URL` và `PHASE2_REDIS_CONTAINER`, rồi chạy `node be/scripts/verify-phase2.mjs` từ gốc repo. Script tạo DB mới, dùng cổng 3000/3001, kiểm tên/port trước khi dừng Redis và luôn bật lại khi kết thúc; bằng chứng JSON không chứa credential nằm trong `be/.tmp/phase2_acceptance_test_*/result.json`. [Kết quả nghiệm thu cục bộ](../../TaiLieu/PHASE2_KIEM_THU_2026-11-29/acceptance.json) lưu năm bước đã chạy trong thư mục tài liệu chung của workspace.
 

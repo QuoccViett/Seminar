@@ -53,7 +53,7 @@ export const evaluationDetailSchema: SchemaObject = {
  */
 export const evaluationSummarySchema: SchemaObject = { type: "object", properties: {
   evaluationId: { type: "string", format: "uuid" }, selfTotal: { type: "number" }, maxTotalScore: { type: "number" }, selfPercent: { type: "number" },
-  suggestedRating: nullableText, ratingLabel: nullableText, ratingColor: nullableText, scoredCount: { type: "integer" }, leafCount: { type: "integer" }, isFinal: { type: "boolean" }, finalResult,
+  suggestedRating: nullableText, ratingLabel: nullableText, ratingColor: nullableText, scoredCount: { type: "integer" }, leafCount: { type: "integer" }, progressPercent: { type: "number" }, isFinal: { type: "boolean" }, finalResult,
 } };
 
 /** Kết quả lưu đơn chỉ chứa dữ liệu tự chấm đã commit và thời điểm server cấp */

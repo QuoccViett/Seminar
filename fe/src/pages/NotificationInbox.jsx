@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import AppPagination from "../components/common/AppPagination";
+import { PAGE_SIZE } from "../services/pagination";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, displayLabel, deliveryDescription, notificationBody } from "../services/displayLabels";
-import { Alert, Button, Card, List, Modal, Pagination, Space, Switch, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, List, Modal, Space, Switch, Tag, Typography, message } from "antd";
 import { createTestNotification, getNotificationDeliveries, getNotificationPreferences, listNotifications, markAllNotificationsRead, markNotificationRead, updateNotificationPreferences } from "../services/notificationService";
 import { enableWebPush, disableWebPush } from "../services/webPush";
 import { getAccessToken } from "../services/session";
@@ -14,28 +16,29 @@ const OPTIONAL_CHANNELS = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
 export default function NotificationInbox() {
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("all");
-  const [data, setData] = useState({ items: [], total: 0, pageSize: 20 });
+  const [data, setData] = useState({ items: [], total: 0, pageSize: PAGE_SIZE });
   const [preferences, setPreferences] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const requestVersion = useRef(0);
   const available = (channel) => channel === "WEB_PUSH" ? preferences?.webPushAvailable !== false
     : channel === "EMAIL" ? preferences?.emailAvailable !== false : Boolean(preferences?.zaloZnsAvailable);
 
   /** Tải danh sách và tùy chọn độc lập để lỗi một phần vẫn hiện rõ, không hiển thị dữ liệu giả */
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError("");
     try {
       const [inbox, settings] = await Promise.all([
-        listNotifications({ page, pageSize: 20, ...(filter === "all" ? {} : { isRead: filter }) }),
+        listNotifications({ page, pageSize: PAGE_SIZE, ...(filter === "all" ? {} : { isRead: filter }) }),
         getNotificationPreferences(),
       ]);
-      setData(inbox);
-      setPreferences(settings);
+      if (version === requestVersion.current) { setData(inbox); setPreferences(settings); }
     } catch (failure) {
-      setError(failure.message || "Không thể tải hộp thư thông báo.");
-    } finally { setLoading(false); }
+      if (version === requestVersion.current) setError(failure.message || "Không thể tải hộp thư thông báo.");
+    } finally { if (version === requestVersion.current) setLoading(false); }
   }, [page, filter]);
 
   /** Tải khi đổi trang hoặc bộ lọc và khi tab lấy lại tiêu điểm; dọn listener khi unmount */
@@ -43,7 +46,7 @@ export default function NotificationInbox() {
     void load();
     const refresh = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
+    return () => { ++requestVersion.current; document.removeEventListener("visibilitychange", refresh); };
   }, [load]);
 
   /** Ghi một kênh rồi dùng phản hồi backend làm nguồn trạng thái, kể cả khi ZNS bị từ chối */
@@ -120,7 +123,7 @@ export default function NotificationInbox() {
       <List loading={loading} locale={{ emptyText: "Chưa có thông báo." }} dataSource={data.items} renderItem={(item) => <List.Item actions={[<Button key="delivery" type="link" onClick={() => showDeliveries(item.id)}>Trạng thái gửi</Button>, ...(!item.isRead ? [<Button key="read" type="link" onClick={() => readOne(item.id)}>Đánh dấu đã đọc</Button>] : [])]}>
         <List.Item.Meta title={<Space><Text strong={!item.isRead}>{item.title}</Text>{!item.isRead && <Tag color="blue">Mới</Tag>}</Space>} description={<Space direction="vertical"><Text>{notificationBody(item)}</Text><Text type="secondary">{new Date(item.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Text></Space>} />
       </List.Item>} />
-      <Pagination current={page} pageSize={data.pageSize} total={data.total} onChange={setPage} showSizeChanger={false} />
+      <AppPagination current={page} total={data.total} onChange={setPage} loading={loading} />
     </Card>
   </Space>;
 }
