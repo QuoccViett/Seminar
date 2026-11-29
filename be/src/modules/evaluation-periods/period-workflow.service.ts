@@ -1,6 +1,8 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import type { Evaluation, EvaluationPeriod, Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { ClockService } from "../../common/services/clock.service.js";
@@ -31,6 +33,7 @@ export class PeriodWorkflowService {
     @Inject(DeadlineCalculator) private readonly deadlines: DeadlineCalculator,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(EvaluationStateService) private readonly evaluationState: EvaluationStateService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Tính danh sách lệnh khả dụng từ snapshot DB và giờ server cho giao diện Admin
@@ -65,6 +68,10 @@ export class PeriodWorkflowService {
    * Trạng thái, history và outbox commit hoặc rollback cùng nghiệp vụ gọi, giờ lấy từ DB sau khóa
    */
   async transitionInTransaction(tx: Prisma.TransactionClient, periodId: string, target: PhaseTarget, actorId: string | null) {
+      if (this.cache) {
+        afterCommit(tx, `period:${periodId}`, () => this.cache!.invalidatePeriod(periodId));
+        afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
+      }
       await lockPeriod(tx, periodId);
       const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId } });
       if (!period) throw this.notFound();

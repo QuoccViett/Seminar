@@ -18,6 +18,7 @@ import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateUserDto } from "./dto/create-user.dto.js";
 import type { UpdateUserDto } from "./dto/update-user.dto.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const UUID_PATTERN =
@@ -154,6 +155,7 @@ export class UsersService {
     @Optional() @Inject(ConfigService) private readonly config?: ConfigService,
     @Optional() @Inject(AuditService) private readonly audit?: AuditService,
     @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Liệt kê tài khoản với bộ lọc được xác thực và thứ tự ổn định có ID
@@ -340,6 +342,7 @@ export class UsersService {
       });
 
       // Mật khẩu tạm chỉ hiển thị đúng một lần, không lưu dạng rõ
+      await this.cache?.invalidateUser(user.id);
       return { ...user, credentialsSentAt: null, temporaryPassword };
     } catch (error) {
       if (isUniqueError(error)) throw userAlreadyExists();
@@ -495,7 +498,7 @@ export class UsersService {
         if (data.email !== undefined && data.email !== before.email) await this.credentials?.cancelForUser(tx, id, data.updatedAt);
         await this.audit?.record({ actorId: currentUser.id, action: "USER_UPDATED", entity: "User", entityId: id, before, after: updated }, tx);
         return updated;
-      });
+      }).then(async result => { await this.cache?.invalidateUser(id); return result; });
     } catch (error) {
       if (isUniqueError(error)) throw userAlreadyExists();
       throw error;
@@ -550,6 +553,7 @@ export class UsersService {
       await this.audit?.record({ actorId: actorId ?? null, action: "USER_PASSWORD_RESET", entity: "User", entityId: id, before, after: updated }, tx);
     }, { timeout: 30_000, maxWait: 10_000 });
 
+    await this.cache?.invalidateUser(id);
     return { userId: id, temporaryPassword, mustChangePassword: true, credentialsSentAt: null };
   }
 
@@ -607,6 +611,6 @@ export class UsersService {
       }
       await this.audit?.record({ actorId: currentUser.id, action: isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED", entity: "User", entityId: id, before, after: updated }, tx);
       return updated;
-    }, { timeout: 10000 });
+    }, { timeout: 10000 }).then(async result => { await this.cache?.invalidateUser(id); return result; });
   }
 }

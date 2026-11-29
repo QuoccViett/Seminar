@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { UNIT_TYPES, UNIT_TYPE_MESSAGE } from "./unit-types.js";
@@ -103,6 +104,7 @@ export class UnitsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditService) private readonly audit?: AuditService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Liệt kê đơn vị theo quyền và bộ lọc, đồng thời phân trang bằng thứ tự có ID phân giải trùng
@@ -311,6 +313,13 @@ export class UnitsService {
         }
         await this.audit?.record({ actorId: actorId ?? null, action: "UNIT_UPDATED", entity: "Unit", entityId: id, before, after: updated }, tx);
         return updated;
+      }).then(async result => {
+        if (dto.isActive !== undefined && this.cache) {
+          const users = await this.prisma.user.findMany({ where: { unitId: id }, select: { id: true } });
+          await Promise.all(users.map(user => this.cache!.invalidateUser(user.id)));
+        }
+        await this.cache?.invalidateBusiness();
+        return result;
       });
     } catch (error) {
       if (isUniqueError(error)) throw codeTaken();

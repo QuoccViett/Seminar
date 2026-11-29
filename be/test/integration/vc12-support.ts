@@ -34,7 +34,7 @@ export interface Vc12Payload {
  */
 export async function createVc12Harness(database = { url: process.env.VC12_TEST_DATABASE_URL, name: "vc12_test" }) {
   const url = database.url;
-  assert.ok(["vc12_test", "vc13_test", "vc14_test", "vc15_test", "vc16_test", "vc17_test", "vc17_accounts_test"].includes(database.name) && url && new URL(url).pathname === `/${database.name}` && ["localhost", "127.0.0.1"].includes(new URL(url).hostname), "Cần database local kiểm thử VC12–VC17 riêng");
+  assert.ok(["phase2_test", "vc12_test", "vc13_test", "vc14_test", "vc15_test", "vc16_test", "vc17_test", "vc17_accounts_test"].includes(database.name) && url && new URL(url).pathname === `/${database.name}` && ["localhost", "127.0.0.1"].includes(new URL(url).hostname), "Cần database local kiểm thử VC12–VC17 riêng");
   Object.assign(process.env, { DATABASE_URL: url, JWT_SECRET: "vc12-test-secret-only-at-least-32-characters", NODE_ENV: "test", WEB_ORIGINS: "http://127.0.0.1:5182", PUBLIC_APP_URL: "http://127.0.0.1:5182", INITIAL_ACCOUNT_PASSWORD: "123456", EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local", STORAGE_LOCAL_DIR: ".tmp/vc12-private-storage" });
   // VC16 và VC17 có kho minh chứng riêng để tạo bytes mới mà không dùng thư mục của fixture chặng cũ
   // Các tên DB trước giữ đường dẫn đã được assertion hồi quy sử dụng, không di chuyển hoặc xóa tệp đã có

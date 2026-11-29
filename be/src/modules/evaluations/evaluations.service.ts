@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { isDeadlineReminderDue } from "../../common/services/deadline-calculator.js";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -7,6 +7,8 @@ import { AllExceptionsFilter } from "../../common/filters/all-exceptions.filter.
 import { AuditService } from "../../common/services/audit.service.js";
 import { lockPeriod } from "../../common/services/period-lock.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import type { BatchSelfScoreDto, CreateEvaluationDto, EvaluationQueryDto, SelfScoreDto } from "./dto/evaluation.dto.js";
 import { EvaluationStateService } from "./evaluation-state.service.js";
 import { selfLockedReason, selfSummary } from "./evaluation-policy.js";
@@ -50,7 +52,20 @@ export class EvaluationsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(EvaluationStateService) private readonly state: EvaluationStateService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
+
+  /** Chỉ giữ cây/ngưỡng đã công bố; trạng thái kỳ và lịch luôn lấy từ hàng DB hiện hành. */
+  private async withConfiguration<T extends { period: { id: string; publishedAt: Date | null } }>(row: T | null, tx: Prisma.TransactionClient) {
+    if (!row) return null;
+    const read = async () => ({
+      criteria: await tx.criterion.findMany({ where: { periodId: row.period.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
+      ratingThresholds: await tx.ratingThreshold.findMany({ where: { periodId: row.period.id } }),
+    });
+    const cfg = this.cache && row.period.publishedAt
+      ? await this.cache.remember(`period:${row.period.id}:cfg`, 600_000, read) : await read();
+    return { ...row, period: { ...row.period, ...cfg } };
+  }
 
   /** Tạo điều kiện sở hữu ngay trong truy vấn để UNIT không dò được hồ sơ khác
    * ADMIN có thể đọc mọi hồ sơ, UNIT thiếu đơn vị luôn không khớp bản ghi nào
@@ -68,8 +83,12 @@ export class EvaluationsService {
     const where = { id, ...this.scope(user) };
     // Tổng điểm không cần tải diễn giải, minh chứng hoặc thông tin người thẩm định.
     const snapshot = projection.kind === "detail"
-      ? { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: detailInclude, relationLoadStrategy: "join" }) }
-      : { ...projection, context: await this.prisma.evaluation.findFirst({ where, include: summaryInclude, relationLoadStrategy: "join" }) };
+      ? { ...projection, context: this.cache
+        ? await this.withConfiguration(await this.prisma.evaluation.findFirst({ where, include: { ...detailInclude, period: true }, relationLoadStrategy: "join" }), this.prisma)
+        : await this.prisma.evaluation.findFirst({ where, include: detailInclude, relationLoadStrategy: "join" }) }
+      : { ...projection, context: this.cache
+        ? await this.withConfiguration(await this.prisma.evaluation.findFirst({ where, include: { ...summaryInclude, period: true }, relationLoadStrategy: "join" }), this.prisma)
+        : await this.prisma.evaluation.findFirst({ where, include: summaryInclude, relationLoadStrategy: "join" }) };
     const { context } = snapshot;
     if (!context) throw this.notFound();
     const now = await this.state.databaseNow(this.prisma);
@@ -100,12 +119,18 @@ export class EvaluationsService {
         period: { include: { ...contextInclude.period.include, criteria: { ...contextInclude.period.include.criteria, where: { OR: [{ id: scoreCriterionId }, { parentId: scoreCriterionId }] } } } },
         criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } },
       } : contextInclude;
-      const context = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
+      const loaded = this.cache
+        ? await this.withConfiguration(await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: { ...include, period: true }, relationLoadStrategy: "join" }), tx)
+        : await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
+      const context = loaded && scoreCriterionId ? { ...loaded, period: { ...loaded.period,
+        criteria: loaded.period.criteria.filter(criterion => criterion.id === scoreCriterionId || criterion.parentId === scoreCriterionId),
+      } } : loaded;
       if (!context) throw this.notFound();
       const now = await this.state.databaseNow(tx);
       Object.assign(context, await this.state.reconcileInitial(tx, context, context.period, now));
       Object.assign(context, await this.state.reconcileSupplement(tx, context, context.period, now));
       const value = await work(tx, context, now);
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       // Nếu kiểm nghiệp vụ vừa vượt deadline, vẫn commit auto-lock trước khi trả lỗi dự kiến
       // Không bắt lỗi SQL ở đây vì transaction lỗi phải rollback toàn bộ và được filter chuẩn hóa
       if (value instanceof HttpException) {

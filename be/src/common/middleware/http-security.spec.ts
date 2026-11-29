@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
-import { installHttpSecurity } from "./http-security.js";
+import { installHttpSecurity, redisRateLimitStore, type RateLimitStoreFactory } from "./http-security.js";
+import { Redis } from "ioredis";
+import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 test("HTTP giới hạn login theo username chuẩn hóa, trả tiếng Việt và không cache", async () => {
   const app = express(); app.use(express.json({ limit: "1mb" }));
@@ -20,6 +23,48 @@ test("HTTP giới hạn login theo username chuẩn hóa, trả tiếng Việt v
     assert.equal((await blocked.json() as { code: string }).code, "RATE_LIMITED");
     assert.equal((await request("different")).status, 200);
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+});
+
+test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có TTL", { skip: !process.env.TEST_REDIS_URL }, async () => {
+  const redis = new Redis(process.env.TEST_REDIS_URL!, { maxRetriesPerRequest: 2 });
+  await new Promise<void>(resolve => redis.once("ready", resolve));
+  const prefix = `test:${randomUUID()}:`;
+  const factory = redisRateLimitStore(redis);
+  const prefixes: string[] = [];
+  const store: RateLimitStoreFactory = key => { prefixes.push(key); return factory(prefix + key); };
+  const servers = [0, 1].map(() => {
+    const app = express(); app.use(express.json());
+    installHttpSecurity(app, { trustProxy: false, rateLimit: true, loginLimit: 2 }, store);
+    app.post("/api/v1/auth/login", (_req, res) => res.sendStatus(200));
+    app.post("/api/v1/auth/refresh", (_req, res) => res.sendStatus(200));
+    return app.listen(0, "127.0.0.1");
+  });
+  await Promise.all(servers.map(server => new Promise<void>(resolve => server.once("listening", resolve))));
+  const request = (i: number, path = "login") => fetch(`http://127.0.0.1:${(servers[i]!.address() as { port: number }).port}/api/v1/auth/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "shared" }) });
+  try {
+    assert.equal((await request(0)).status, 200);
+    assert.equal((await request(1)).status, 200);
+    assert.equal((await request(0)).status, 429);
+    assert.equal((await request(1, "refresh")).status, 200);
+    assert.equal(new Set(prefixes).size, 7);
+    for (const key of [`${prefix}rl:login-user:${createHash("sha256").update("shared").digest("hex")}`, `${prefix}rl:login-ip:127.0.0.1`, `${prefix}rl:refresh:127.0.0.1`]) assert.ok(await redis.pttl(key) > 0);
+  } finally {
+    await Promise.all(servers.map(server => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))));
+    await redis.del(`${prefix}rl:login-user:${createHash("sha256").update("shared").digest("hex")}`, `${prefix}rl:login-ip:127.0.0.1`, `${prefix}rl:refresh:127.0.0.1`);
+    await redis.quit();
+  }
+});
+
+test("store lỗi cho qua nhờ passOnStoreError", async () => {
+  const app = express(); app.use(express.json());
+  const store: RateLimitStoreFactory = () => ({ increment: async () => { throw new Error("Kho thử không khả dụng."); }, decrement: async () => {}, resetKey: async () => {} });
+  installHttpSecurity(app, { trustProxy: false, rateLimit: true, loginLimit: 1 }, store);
+  app.post("/api/v1/auth/login", (_req, res) => res.sendStatus(200));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 200);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
 test("proxy tin cậy chỉ đọc IP gần nhất ngoài mạng tin cậy", async () => {

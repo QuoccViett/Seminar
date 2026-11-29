@@ -1,12 +1,16 @@
 import {
   BadRequestException,
   Injectable,
+  Inject,
+  Optional,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import type { CreateEvaluationPeriodDto } from "./dto/create-evaluation-period.dto.js";
 import type { UpdateEvaluationPeriodDto } from "./dto/update-evaluation-period.dto.js";
 import type { UpsertRatingThresholdDto } from "./dto/upsert-rating-threshold.dto.js";
@@ -27,6 +31,7 @@ export class EvaluationPeriodsService {
     private readonly audit: AuditService,
     private readonly clock: ClockService,
     private readonly notifications: NotificationsService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Lấy trang kỳ đánh giá cùng tổng số bản ghi và áp dụng quyền xem tiêu chí theo giờ máy chủ
@@ -106,6 +111,7 @@ export class EvaluationPeriodsService {
    */
   async update(id: string, dto: UpdateEvaluationPeriodDto, actorId: string) {
     return this.prisma.$transaction(async (transaction) => {
+      this.invalidateAfterCommit(transaction, id);
     await lockPeriod(transaction, id);
     const before = await transaction.evaluationPeriod.findUnique({ where: { id } });
     if (!before) throw this.periodNotFound();
@@ -163,6 +169,7 @@ export class EvaluationPeriodsService {
    */
   async publish(id: string, actorId: string) {
     return this.prisma.$transaction(async (transaction) => {
+      this.invalidateAfterCommit(transaction, id);
     await lockPeriod(transaction, id);
     const period = await transaction.evaluationPeriod.findUnique({
       where: { id }, include: { ratingThresholds: true, criteria: true },
@@ -262,6 +269,7 @@ export class EvaluationPeriodsService {
    */
   async remove(id: string, actorId: string) {
     return this.prisma.$transaction(async (transaction) => {
+      this.invalidateAfterCommit(transaction, id);
     await lockPeriod(transaction, id);
     const period = await transaction.evaluationPeriod.findUnique({
       where: { id }, include: { _count: { select: { evaluations: true, reportExports: true } } },
@@ -285,6 +293,7 @@ export class EvaluationPeriodsService {
    */
   async upsertThresholds(periodId: string, thresholds: UpsertRatingThresholdDto[], actorId: string) {
     return this.prisma.$transaction(async (transaction) => {
+      this.invalidateAfterCommit(transaction, periodId);
     await lockPeriod(transaction, periodId);
     const period = await transaction.evaluationPeriod.findUnique({ where: { id: periodId }, include: { ratingThresholds: true } });
     if (!period) throw this.periodNotFound();
@@ -297,6 +306,13 @@ export class EvaluationPeriodsService {
     await this.audit.record({ actorId, action: "UPSERT_THRESHOLDS", entity: "EvaluationPeriod", entityId: periodId, before: period.ratingThresholds.map((item) => ({ rating: item.rating, label: item.label, minPercent: Number(item.minPercent), minExclusive: item.minExclusive, color: item.color })), after: saved.map((item) => ({ rating: item.rating, label: item.label, minPercent: Number(item.minPercent), minExclusive: item.minExclusive, color: item.color })) }, transaction);
     return saved;
     });
+  }
+
+  private invalidateAfterCommit(tx: Prisma.TransactionClient, id: string): void {
+    if (this.cache) {
+      afterCommit(tx, `period:${id}`, () => this.cache!.invalidatePeriod(id));
+      afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
+    }
   }
 
   /** Trả cấu hình nguyên vẹn cho Admin và che nội dung cho UNIT trước lúc kỳ mở

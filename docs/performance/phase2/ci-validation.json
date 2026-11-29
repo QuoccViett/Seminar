@@ -1,0 +1,49 @@
+{
+    "loadRunId":  46231993206,
+    "loadConclusion":  "success",
+    "runId":  46231996694,
+    "jobs":  [
+                 {
+                     "name":  "Frontend CI",
+                     "status":  "completed",
+                     "conclusion":  "success"
+                 },
+                 {
+                     "name":  "VC17 toàn hệ thống (memory)",
+                     "status":  "completed",
+                     "conclusion":  "success"
+                 },
+                 {
+                     "name":  "Backend CI",
+                     "status":  "completed",
+                     "conclusion":  "success"
+                 },
+                 {
+                     "name":  "Secret Scanning (Gitleaks)",
+                     "status":  "completed",
+                     "conclusion":  "success"
+                 },
+                 {
+                     "name":  "VC17 toàn hệ thống (redis)",
+                     "status":  "completed",
+                     "conclusion":  "success"
+                 },
+                 {
+                     "name":  "inputs.profile_only \u0026\u0026 \u0027Chẩn đoán CPU Phase 1 (không nghiệm thu)\u0027 || \u0027k6 1.000 VU và đối chiếu main\u0027",
+                     "status":  "completed",
+                     "conclusion":  "skipped"
+                 },
+                 {
+                     "name":  "Kiểm tra thay đổi frontend",
+                     "status":  "completed",
+                     "conclusion":  "skipped"
+                 },
+                 {
+                     "name":  "Deploy frontend to Vercel",
+                     "status":  "completed",
+                     "conclusion":  "skipped"
+                 }
+             ],
+    "conclusion":  "success",
+    "headSha":  "dadfc411fd06e8e001a2b2fff12ef681029dbe3e"
+}

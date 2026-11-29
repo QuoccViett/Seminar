@@ -1,8 +1,10 @@
-import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import type { PushSubscriptionDto } from "./dto/push-subscription.dto.js";
 
 /** Chỉ các host push công khai đã biết được phép nhận request từ backend
@@ -17,7 +19,7 @@ function invalidPush(message: string) {
 
 @Injectable()
 export class PushSubscriptionsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(ConfigService) private readonly config: ConfigService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(ConfigService) private readonly config: ConfigService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
 
   /** Trả public key để FE dùng đúng cấu hình server, khi tắt không tiết lộ khóa không còn hiệu lực */
   publicKey() {
@@ -77,6 +79,7 @@ export class PushSubscriptionsService {
       if (!invitation || invitation.purpose !== "WEB_PUSH" || invitation.usedAt || invitation.expiresAt <= now || !invitation.user.isActive || !invitation.user.mustChangePassword || invitation.user.credentialVersion !== invitation.credentialVersion) throw new UnauthorizedException({ code: "INVALID_ONBOARDING_TOKEN", message: "Liên kết mời không hợp lệ hoặc đã hết hạn.", details: [] });
       const used = await tx.onboardingToken.updateMany({ where: { id: invitation.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
       if (!used.count) throw new UnauthorizedException({ code: "INVALID_ONBOARDING_TOKEN", message: "Liên kết mời đã được sử dụng.", details: [] });
+      if (this.cache) afterCommit(tx, `auth:${invitation.userId}`, () => this.cache!.invalidateUser(invitation.userId));
       return this.register(invitation.userId, input, tx);
     });
   }

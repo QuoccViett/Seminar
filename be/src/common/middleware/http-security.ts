@@ -1,11 +1,23 @@
 import { createHash } from "node:crypto";
 import type { Express, RequestHandler } from "express";
-import { rateLimit, type Options } from "express-rate-limit";
+import { rateLimit, type Options, type Store } from "express-rate-limit";
+import { RedisStore, type RedisReply } from "rate-limit-redis";
+import type { Redis } from "ioredis";
 
 type HttpSecurityOptions = { trustProxy: string | false; rateLimit: boolean; windowMs?: number; loginLimit?: number };
 
-/** Một process phục vụ một replica; khi tăng replica phải thay bằng store giới hạn dùng chung */
-export function installHttpSecurity(server: Express, options: HttpSecurityOptions): void {
+export type RateLimitStoreFactory = (prefix: string) => Store;
+
+/** Mỗi limiter giữ prefix riêng; lỗi kết nối chỉ mang thông báo cố định, không lộ secret. */
+export function redisRateLimitStore(redis: Redis): RateLimitStoreFactory {
+  return prefix => new RedisStore({ prefix, sendCommand: async (...args) => {
+    try { return await redis.call(args[0]!, ...args.slice(1)) as RedisReply; }
+    catch { throw new Error("Kho giới hạn yêu cầu tạm thời không khả dụng."); }
+  } });
+}
+
+/** Redis chia sẻ hạn mức giữa replica; thiếu Redis dùng store bộ nhớ cho một replica. */
+export function installHttpSecurity(server: Express, options: HttpSecurityOptions, store?: RateLimitStoreFactory): void {
   server.disable("x-powered-by");
   server.set("trust proxy", options.trustProxy);
   server.use((req, res, next) => {
@@ -13,17 +25,18 @@ export function installHttpSecurity(server: Express, options: HttpSecurityOption
     next();
   });
   if (!options.rateLimit) return;
-  const limiter = (limit: number, keyGenerator?: Options["keyGenerator"]): RequestHandler => rateLimit({
+  const limiter = (prefix: string, limit: number, keyGenerator?: Options["keyGenerator"]): RequestHandler => rateLimit({
     windowMs: options.windowMs ?? 60_000, limit, standardHeaders: "draft-8", legacyHeaders: false,
     ...(keyGenerator ? { keyGenerator } : {}),
+    ...(store ? { store: store(prefix), passOnStoreError: true } : {}),
     handler: (_req, res) => res.status(429).json({ statusCode: 429, code: "RATE_LIMITED", message: "Bạn thao tác quá nhanh. Vui lòng thử lại sau thời gian chờ.", details: [] }),
   });
-  server.use("/api/v1/auth/login", limiter((options.loginLimit ?? 5) * 4), limiter(options.loginLimit ?? 5, (req) =>
+  server.use("/api/v1/auth/login", limiter("rl:login-ip:", (options.loginLimit ?? 5) * 4), limiter("rl:login-user:", options.loginLimit ?? 5, (req) =>
     createHash("sha256").update(String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")));
-  server.use("/api/v1/auth/refresh", limiter(30));
-  server.use("/api/v1/onboarding", limiter(10));
-  server.use("/api/v1/users/import", limiter(20));
-  const upload = limiter(60); const retry = limiter(10);
+  server.use("/api/v1/auth/refresh", limiter("rl:refresh:", 30));
+  server.use("/api/v1/onboarding", limiter("rl:onboarding:", 10));
+  server.use("/api/v1/users/import", limiter("rl:import:", 20));
+  const upload = limiter("rl:upload:", 60); const retry = limiter("rl:retry:", 10);
   server.use((req, res, next) => {
     if ((/\/evidences(?:\/|$)|^\/api\/v1\/storage\/uploads\//.test(req.path)) && req.method !== "GET") return upload(req, res, next);
     if (/\/credential-deliveries\/retry$|\/reset-password$/.test(req.path)) return retry(req, res, next);

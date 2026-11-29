@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, UnprocessableEntityException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
@@ -6,6 +6,8 @@ import { inflateRawSync } from "node:zlib";
 import { Prisma, type ImportSession } from "../../generated/prisma/client.js";
 import bcrypt from "bcrypt";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { UNIT_TYPES } from "../units/unit-types.js";
@@ -131,6 +133,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CredentialDispatchService) private readonly credentials: CredentialDispatchService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Lên lịch xóa các phiên quá hạn để dữ liệu email/điện thoại trong preview không lưu lâu hơn TTL
@@ -349,6 +352,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
             unitsCreated += 1;
           }
           const user = await tx.user.create({ data: { id: randomUUID(), username: row.username, passwordHash: passwordHashByRow.get(row.rowNumber)!, mustChangePassword: true, fullName: row.fullName, email: row.email, phone: row.phone || null, role: "UNIT", unitId: unit.id, isActive: true, credentialVersion: 0, createdAt: now, updatedAt: now }, select: { id: true, username: true } });
+          if (this.cache) afterCommit(tx, `auth:${user.id}`, () => this.cache!.invalidateUser(user.id));
           const queued = await this.credentials.enqueue(tx, { userId: user.id, version: 0, username: row.username, password: initialPassword, email: row.email });
           const credentialStatus = queued ? "QUEUED" : "NOT_CONFIGURED";
           await this.audit.record({ actorId: adminId, action: "USER_IMPORTED", entity: "User", entityId: user.id, after: { username: user.username, role: "UNIT", unitId: unit.id, importSessionId: session.id } }, tx);

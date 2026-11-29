@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import { NOTIFICATION_PROVIDERS, type NotificationProvider, type NotificationSendResult } from "./notification-provider.js";
 import type { NotificationQueryDto } from "./dto/notification-query.dto.js";
 import type { NotificationPreferencesDto } from "./dto/notification-preferences.dto.js";
@@ -55,6 +57,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const serialized = JSON.stringify(batch);
       return { id: randomUUID(), dedupeKey: batch.every((item) => item.dedupeKey) ? createHash("sha256").update(serialized).digest("hex") : randomUUID(), payload: JSON.parse(serialized) as Prisma.InputJsonValue, createdAt: new Date() };
     }), skipDuplicates: true });
+    for (const userId of new Set(inputs.map(input => input.userId))) this.invalidateAfterCommit(tx, userId);
   }
 
   /** Mỗi lô chỉ cần một lần đọc preference, hai bulk insert và một bulk audit.
@@ -87,6 +90,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         await this.audit.recordMany(rows.filter((row) => ids.has(row.id)).map((row) => ({ actorId: null, action: "NOTIFICATION_QUEUED", entity: "Notification", entityId: row.id,
           after: { userId: row.userId, type: row.type, refType: row.refType, refId: row.refId, channels: deliveries.filter((item) => item.notificationId === row.id).map((item) => item.channel) } })), tx);
         await tx.notificationOutbox.update({ where: { id: job.id }, data: { processedAt: now } });
+        for (const userId of new Set(inputs.map(input => input.userId))) this.invalidateAfterCommit(tx, userId);
         return true;
       }, { timeout: 10_000, maxWait: 5000 });
       if (!done) break;
@@ -103,6 +107,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     @Inject(ConfigService) private readonly config: ConfigService,
     @Optional() @Inject(NOTIFICATION_PROVIDERS) private readonly providers: NotificationProvider[] = [],
     @Inject(AuditService) private readonly audit: AuditService,
+    @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
   ) {}
 
   /** Khởi động quét outbox đã lưu để việc đang chờ vẫn được nhận sau khi tiến trình khởi động lại
@@ -127,6 +132,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!input.userId || !input.type.trim() || !input.title.trim() || !input.body.trim()) throw invalid("notification", "Thông báo phải có người nhận, loại, tiêu đề và nội dung.");
     if (input.type.length > 100 || input.title.length > 255 || input.body.length > 4000 || (input.dedupeKey?.length ?? 0) > 255) throw invalid("notification", "Thông báo hoặc khóa chống trùng vượt quá độ dài cho phép.");
     if (input.dedupeKey !== undefined && !input.dedupeKey.trim()) throw invalid("dedupeKey", "Khóa chống trùng không được để trống.");
+    this.invalidateAfterCommit(tx, input.userId);
     const requested = [...new Set(input.channels ?? CHANNELS)].filter((channel) => CHANNELS.includes(channel));
     const preferences = await tx.notificationPreference.findMany({ where: { userId: input.userId, channel: { in: requested } } });
     const enabled = new Map(preferences.map((item) => [item.channel, item.enabled]));
@@ -178,7 +184,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   /** Đếm thông báo chưa đọc theo người dùng đã xác thực, không dùng userId từ URL */
   async unreadCount(userId: string) {
-    return { count: await this.prisma.notification.count({ where: { userId, channel: "SYSTEM", isRead: false } }) };
+    const read = async () => ({ count: await this.prisma.notification.count({ where: { userId, channel: "SYSTEM", isRead: false } }) });
+    return this.cache ? this.cache.remember(`bell:${userId}`, 15_000, read) : read();
+  }
+
+  private invalidateAfterCommit(tx: Prisma.TransactionClient, userId: string): void {
+    if (this.cache) afterCommit(tx, `bell:${userId}`, () => this.cache!.invalidateBell(userId));
   }
 
   /** Đọc trạng thái delivery của thông báo thuộc chính user hiện tại
@@ -194,12 +205,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async markRead(userId: string, notificationId: string) {
     const result = await this.prisma.notification.updateMany({ where: { id: notificationId, userId, channel: "SYSTEM" }, data: { isRead: true } });
     if (!result.count) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy thông báo được yêu cầu." });
+    await this.cache?.invalidateBell(userId);
     return { isRead: true };
   }
 
   /** Chỉ cập nhật bản ghi chưa đọc để số lượng trả về phản ánh đúng số trạng thái đã đổi */
   async markAllRead(userId: string) {
     const result = await this.prisma.notification.updateMany({ where: { userId, channel: "SYSTEM", isRead: false }, data: { isRead: true } });
+    await this.cache?.invalidateBell(userId);
     return { updated: result.count };
   }
 

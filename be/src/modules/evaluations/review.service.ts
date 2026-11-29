@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client.js";
 import { randomUUID } from "node:crypto";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
@@ -7,6 +7,8 @@ import { AllExceptionsFilter } from "../../common/filters/all-exceptions.filter.
 import { lockPeriod } from "../../common/services/period-lock.js";
 import { DeadlineCalculator } from "../../common/services/deadline-calculator.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { afterCommit } from "../../prisma/commit-effects.js";
 import { EvaluationStateService } from "./evaluation-state.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { PeriodWorkflowService } from "../evaluation-periods/period-workflow.service.js";
@@ -17,7 +19,7 @@ import type { BatchFinalizeDto, BatchReviewDto, ReviewScoreDto, SupplementReques
 @Injectable()
 export class ReviewService {
   /** Tiêm DB, audit và đồng bộ trạng thái dùng chung với scheduler */
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditService) private readonly audit: AuditService, @Inject(EvaluationStateService) private readonly state: EvaluationStateService, @Inject(NotificationsService) private readonly notifications: NotificationsService, @Inject(DeadlineCalculator) private readonly deadlines: DeadlineCalculator, @Inject(PeriodWorkflowService) private readonly workflow: PeriodWorkflowService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditService) private readonly audit: AuditService, @Inject(EvaluationStateService) private readonly state: EvaluationStateService, @Inject(NotificationsService) private readonly notifications: NotificationsService, @Inject(DeadlineCalculator) private readonly deadlines: DeadlineCalculator, @Inject(PeriodWorkflowService) private readonly workflow: PeriodWorkflowService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
 
   /** Khóa kỳ rồi hồ sơ, kiểm phase, trạng thái, tiêu chí và lý do trước khi lưu
    * Giờ và người duyệt lấy từ DB và phiên, điểm tối đa lấy từ tiêu chí cùng kỳ
@@ -27,6 +29,7 @@ export class ReviewService {
   async review(id: string, criterionId: string, dto: ReviewScoreDto, user: CurrentUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được thẩm định hồ sơ" });
     const result = await this.prisma.$transaction(async (tx) => {
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       const ref = await tx.evaluation.findUnique({ where: { id }, select: { periodId: true } });
       if (!ref) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       await lockPeriod(tx, ref.periodId, "shared");
@@ -57,6 +60,7 @@ export class ReviewService {
   async acceptAll(id: string, user: CurrentUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được thẩm định hồ sơ" });
     return this.prisma.$transaction(async (tx) => {
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       const ref = await tx.evaluation.findUnique({ where: { id }, select: { periodId: true } });
       if (!ref) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       await lockPeriod(tx, ref.periodId, "shared");
@@ -85,6 +89,7 @@ export class ReviewService {
   async completeFirstReview(id: string, user: CurrentUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được thẩm định hồ sơ" });
     return this.prisma.$transaction(async (tx) => {
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       const ref = await tx.evaluation.findUnique({ where: { id }, select: { periodId: true } });
       if (!ref) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       await lockPeriod(tx, ref.periodId, "shared");
@@ -111,6 +116,7 @@ export class ReviewService {
   async finalize(id: string, user: CurrentUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được chốt hồ sơ" });
     const result = await this.prisma.$transaction(async (tx) => {
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       const ref = await tx.evaluation.findUnique({ where: { id }, select: { periodId: true } });
       if (!ref) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       await lockPeriod(tx, ref.periodId, "shared");

@@ -15,10 +15,11 @@ assert.equal(process.platform, "linux", "Bài đo này cần Linux và Docker ho
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const backend = resolve(root, "be");
 const profileOnly = process.env.LOAD_BENCH_PROFILE_ONLY === "true";
+const phase = process.env.LOAD_BENCH_PHASE === "phase2" ? "phase2" : "phase1";
 const baseline = resolve(process.env.LOAD_BENCH_BASELINE_PATH ?? "", "be");
 assert.ok(process.env.LOAD_BENCH_BASELINE_PATH && baseline !== backend, "Cần checkout main riêng trong LOAD_BENCH_BASELINE_PATH.");
-const output = resolve(root, "be/.tmp/phase1-load-results");
-const privateDir = resolve(root, "be/.tmp/phase1-load-private");
+const output = resolve(root, `be/.tmp/${phase}-load-results`);
+const privateDir = resolve(root, `be/.tmp/${phase}-load-private`);
 for (const directory of [output, privateDir]) {
   let files = [];
   try { files = await readdir(directory); } catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -71,6 +72,21 @@ async function metrics() {
   const response = await globalThis.fetch(`${baseUrl}/metrics`, { headers: { authorization: `Bearer ${secrets.metrics}` }, signal: globalThis.AbortSignal.timeout(5000) });
   assert.equal(response.status, 200); return response.text();
 }
+
+/** Đếm query thực cho 25 lệnh ghi sau warm-up, không đưa token hay nội dung vào bằng chứng. */
+async function writeQueryProbe(fixturePath) {
+  const fixture = JSON.parse(await readFile(fixturePath, "utf8"));
+  const user = fixture.units[0];
+  const url = `${baseUrl}/api/v1/evaluations/${user.evaluationId}/scores/${fixture.criterionId}/self`;
+  const save = index => globalThis.fetch(url, { method: "PUT", headers: { authorization: `Bearer ${user.token}`, "content-type": "application/json" }, body: JSON.stringify({ selfScore: 30, selfNote: `LOAD:${fixture.runId}:${user.unitId}:probe-${index}` }) });
+  assert.equal((await save(-1)).status, 200);
+  const count = text => Number(/^seminar_db_query_duration_seconds_count (\d+)$/m.exec(text)?.[1] ?? NaN);
+  const before = count(await metrics());
+  for (let i = 0; i < 25; i++) assert.equal((await save(i)).status, 200);
+  const after = count(await metrics());
+  assert.ok(Number.isFinite(before) && after > before, "Thiếu metric đếm query PostgreSQL.");
+  return { writes: 25, queries: after - before, queriesPerWrite: (after - before) / 25 };
+}
 async function measure(name, users, fixture) {
   const args = ["run", "--rm", "--network", "host", "--user", `${process.getuid()}:${process.getgid()}`, "-e", "K6_NO_USAGE_REPORT=true",
     "--mount", `type=bind,source=${root},target=/work,readonly`, "--mount", `type=bind,source=${fixture},target=/fixture.json,readonly`,
@@ -121,16 +137,17 @@ try {
     await run("baseline-generate", process.execPath, ["node_modules/prisma/build/index.js", "generate"], { cwd: baseline, env: { DATABASE_URL: ownerUrl("seminar") } });
     await run("baseline-build", process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json"], { cwd: baseline });
   }
-  for (const [name, directory] of profileOnly ? [["phase1", backend]] : [["baseline", baseline], ["phase1", backend]]) {
+  for (const [name, directory] of profileOnly ? [[phase, backend]] : [["baseline", baseline], [phase, backend]]) {
     const database = `seminar_load_test_${name}`;
     await run(`${name}-database`, "docker", ["exec", pgName, "createdb", "-U", "seminar_owner", database]);
     await run(`${name}-migrate`, process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { cwd: directory, env: { DATABASE_URL: ownerUrl(database) } });
     await run(`${name}-permissions`, "docker", ["exec", "-e", "DB_APP_PASSWORD", pgName, "psql", "-U", "seminar_owner", "-d", database, "-f", "/app-role.sql"], { env: { DB_APP_PASSWORD: secrets.app } });
     const fixture = resolve(privateDir, `${name}-users.json`);
+    const authCacheTtlMs = phase === "phase2" && name === "phase2" ? "60000" : common.AUTH_CACHE_TTL_MS;
     const fixtureEnv = { ...common, LOAD_TEST_DATABASE_URL: ownerUrl(database), LOAD_TEST_FIXTURE_PATH: fixture, LOAD_TEST_BASE_URL: baseUrl, LOAD_TEST_REDIS_URL: common.REDIS_URL, LOAD_TEST_USERS: "1000", LOAD_TEST_CRITERIA: "30" };
     await run(`${name}-seed`, process.execPath, ["scripts/load-test-fixture.mjs"], { cwd: backend, env: fixtureEnv });
     serverLog = await open(resolve(privateDir, `${name}-backend.log`), "w");
-    server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
+    server = spawn(process.execPath, [...(profileOnly ? ["--cpu-prof", `--cpu-prof-dir=${privateDir}`, "--cpu-prof-name=phase1.cpuprofile"] : []), "dist/main.js"], { cwd: directory, env: { ...process.env, ...common, AUTH_CACHE_TTL_MS: authCacheTtlMs, DATABASE_URL: appUrl(database), PORT: String(apiPort), STORAGE_LOCAL_DIR: resolve(privateDir, `${name}-storage`), REPORT_EXPORT_DIR: resolve(privateDir, `${name}-reports`) }, stdio: ["ignore", serverLog.fd, serverLog.fd] });
     serverExit = new Promise(done => server.once("exit", done));
     let healthy = false;
     for (let attempt = 0; attempt < 120; attempt++) {
@@ -139,15 +156,17 @@ try {
       await sleep(500);
     }
     assert.ok(healthy, "Backend kiểm tải chưa sẵn sàng.");
+    const writeProbe = await writeQueryProbe(fixture);
     const smoke = await measure(name, 5, fixture);
     assert.equal(smoke, 0, "Smoke phải đạt trước khi tăng tải.");
     const load = await measure(name, 1000, fixture);
     const integrity = await run(`${name}-integrity`, process.execPath, ["scripts/load-test-fixture.mjs", "--verify"], { cwd: backend, env: { ...fixtureEnv, LOAD_TEST_INTEGRITY_PATH: resolve(output, `${name}-integrity.json`) }, allowFailure: true });
-    result.versions[name] = { smokeExitCode: smoke, loadExitCode: load, integrityExitCode: integrity };
+    result.versions[name] = { smokeExitCode: smoke, loadExitCode: load, integrityExitCode: integrity, writeProbe, authCacheTtlMs: Number(authCacheTtlMs) };
     await stopServer();
     if (profileOnly) await writeFile(resolve(output, "cpu-summary.json"), JSON.stringify(summarizeCpuProfile(JSON.parse(await readFile(resolve(privateDir, "phase1.cpuprofile"), "utf8")), root), null, 2));
   }
-  result.passed = !profileOnly && result.versions.phase1.loadExitCode === 0 && result.versions.phase1.integrityExitCode === 0;
+  result.passed = !profileOnly && result.versions[phase].loadExitCode === 0 && result.versions[phase].integrityExitCode === 0;
+  if (phase === "phase2" && !profileOnly) result.passed &&= result.versions.phase2.writeProbe.queriesPerWrite < result.versions.baseline.writeProbe.queriesPerWrite;
   if (!profileOnly && !result.passed) process.exitCode = 1;
 } catch {
   console.error("Bài kiểm tải chưa đạt; kết quả công khai không chứa fixture hoặc credential."); process.exitCode = 1;

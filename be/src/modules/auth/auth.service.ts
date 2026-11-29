@@ -7,6 +7,7 @@ import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { SessionService } from "../../common/session/session.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
+import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
@@ -42,7 +43,7 @@ function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
 
   /** Chỉ tài khoản đang hoạt động, có vai trò và đơn vị nhất quán mới được cấp phiên */
   private isUsable(user: { role: string; unitId: string | null; isActive: boolean; unit?: { isActive: boolean } | null }): boolean {
@@ -180,6 +181,7 @@ export class AuthService {
       await this.audit?.record({ actorId: user.id, action: "PASSWORD_CHANGED", entity: "User", entityId: user.id, ip }, tx);
       return { ...user, mustChangePassword: false, credentialVersion: user.credentialVersion + 1 };
     });
+    await this.cache?.invalidateUser(user.id);
     return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: toSafeUser(updated) };
   }
 }

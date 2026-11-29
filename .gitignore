@@ -21,6 +21,7 @@ build/
 .output/
 
 # Logs & Debug
+/.tmp/
 logs/
 *.log
 npm-debug.log*

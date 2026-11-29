@@ -71,6 +71,7 @@ test("VC05 hộp thư và outbox trên PostgreSQL thật", async () => {
 
     // Cùng khóa sự kiện chỉ có một thông báo và tối đa ba delivery dù nghiệp vụ gọi lặp
     const key = `VC05-DEDUPE-${suffix}`;
+    assert.equal((await request("GET", "notifications/unread-count", tokenA)).body.count, 0);
     const first = await prisma.$transaction((tx) => liveService.notifyUser(tx, { userId: firstId, type: "TEST", title: "Thông báo thứ nhất", body: "Nội dung thứ nhất", dedupeKey: key, channels: ["WEB_PUSH", "EMAIL"] }));
     const repeated = await prisma.$transaction((tx) => liveService.notifyUser(tx, { userId: firstId, type: "TEST", title: "Thông báo thứ hai", body: "Nội dung thứ hai", dedupeKey: key, channels: ["WEB_PUSH", "EMAIL"] }));
     assert.equal(first.id, repeated.id);
@@ -81,6 +82,11 @@ test("VC05 hộp thư và outbox trên PostgreSQL thật", async () => {
     assert.equal((await request("GET", "notifications/unread-count", tokenA)).body.count, 1);
     assert.equal((await request("PATCH", `notifications/${first.id}/read`, tokenB)).status, 404);
     assert.equal((await request("PATCH", `notifications/${first.id}/read`, tokenA)).body.isRead, true);
+    assert.equal((await request("GET", "notifications/unread-count", tokenA)).body.count, 0);
+    await prisma.$transaction(tx => liveService.notifyUser(tx, { userId: firstId, type: "TEST", title: "Thông báo đọc tất cả", body: "Kiểm xóa cache chuông", dedupeKey: `VC05-ALL-${suffix}`, channels: [] }));
+    assert.equal((await request("GET", "notifications/unread-count", tokenA)).body.count, 1);
+    assert.equal((await request("POST", "notifications/read-all", tokenA)).body.updated, 1);
+    assert.equal((await request("GET", "notifications/unread-count", tokenA)).body.count, 0);
     assert.equal((await request("POST", "notifications/read-all", tokenA)).body.updated, 0);
     assert.equal((await request("PATCH", "notifications/preferences", tokenA, { EMAIL: false })).body.EMAIL, false);
     assert.equal((await request("GET", "notifications/preferences", tokenB)).body.EMAIL, true);
