@@ -68,7 +68,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-const { server } = await import("../mocks/server.js");
+const { server } = await import("./mocks/server.js");
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });

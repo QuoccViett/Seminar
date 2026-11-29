@@ -1,3 +1,5 @@
+export const PAGE_SIZE = 10;
+
 /** Tải toàn bộ lựa chọn qua các trang thật, mỗi request vẫn giữ giới hạn 100 của contract
  * Dừng ở trang rỗng hoặc đủ tổng để dữ liệu thiếu total trong test/dev không gây vòng lặp vô hạn
  * Lỗi một trang được chuyển lên caller, không trình bày danh sách bị cắt như đã tải đầy đủ

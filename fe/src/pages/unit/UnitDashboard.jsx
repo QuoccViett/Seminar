@@ -4,7 +4,7 @@ import { Alert, Button, Card, Col, Empty, Progress, Row, Select, Space, Statisti
 import { useNavigate } from "react-router-dom";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { getEvaluation, getScoreSummary, listEvaluations } from "../../services/evaluationService";
-import { allPages } from "../../services/pagination";
+import { PAGE_SIZE, allPages } from "../../services/pagination";
 import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 
 const STATUS_LABELS = {
@@ -55,7 +55,7 @@ export default function UnitDashboard() {
     async function load() {
       try {
         const [result, thresholds] = await Promise.all([
-          listEvaluations({ periodId, page: 1, pageSize: 100 }),
+          listEvaluations({ periodId, page: 1, pageSize: PAGE_SIZE }),
           evaluationPeriodService.getThresholds(periodId),
         ]);
         const metadata = result.items?.[0] ?? null;
@@ -81,7 +81,7 @@ export default function UnitDashboard() {
   const summary = snapshot?.summary;
   const finalRatingLabel = snapshot?.thresholds?.find((item) => item.rating === record?.finalResult?.rating)?.label;
   const dueDate = record?.status === "SUPPLEMENT_REQUESTED" ? record.supplementDeadline : record?.period?.selfEvalDeadline ?? period?.selfEvalDeadline;
-  const progress = summary?.leafCount ? Math.round((summary.scoredCount / summary.leafCount) * 100) : 0;
+  const progress = summary?.progressPercent;
 
   return <Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <div>
@@ -110,7 +110,7 @@ export default function UnitDashboard() {
           <Col xs={24} sm={12} lg={8}><Statistic title="Tổng điểm tự chấm" value={summary ? summary.selfTotal : "—"} suffix={summary ? `/ ${summary.maxTotalScore}` : undefined} /></Col>
           <Col xs={24} sm={12} lg={8}><Statistic title="Xếp loại hiện tại" value={record.finalResult ? ratingLabel(record.finalResult.rating, finalRatingLabel, snapshot.thresholds) : ratingLabel(summary?.suggestedRating, summary?.ratingLabel)} /></Col>
         </Row>
-        {summary && <Progress percent={progress} format={() => `${summary.scoredCount}/${summary.leafCount} tiêu chí`} style={{ marginTop: 20 }} />}
+        {Number.isFinite(progress) && <Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} format={() => `${summary.scoredCount}/${summary.leafCount} tiêu chí · ${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%`} style={{ marginTop: 20 }} />}
         <Row gutter={[20, 12]} style={{ marginTop: 20 }}>
           <Col xs={24} md={12}><Typography.Text strong>Thời gian mở tự chấm: </Typography.Text>{dateTime(record.period.selfEvalStart)}</Col>
           <Col xs={24} md={12}><Typography.Text strong>Hạn thao tác: </Typography.Text>{dateTime(dueDate)}</Col>

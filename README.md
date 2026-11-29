@@ -1,6 +1,6 @@
 # Hệ thống đánh giá và xếp loại đơn vị
 
-Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; chỉ bật MSW khi phát triển fixture riêng.
+Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; MSW chỉ được nạp trong kiểm thử tự động.
 
 ## Luồng nghiệp vụ
 
@@ -47,7 +47,7 @@ Swagger local ở `/api/docs`, JSON ở `/api/docs-json`. Production tắt Swagg
 
 ## Hướng dẫn sử dụng
 
-- ADMIN → Quản lý tài khoản: tạo lẻ hoặc Import Excel. “Tạo danh sách Excel” sinh 1–100 dòng văn bản có số thứ tự/tiền tố/mẫu tên/domain/loại đơn vị. Tải để sửa hoặc dùng bản nháp, sau đó preview → confirm. Preview chưa tạo tài khoản. Kiểm đúng người nhận trước khi xác nhận gửi Email.
+- ADMIN → Quản lý tài khoản: tạo lẻ hoặc Import Excel bằng thông tin đơn vị/tài khoản thực tế. Tải mẫu định dạng từ backend, điền dữ liệu rồi preview → confirm. Preview chưa tạo tài khoản. Kiểm đúng người nhận trước khi xác nhận gửi Email. Phân trang dùng cố định 10 dòng và chỉ hiện khi có nhiều hơn một trang; xem [ghi chú giao diện và công thức dashboard](../../TaiLieu/PHAN_TRANG_GIAO_DIEN_DASHBOARD_2026-11-30.md).
 - ADMIN → Cấu hình: tạo kỳ/năm, mốc tự chấm, cây tiêu chí và bốn ngưỡng. Tổng lá phải khớp tổng kỳ; kiểm điều kiện rồi công bố. Mỗi năm một kỳ; thay ngưỡng chỉ trước công bố.
 - UNIT → Hồ sơ: nhập điểm/diễn giải, upload hoặc link minh chứng, lưu nháp rồi nộp. PDF/ảnh xem tại chỗ; Word tải về. Giữ nháp khi lỗi và xem thông báo server về quyền/hạn.
 - ADMIN → Hồ sơ: so tự chấm/thẩm định, ghi lý do khi giảm điểm, hoàn tất lượt đầu. Chọn mục và ghi chú, chọn hai mốc giờ Việt Nam, xem trước rồi gửi bổ sung. Sau nộp/hết hạn, tiếp tục thẩm định cuối và xác nhận chốt.

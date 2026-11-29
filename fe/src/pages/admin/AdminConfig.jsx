@@ -1,10 +1,11 @@
+import PaginatedTable from "../../components/common/PaginatedTable";
 import { useState, useEffect } from "react";
 import { RATING_LABELS, displayLabel } from "../../services/displayLabels";
 import { applyFormError } from "../../services/formErrors";
 import { allPages } from "../../services/pagination";
 import { 
   Card, Form, Input, InputNumber, DatePicker, Button, Tabs, message,
-  Row, Col, Typography, Divider, Space, Table, Tag, Modal, Switch, Popconfirm, Select, Alert, ConfigProvider
+  Row, Col, Typography, Divider, Space, Tag, Modal, Switch, Popconfirm, Select, Alert, ConfigProvider
 } from "antd";
 import { 
   SaveOutlined, SettingOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ArrowLeftOutlined 
@@ -397,7 +398,7 @@ export default function AdminConfig() {
           Tạo kỳ thi mới
         </Button>
       </div>
-      <Table columns={periodColumns} dataSource={periodsList} rowKey="id" loading={loadingPeriods} scroll={{ x: 850 }} />
+      <PaginatedTable columns={periodColumns} dataSource={periodsList} rowKey="id" loading={loadingPeriods} scroll={{ x: 850 }} />
       <Divider />
       <Space orientation="vertical">
         <Title level={5}>Lịch bổ sung</Title>
@@ -557,12 +558,12 @@ export default function AdminConfig() {
       </div>
 
       <div className={styles.tableContainer}>
-        <Table 
+        <PaginatedTable
+          key={currentPeriodId}
           columns={criteriaColumns} 
           dataSource={criteriaList} 
           rowKey="id"
           loading={loadingCriteria}
-          pagination={{ pageSize: 10 }}
         />
       </div>
 

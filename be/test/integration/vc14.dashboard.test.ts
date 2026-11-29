@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createVc12Harness } from "./vc12-support.js";
 
 interface DashboardResponse {
+  total: number; page: number; pageSize: number;
   periodId: string; totalUnits: number; submittedCount: number; notSubmittedCount: number; supplementPendingCount: number;
   progressPercent: number; finalizedCount: number; statusCounts: Record<string, number>;
   items: { criterionId: string; evaluationId: string; rank: number | string; scoreRank: number | string; suggestedRating: string | null; ratingLabel: string | null; isFinal: boolean; unitsDeducted: number; totalPointsDeducted: number; pointsDeducted: number }[];
@@ -28,6 +29,8 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal((await get(`admin/dashboard?periodId=sai`)).status, 400);
     assert.equal((await get(path("/leaderboard") + "&limit=0")).status, 400);
     assert.equal((await get(path("/leaderboard") + "&limit=2abc")).status, 400);
+    assert.equal((await get(path("/leaderboard") + "&page=0")).status, 400);
+    assert.equal((await get(path("/leaderboard") + "&page=2abc")).status, 400);
 
     /** Chấm thấp một ô trước khi hoàn tất lượt đầu; hồ sơ còn lại giữ điểm hòa để kiểm scoreRank */
     const beforeReview = (await get(path("/leaderboard"))).raw;
@@ -53,6 +56,15 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal(ranking.status, 200); assert.equal(ranking.body.totalUnits, 3); assert.equal(ranking.body.items.length, 2);
     assert.equal(ranking.body.items[0].scoreRank, ranking.body.items[1].scoreRank);
     assert.ok(ranking.body.items.some((item) => !item.isFinal));
+    const secondPage = await get(path("/leaderboard") + "&limit=2&page=2");
+    assert.equal(secondPage.status, 200);
+    assert.equal(secondPage.body.total, 3);
+    assert.equal(secondPage.body.page, 2);
+    assert.equal(secondPage.body.pageSize, 2);
+    assert.equal(secondPage.body.items.length, 1);
+    assert.equal(Number(secondPage.body.items[0].rank), 3);
+    assert.equal(new Set([...ranking.body.items, ...secondPage.body.items].map((item) => item.evaluationId)).size, 3);
+    assert.equal((await get(path("/leaderboard") + "&limit=2&page=3")).body.items.length, 0);
     assert.equal((await get(`admin/dashboard/leaderboard?periodId=${other.periodId}`)).body.totalUnits, 1);
     const distribution = await get(path("/score-distribution"));
     assert.equal(distribution.body.finalizedCount, 2);

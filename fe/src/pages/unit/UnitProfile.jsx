@@ -1,5 +1,6 @@
+import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Descriptions, Form, Input, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Descriptions, Form, Input, Space, Tag, Typography, message } from "antd";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import { setSession } from "../../services/session";
@@ -101,7 +102,7 @@ export default function UnitProfile() {
       </Descriptions> : <Typography.Text type="secondary">Tài khoản chưa được gắn với đơn vị.</Typography.Text>}
     </Card>
     <Card title={`Tài khoản thuộc đơn vị${members.length ? ` (${members.length})` : ""}`} loading={loading}>
-      <Table rowKey="id" dataSource={members} columns={memberColumns} pagination={false} scroll={{ x: 750 }} locale={{ emptyText: "Chưa có tài khoản thuộc đơn vị." }} />
+      <PaginatedTable rowKey="id" dataSource={members} columns={memberColumns} scroll={{ x: 750 }} locale={{ emptyText: "Chưa có tài khoản thuộc đơn vị." }} />
     </Card>
   </Space>;
 }

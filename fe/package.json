@@ -38,11 +38,6 @@
     "vite": "^7.0.0",
     "vitest": "^5.0.5"
   },
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
-  },
   "overrides": {
     "exceljs": {
       "uuid": "11.1.1"

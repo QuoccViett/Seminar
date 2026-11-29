@@ -15,7 +15,7 @@ test("audit gửi bộ lọc chuẩn và hiển thị trước sau", async () =>
   fireEvent.mouseDown(action); fireEvent.change(action, { target: { value: "Thẩm định điểm" } });
   fireEvent.click(await screen.findByText("Thẩm định điểm", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByText("Lọc nhật ký"));
-  await waitFor(() => expect(auditLogService.getAuditLogs).toHaveBeenLastCalledWith({ action: "REVIEW_SCORE", page: 1, pageSize: 20 }));
+  await waitFor(() => expect(auditLogService.getAuditLogs).toHaveBeenLastCalledWith({ action: "REVIEW_SCORE", page: 1, pageSize: 10 }));
   fireEvent.click(await screen.findByText("Xem thay đổi")); await screen.findByText("Trước thay đổi"); expect(await screen.findByText(/Thiếu nội dung/)).toBeInTheDocument();
 });
 

@@ -1,10 +1,11 @@
+import { PAGE_SIZE } from "../../services/pagination";
+import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
-import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tag, Upload, message } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Upload, message } from "antd";
 import { EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
-import ImportWorkbookGenerator from "../../components/common/ImportWorkbookGenerator";
 import PageHeader from "../../components/common/PageHeader";
 import styles from "./AdminUsers.module.css";
 import { applyFormError } from "../../services/formErrors";
@@ -41,7 +42,7 @@ export default function AdminUsers() {
   const [saving, setSaving] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = PAGE_SIZE;
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(false);
@@ -71,7 +72,7 @@ export default function AdminUsers() {
   }
 
   /** Tải các đơn vị hoạt động để form UNIT chỉ chọn được đơn vị đủ điều kiện
-   * Giới hạn 100 phù hợp quy mô demo; ô tìm kiếm vẫn gửi q lên backend khi gõ
+   * Ô tìm kiếm gửi q lên backend khi gõ để tìm trong dữ liệu thực
    */
   async function loadUnits(search = "") {
     try {
@@ -84,7 +85,7 @@ export default function AdminUsers() {
 
   useEffect(() => {
     // Tải trang đầu và danh sách đơn vị khi vào màn quản trị
-    load(1, 20, "");
+    load(1, PAGE_SIZE, "");
     loadUnits();
   }, []);
 
@@ -336,7 +337,7 @@ export default function AdminUsers() {
     {/* Tìm kiếm gọi q trên backend, Import kéo thả chỉ ghi sau bước xem trước và xác nhận */}
     <div className={styles.toolbar}><div className={styles.toolbarHeader}><PageHeader title="Quản lý tài khoản" searchPlaceholder="Tìm tên đăng nhập, họ tên hoặc email" onSearch={search} onAdd={() => openForm()} addButtonText="Thêm tài khoản" /></div><Button className={styles.importButton} icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Import Excel</Button></div>
     {loadError && <Alert type="error" title={loadError} showIcon action={<Button onClick={() => load()}>Thử tải lại tài khoản</Button>} />}
-    <div className={styles.tableContainer}><Table columns={columns} dataSource={users} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách tài khoản" : "Không có tài khoản phù hợp" }} pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: (p, size) => { setPage(p); setPageSize(size); load(p, size, q); }, showTotal: (count) => `${count} tài khoản` }} /></div>
+    <div className={styles.tableContainer}><PaginatedTable columns={columns} dataSource={users} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách tài khoản" : "Không có tài khoản phù hợp" }} pagination={{ current: page, pageSize, total, onChange: (p) => { setPage(p); load(p, PAGE_SIZE, q); }, showTotal: (count) => `${count} tài khoản` }} /></div>
     {/* Form không gửi isActive hoặc mật khẩu cũ; backend quyết định allowlist cuối cùng */}
     <Modal title={editing ? "Sửa tài khoản" : "Thêm tài khoản"} open={open} confirmLoading={saving} okText="Lưu" cancelText="Hủy" onOk={() => form.submit()} onCancel={() => setOpen(false)}>
       <Form name="admin-user-form" form={form} layout="vertical" onFinish={save}>
@@ -351,21 +352,21 @@ export default function AdminUsers() {
     {/* Khu vực này chỉ chọn file và gọi backend preview; sự kiện thả không tự ghi tài khoản */}
     <Modal title="Nhập tài khoản đơn vị từ Excel" open={importOpen} width={1000} confirmLoading={importConfirming} okText="Xác nhận tạo tài khoản" cancelText="Đóng" onOk={confirmImport} onCancel={closeImport} okButtonProps={{ "aria-label": "Xác nhận tạo tài khoản", "aria-busy": importConfirming, disabled: importConfirming || !importPreview || importPreview.validRows === 0 || importPreview.invalidRows > 0 || !!importResult }}>
       <Space orientation="vertical" style={{ width: "100%" }} size="middle">
-        <Space wrap><ImportWorkbookGenerator onUse={selectImportFile} /><Button onClick={downloadImportTemplate}>Tải tệp mẫu</Button><span>Tệp XLSX tối đa 5 MiB và 100 dòng; email bắt buộc để gửi thông tin đăng nhập</span></Space>
+        <Space wrap><Button onClick={downloadImportTemplate}>Tải tệp mẫu</Button><span>Tệp XLSX tối đa 5 MiB và 100 dòng; nhập thông tin đơn vị và email thực tế trước khi tải lên</span></Space>
         <Upload.Dragger accept=".xlsx" maxCount={1} fileList={importFile ? [{ uid: "import-file", name: importFile.name, status: "done" }] : []} beforeUpload={(file) => { selectImportFile(file); return false; }} onRemove={() => { selectImportFile(null); return true; }} showUploadList>
           <p><UploadOutlined /></p><p>Kéo thả tệp Excel vào đây hoặc bấm để chọn</p><p>Chọn tệp không tạo tài khoản; cần xem trước rồi xác nhận</p>
         </Upload.Dragger>
         {importFile && <Space wrap><Button type="primary" loading={importLoading} onClick={previewImport}>Xem trước và kiểm tra</Button><Button onClick={() => selectImportFile(null)}>Xóa tệp</Button></Space>}
         {importPreview && <>
           <div>{`Phiên xem trước đến ${new Date(importPreview.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}: ${importPreview.totalRows} dòng, ${importPreview.validRows} hợp lệ, ${importPreview.invalidRows} có lỗi`}</div>
-          <Table size="small" rowKey="rowNumber" dataSource={importPreview.rows} pagination={{ pageSize: 10 }} scroll={{ x: 900 }} columns={[
+          <PaginatedTable size="small" key={importPreview.importId} rowKey="rowNumber" dataSource={importPreview.rows} scroll={{ x: 900 }} columns={[
             { title: "Dòng", dataIndex: "rowNumber", width: 70 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", dataIndex: "email" }, { title: "Điện thoại", dataIndex: "phone" },
             { title: "Lỗi", key: "errors", render: (_, row) => row.errors.map((item, index) => <div key={`${item.code}-${index}`}><Tag color="red">Cần sửa</Tag>{displayLabel(FIELD_LABELS, item.field, "Dữ liệu dòng")}: {systemMessage(item.message, "Dữ liệu không hợp lệ, vui lòng kiểm tra lại")}</div>) },
           ]} />
         </>}
         {importResult && <>
           <div>{`Đã tạo ${importResult.createdCount} tài khoản và ${importResult.unitsCreated} đơn vị mới. Tiến độ: ${importResult.accounts.length}/${importPreview?.totalRows ?? importResult.accounts.length} tài khoản đã xử lý.`}</div>
-          <Table size="small" rowKey="userId" dataSource={importResult.accounts} pagination={{ pageSize: 10 }} scroll={{ x: 1000 }} columns={[
+          <PaginatedTable size="small" rowKey="userId" dataSource={importResult.accounts} scroll={{ x: 1000 }} columns={[
             { title: "Dòng", dataIndex: "rowNumber" }, { title: "Đơn vị", dataIndex: "unitCode" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Thông tin đăng nhập", dataIndex: "credentialStatus", render: (status) => status === "QUEUED" ? "Đã xếp hàng" : "Chưa cấu hình" },
             { title: "Email", key: "email", render: (_, row) => { const delivery = row.channels.find((item) => item.channel === "EMAIL"); return <Space direction="vertical"><span>{deliveryDescription(delivery)}</span>{delivery?.errorCode === "EMAIL_UNCONFIRMED" && <Button size="small" onClick={() => confirmEmail(row, (result) => applyImportedDeliveryStatus(row.userId, result))}>Xác nhận email đã kiểm tra</Button>}{delivery?.status === "FAILED" && <Button size="small" onClick={() => retryImportedChannel(row, "EMAIL")}>Thử lại Email</Button>}</Space>; } },
             { title: "Web Push", key: "push", render: (_, row) => { const delivery = row.channels.find((item) => item.channel === "WEB_PUSH"); return <Space direction="vertical"><span>{deliveryDescription(delivery)}</span>{delivery?.status === "FAILED" && <Button size="small" onClick={() => retryImportedChannel(row, "WEB_PUSH")}>Thử lại Web Push</Button>}</Space>; } }, { title: "Zalo ZNS", render: () => "Chưa kích hoạt" }, { title: "Tiến độ", render: (_, row) => <Button size="small" onClick={() => refreshImportedStatus(row)}>Cập nhật trạng thái</Button> },

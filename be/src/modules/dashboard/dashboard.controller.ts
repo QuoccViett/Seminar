@@ -76,16 +76,21 @@ export class DashboardController {
   @ApiQuery({ name: "periodId", required: true, format: "uuid" })
   @ApiOkResponse({ type: DashboardLeaderboardDto })
   @ApiQuery({ name: "limit", required: false, type: Number, description: "Số hồ sơ từ 1 đến 100" })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "Trang bắt đầu từ 1; mặc định 10 hồ sơ mỗi trang" })
   /** Đọc bảng xếp hạng theo kỳ và giới hạn để không tải toàn bộ hồ sơ trên trang tổng quan */
   getLeaderboard(
     @Query("periodId", periodIdPipe) periodId: string,
     @Query("limit") rawLimit?: string,
+    @Query("page") rawPage?: string,
   ) {
     // Chuỗi query phải là số nguyên thập phân để tránh parseInt chấp nhận phần dư như 20abc
     if (rawLimit !== undefined && !/^\d+$/.test(rawLimit)) {
       throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: "Giới hạn bảng xếp hạng phải là số nguyên từ 1 đến 100" });
     }
-    return this.dashboardService.getLeaderboard(periodId, rawLimit === undefined ? 20 : Number(rawLimit));
+    if (rawPage !== undefined && !/^\d+$/.test(rawPage)) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: "Trang bảng xếp hạng phải là số nguyên dương hợp lệ" });
+    }
+    return this.dashboardService.getLeaderboard(periodId, rawLimit === undefined ? 10 : Number(rawLimit), rawPage === undefined ? 1 : Number(rawPage));
   }
 
   @Get("score-distribution")

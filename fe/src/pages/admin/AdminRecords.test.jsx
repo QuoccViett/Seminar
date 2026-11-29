@@ -98,7 +98,7 @@ test("giữ quyền và các ID đã chọn qua phân trang", async () => {
   mount();
   await screen.findByText(record.unit.name);
   fireEvent.click(checkbox());
-  fireEvent.click(screen.getByTitle("2"));
+  fireEvent.click(screen.getByRole("button", { name: "Trang 2" }));
   await screen.findByText(other.unit.name);
   fireEvent.click(checkbox(other.unit.name));
   fireEvent.click(upperButton());

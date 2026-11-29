@@ -34,7 +34,7 @@ test("dashboard dùng số liệu API và đánh dấu thứ hạng chưa chốt
   expect(screen.getByText("Nhãn kỳ riêng")).toHaveStyle({ backgroundColor: "#FFF4DA", color: "#000000" });
   expect(screen.getByText("Chưa xếp loại")).toHaveClass("ant-tag");
   expect(screen.getByText("Chưa xếp loại").style.backgroundColor).toBe("");
-  await waitFor(() => expect(dashboardService.getLeaderboard).toHaveBeenCalledWith("period-uuid", 20));
+  await waitFor(() => expect(dashboardService.getLeaderboard).toHaveBeenCalledWith("period-uuid", 1));
 });
 
 /** Kỳ rỗng và lỗi mạng là hai trạng thái khác nhau, không được hiển thị số 0 như dữ liệu thật */

@@ -99,6 +99,24 @@ test("tổng quan chỉ lấy hồ sơ đã chốt cho điểm chính thức và
   assert.deepEqual(result.scoreDistribution.buckets.map((bucket) => bucket.count), [0, 0, 1, 1]);
 });
 
+test("sáu trạng thái thuộc đúng ba nhóm tiến độ và không đếm trùng", async () => {
+  const statuses = ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"];
+  const { service } = makeService({ prisma: { evaluation: {
+    groupBy: async ({ by }) => by[0] === "status" ? statuses.map((status) => ({ status, _count: { _all: 1 } })) : [{ finalRating: "GOOD", _count: { _all: 1 } }],
+    aggregate: async () => ({ _count: { _all: 1 }, _sum: { finalScore: new Prisma.Decimal(75) }, _avg: { finalScore: new Prisma.Decimal(75), finalPercent: new Prisma.Decimal(75) } }),
+    findMany: async () => [{ finalPercent: new Prisma.Decimal(75) }],
+  } } });
+  const result = await service.getOverview(period.id);
+  assert.equal(result.totalUnits, 6);
+  assert.equal(result.submittedCount, 4);
+  assert.equal(result.notSubmittedCount, 1);
+  assert.equal(result.supplementPendingCount, 1);
+  assert.equal(result.submittedCount + result.notSubmittedCount + result.supplementPendingCount, result.totalUnits);
+  assert.equal(result.progressPercent, 66.67);
+  assert.equal(result.finalizedCount, 1);
+  assert.equal(result.notFinalizedCount, 5);
+});
+
 /** Dựng các cặp điểm có phần lẻ, bằng nhau và tăng điểm để kiểm tổng hợp khoản bị trừ
  * Chỉ chênh lệch dương được cộng, truy vấn phải lọc FINALIZED và giữ độ chính xác Decimal
  */
@@ -210,6 +228,9 @@ test("bảng xếp hạng đọc điểm hiện tại từ view và sắp theo t
   assert.deepEqual(result, {
     periodId: period.id,
     totalUnits: 2,
+    total: 2,
+    page: 1,
+    pageSize: 10,
     items: [
       {
         rank: 1,
@@ -251,7 +272,35 @@ test("bảng xếp hạng đọc điểm hiện tại từ view và sắp theo t
   });
   assert.deepEqual(calls[0].where, { periodId: period.id });
   assert.deepEqual(calls[0].orderBy, { rank: "asc" });
-  assert.equal(calls[0].take, 20);
+  assert.equal(calls[0].take, 10);
+  assert.equal(calls[0].skip, 0);
+});
+
+test("xếp hạng chia trang ở backend, giữ tổng toàn kỳ và chặn trang không hợp lệ", async () => {
+  const calls = [];
+  const { service } = makeService({ prisma: { leaderboard: { findMany: async (args) => { calls.push(args); return []; } } } });
+  const result = await service.getLeaderboard(period.id, 10, 3);
+  assert.equal(calls[0].skip, 20);
+  assert.equal(calls[0].take, 10);
+  assert.equal(result.total, 2);
+  assert.equal(result.page, 3);
+  for (const page of [0, -1, 1.5, NaN, Number.MAX_SAFE_INTEGER]) {
+    await assert.rejects(() => service.getLeaderboard(period.id, 10, page));
+  }
+});
+
+test("phổ điểm giữ đúng cận 50, 65, 85 và không biến tỷ lệ thiếu thành điểm 0", async () => {
+  const values = [0, 49.99, 50, 64.99, 65, 85, 85.01, 100, null];
+  const { service } = makeService({ prisma: { evaluation: {
+    groupBy: async () => [{ finalRating: "GOOD", _count: { _all: 8 } }, { finalRating: null, _count: { _all: 1 } }],
+    findMany: async () => values.map((value) => ({ finalPercent: value === null ? null : new Prisma.Decimal(value) })),
+  } } });
+  const result = await service.getScoreDistribution(period.id);
+  assert.equal(result.finalizedCount, 9);
+  assert.deepEqual(result.buckets.map((bucket) => bucket.count), [2, 2, 2, 2, 1]);
+  assert.equal(result.items.reduce((sum, item) => sum + item.count, 0), 9);
+  assert.equal(result.items.find((item) => item.rating === "UNRATED").count, 1);
+  assert.equal(result.buckets.at(-1).label, "Chưa có tỷ lệ điểm");
 });
 
 /** Kỳ không có hồ sơ phải trả danh sách rỗng, tiến độ và số lượng mọi bucket bằng không
@@ -262,7 +311,7 @@ test("bảng xếp hạng và tổng quan trả kết quả rỗng khi kỳ chư
 
   const result = await service.getLeaderboard(period.id);
 
-  assert.deepEqual(result, { periodId: period.id, totalUnits: 0, items: [] });
+  assert.deepEqual(result, { periodId: period.id, totalUnits: 0, total: 0, page: 1, pageSize: 10, items: [] });
   const overview = await service.getOverview(period.id);
   assert.equal(overview.progressPercent, 0);
   assert.equal(overview.totalUnits, 0);

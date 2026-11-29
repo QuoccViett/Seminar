@@ -1,6 +1,8 @@
+import { PAGE_SIZE } from "../../services/pagination";
+import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Alert, Button, Card, ConfigProvider, Empty, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, ConfigProvider, Empty, Select, Space, Tag, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { listEvaluations } from "../../services/evaluationService";
@@ -29,7 +31,7 @@ export default function AdminReports() {
   const [reportType, setReportType] = useState(initial.current.evaluationId ? "UNIT_APPRAISAL_MINUTES" : "SUMMARY_ALL_UNITS"); const [format, setFormat] = useState("PDF");
   const [evaluations, setEvaluations] = useState([]); const [evaluationId, setEvaluationId] = useState(); const [evaluationLoading, setEvaluationLoading] = useState(false); const [evaluationError, setEvaluationError] = useState(""); const [evaluationRetry, setEvaluationRetry] = useState(0);
   const [filterType, setFilterType] = useState(); const [filterFormat, setFilterFormat] = useState();
-  const [page, setPage] = useState(1); const [pageSize, setPageSize] = useState(20); const [refresh, setRefresh] = useState(0);
+  const [page, setPage] = useState(1); const pageSize = PAGE_SIZE; const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState({ items: [], total: 0 }); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
   const [creating, setCreating] = useState(false); const [downloading, setDownloading] = useState(); const [notice, setNotice] = useState(""); const [operationError, setOperationError] = useState("");
   const createLock = useRef(false); const downloadLock = useRef(false);
@@ -121,7 +123,7 @@ export default function AdminReports() {
         <Button onClick={() => setRefresh((value) => value + 1)} loading={loading}>Tải lại lịch sử</Button>
       </Space>
       {error && <Alert type="error" title={error} showIcon />}
-      <Table rowKey="id" loading={loading} dataSource={rows.items} scroll={{ x: 950 }} locale={{ emptyText: <Empty description="Chưa có báo cáo phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, showSizeChanger: true, onChange: (next, size) => { setPage(next); setPageSize(size); } }} columns={[
+      <PaginatedTable rowKey="id" loading={loading} dataSource={rows.items} scroll={{ x: 950 }} locale={{ emptyText: <Empty description="Chưa có báo cáo phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }} columns={[
         { title: "Tệp", dataIndex: "fileName" }, { title: "Loại", dataIndex: "reportType", render: (value) => typeLabels[value] ?? "Chưa xác định" }, { title: "Định dạng", dataIndex: "format" },
         { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag color={value === "READY" ? "green" : "default"}>{value === "READY" ? "Sẵn sàng" : "Chưa sẵn sàng"}</Tag> },
         { title: "Dung lượng", dataIndex: "sizeBytes", render: (value) => value == null ? "Chưa có" : `${new Intl.NumberFormat("vi-VN").format(value)} byte` },

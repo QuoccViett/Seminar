@@ -1,6 +1,8 @@
+import AppPagination from "../../components/common/AppPagination";
+import { PAGE_SIZE } from "../../services/pagination";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EVALUATION_STATUS_LABELS, FEEDBACK_TYPE_LABELS, displayLabel } from "../../services/displayLabels";
-import { Alert, Button, Card, Empty, Input, Pagination, Select, Space, Timeline, Typography } from "antd";
+import { Alert, Button, Card, Empty, Input, Select, Space, Timeline, Typography } from "antd";
 import apiClient from "../../services/apiClient";
 import { useRecordDrafts } from "../../contexts/WorkspaceContext";
 
@@ -39,7 +41,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
    */
   useEffect(() => {
     let active = true; setLoading(true);
-    Promise.all([apiClient.get(`/evaluations/${evaluationId}/feedback`, { params: { page, pageSize: 10 } }), apiClient.get(`/evaluations/${evaluationId}/status-history`, { params: { page: historyPage, pageSize: 10 } })])
+    Promise.all([apiClient.get(`/evaluations/${evaluationId}/feedback`, { params: { page, pageSize: PAGE_SIZE } }), apiClient.get(`/evaluations/${evaluationId}/status-history`, { params: { page: historyPage, pageSize: PAGE_SIZE } })])
       .then(([messages, events]) => { if (active) { setFeedback(messages); setHistory(events); setError(""); } })
       .catch((failure) => { if (active) { setFeedback(null); setHistory(null); setError(failure.message || "Không thể tải trao đổi và lịch sử hồ sơ"); } })
       .finally(() => { if (active) setLoading(false); });
@@ -72,7 +74,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
       {feedback && <>
         {feedback.items.length === 0 && <Empty description="Chưa có phản hồi" />}
         {feedback.items.map((item) => <Card key={item.id} size="small" title={`${item.authorName} · ${displayLabel(typeLabels, item.type, "Trao đổi hồ sơ")}`} extra={time(item.createdAt)}><Typography.Paragraph style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{item.content}</Typography.Paragraph></Card>)}
-        <Pagination current={page} pageSize={10} total={feedback.total} showSizeChanger={false} onChange={setPage} />
+        <AppPagination current={page} total={feedback.total} onChange={setPage} />
         {feedback.lockedReason && <Alert type="info" title={feedback.lockedReason} />}
         {feedback.canPost && <>
           <Select aria-label="Loại phản hồi" value={type || feedback.allowedTypes[0]} options={feedback.allowedTypes.map((value) => ({ value, label: displayLabel(typeLabels, value, "Trao đổi hồ sơ") }))} onChange={setType} disabled={sending} style={{ width: 240 }} />
@@ -83,7 +85,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
       </>}
       <Typography.Title level={5}>Lịch sử trạng thái</Typography.Title>
       {history && (history.items.length ? <Timeline items={history.items.map((item) => ({ key: item.id, content: <Space orientation="vertical"><Typography.Text>{item.fromStatus ? displayLabel(statusLabels, item.fromStatus, "Trạng thái trước đó") : "Khởi tạo"} → {displayLabel(statusLabels, item.toStatus, "Trạng thái chưa xác định")}</Typography.Text><Typography.Text>{item.actorName} · {time(item.createdAt)}</Typography.Text>{item.comment && <Typography.Text style={{ whiteSpace: "pre-wrap" }}>{historyComment(item.comment)}</Typography.Text>}</Space> }))} /> : <Empty description="Chưa có thay đổi trạng thái" />)}
-      {history && <Pagination current={historyPage} pageSize={10} total={history.total} showSizeChanger={false} onChange={setHistoryPage} />}
+      {history && <AppPagination current={historyPage} total={history.total} onChange={setHistoryPage} />}
     </Space>
   </Card>;
 }

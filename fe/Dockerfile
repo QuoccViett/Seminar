@@ -3,7 +3,7 @@ WORKDIR /app
 COPY fe/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY fe/ ./
-ENV VITE_API_URL="" VITE_API_MOCKING=disabled
+ENV VITE_API_URL=""
 RUN npm run build
 
 FROM nginx:stable-alpine

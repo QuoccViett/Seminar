@@ -34,6 +34,7 @@ export function selfSummary(evaluationId: string, maxTotalScore: Prisma.Decimal,
   const leafIds = new Set(leaves.map((leaf) => leaf.id));
   const selected = scores.filter((score) => leafIds.has(score.criterionId));
   const total = selected.reduce((sum, score) => sum.add(score.selfScore ?? 0), new Prisma.Decimal(0));
+  const scoredCount = selected.filter((score) => score.selfScore !== null).length;
   const threshold = [...thresholds].sort((a, b) => b.minPercent.comparedTo(a.minPercent)).find((item) => {
     const comparison = total.mul(100).comparedTo(item.minPercent.mul(maxTotalScore));
     return item.minExclusive ? comparison > 0 : comparison >= 0;
@@ -42,6 +43,7 @@ export function selfSummary(evaluationId: string, maxTotalScore: Prisma.Decimal,
     evaluationId, selfTotal: total.toNumber(), maxTotalScore: maxTotalScore.toNumber(),
     selfPercent: maxTotalScore.gt(0) ? total.mul(100).div(maxTotalScore).toDecimalPlaces(2).toNumber() : 0,
     suggestedRating: threshold?.rating ?? null, ratingLabel: threshold?.label ?? null, ratingColor: threshold?.color ?? null,
-    scoredCount: selected.filter((score) => score.selfScore !== null).length, leafCount: leaves.length,
+    scoredCount, leafCount: leaves.length,
+    progressPercent: leaves.length ? new Prisma.Decimal(scoredCount).mul(100).div(leaves.length).toDecimalPlaces(2).toNumber() : 0,
   };
 }
