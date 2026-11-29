@@ -83,6 +83,7 @@ test("tổng quan chỉ lấy hồ sơ đã chốt cho điểm chính thức và
   assert.equal(result.supplementPendingCount, 1);
   assert.equal(result.progressPercent, 70);
   assert.equal(result.finalizedCount, 2);
+  assert.equal(result.finalizedProgressPercent, 20);
   assert.equal(result.notFinalizedCount, 8);
   assert.deepEqual(result.officialResults, {
     totalFinalScore: 510,
@@ -114,6 +115,7 @@ test("sáu trạng thái thuộc đúng ba nhóm tiến độ và không đếm 
   assert.equal(result.submittedCount + result.notSubmittedCount + result.supplementPendingCount, result.totalUnits);
   assert.equal(result.progressPercent, 66.67);
   assert.equal(result.finalizedCount, 1);
+  assert.equal(result.finalizedProgressPercent, 16.67);
   assert.equal(result.notFinalizedCount, 5);
 });
 
@@ -315,6 +317,7 @@ test("bảng xếp hạng và tổng quan trả kết quả rỗng khi kỳ chư
   const overview = await service.getOverview(period.id);
   assert.equal(overview.progressPercent, 0);
   assert.equal(overview.totalUnits, 0);
+  assert.equal(overview.finalizedProgressPercent, 0);
   assert.deepEqual(overview.scoreDistribution.buckets.map((bucket) => bucket.count), [0, 0, 0, 0]);
 });
 

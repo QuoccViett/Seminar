@@ -4,6 +4,29 @@
 
 .summaryCard { height: 100%; }
 
+.finalizationCard { height: 100%; display: flex; flex-direction: column; }
+.finalizationCard :global(.ant-card-body) { flex: 1; display: flex; align-items: center; justify-content: center; }
+.finalizationContent { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding-block: 16px; text-align: center; }
+.overviewRight { display: flex; flex-direction: column; gap: 16px; }
+.statusGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.statusGrid :global(.ant-tag) { width: 100%; margin: 0; padding: 8px 10px; white-space: normal; text-align: center; }
+.resultDescription { margin-bottom: 20px !important; }
+.officialStats { text-align: center; }
+.distributionColumn { display: flex; }
+.distributionCard { width: 100%; display: flex; flex-direction: column; }
+.distributionCard :global(.ant-card-body) { flex: 1; display: flex; flex-direction: column; }
+.distributionCount { margin-bottom: 24px !important; }
+.distributionList { display: grid; grid-auto-rows: 1fr; gap: 20px; flex: 1; }
+.bucketRow { min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.bucketLabel { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ratingRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; min-height: 64px; border-radius: 8px; background: var(--app-neutral); }
+.ratingRow :global(.ant-tag) { margin: 0; white-space: normal; }
+
+@media (max-width: 700px) {
+  .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bucketLabel, .ratingRow { flex-wrap: wrap; gap: 8px; }
+}
+
 .summaryContent {
   display: flex;
   align-items: center;

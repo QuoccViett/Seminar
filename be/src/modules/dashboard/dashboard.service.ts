@@ -75,6 +75,7 @@ export class DashboardService {
       supplementPendingCount,
       progressPercent: this.calculatePercent(submittedCount, totalUnits),
       finalizedCount,
+      finalizedProgressPercent: this.calculatePercent(finalizedCount, totalUnits),
       notFinalizedCount: totalUnits - finalizedCount,
       officialResults: {
         totalFinalScore: toApiNumber(officialResults._sum.finalScore) ?? 0,

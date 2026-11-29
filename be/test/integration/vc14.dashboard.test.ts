@@ -5,7 +5,7 @@ import { createVc12Harness } from "./vc12-support.js";
 interface DashboardResponse {
   total: number; page: number; pageSize: number;
   periodId: string; totalUnits: number; submittedCount: number; notSubmittedCount: number; supplementPendingCount: number;
-  progressPercent: number; finalizedCount: number; statusCounts: Record<string, number>;
+  progressPercent: number; finalizedProgressPercent: number; finalizedCount: number; statusCounts: Record<string, number>;
   items: { criterionId: string; evaluationId: string; rank: number | string; scoreRank: number | string; suggestedRating: string | null; ratingLabel: string | null; isFinal: boolean; unitsDeducted: number; totalPointsDeducted: number; pointsDeducted: number }[];
   buckets: { count: number }[]; officialResults: { totalFinalScore: number };
 }
@@ -51,6 +51,7 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal(overview.status, 200); assert.equal(overview.cache, "no-store");
     assert.equal(overview.body.totalUnits, 3); assert.equal(overview.body.submittedCount, 3);
     assert.equal(overview.body.finalizedCount, 2); assert.equal(overview.body.officialResults.totalFinalScore, 130);
+    assert.equal(overview.body.finalizedProgressPercent, 66.67);
     assert.equal(Object.values(overview.body.statusCounts).reduce((sum, count) => sum + count, 0), overview.body.totalUnits);
     const ranking = await get(path("/leaderboard") + "&limit=2");
     assert.equal(ranking.status, 200); assert.equal(ranking.body.totalUnits, 3); assert.equal(ranking.body.items.length, 2);
@@ -82,7 +83,9 @@ test("VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL", asy
     assert.equal((await get(`admin/dashboard/criteria-deductions/${sample.leaf1}?periodId=${sample.periodId}`, sample.records[0].token)).status, 403);
     // Đã làm nóng cache, use-case finalize phải xóa version ngay dù harness không cài HTTP middleware.
     assert.equal((await h.request("POST", `admin/evaluations/${sample.records[2].evaluationId}/finalize`, h.adminToken, {})).status, 200);
-    assert.equal((await get(path())).body.finalizedCount, 3);
+    const fullyFinalized = await get(path());
+    assert.equal(fullyFinalized.body.finalizedCount, 3);
+    assert.equal(fullyFinalized.body.finalizedProgressPercent, 100);
   } finally {
     await h.app.close();
   }

@@ -70,11 +70,19 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--app-primary); o
 .records-page > .ant-space-item { min-width: 0; }
 .records-toolbar { padding-block: 4px; }
 .review-card .ant-card-body { padding: 28px; }
-.review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: top; }
-.review-table .ant-table-tbody > tr > td { text-align: left !important; }
+.review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: middle; }
+.review-table .ant-table-tbody > tr > td { text-align: center !important; }
+.review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .review-table .ant-input-number { width: 140px; }
-.review-table .ant-space-vertical { width: 100%; }
-.review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-table .ant-input-number-input { text-align: center; }
+.review-table .ant-space-vertical { width: 100%; align-items: center; }
+.review-table .ant-space-vertical > .ant-space-item { width: 100%; }
+.review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; }
+.review-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%; }
+.review-action-grid > .ant-btn, .review-action-grid > .ant-picker { width: 100%; min-width: 0; }
+.review-action-grid > .ant-btn { height: auto; min-height: 36px; white-space: normal; }
+@media (max-width: 1100px) { .review-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .review-action-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .review-card .ant-card-body { padding: 16px; }
   /* Giữ ô nhập dễ đọc trên mobile khi tăng cỡ chữ chung */

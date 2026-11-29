@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
  */
 test("dashboard dùng số liệu API và đánh dấu thứ hạng chưa chốt", async () => {
   evaluationPeriodService.getEvaluationPeriods.mockResolvedValue({ items: [{ id: "period-uuid", name: "Kỳ kiểm thử", year: 2026, publishedAt: "2026-01-01" }] });
-  dashboardService.getDashboardStats.mockResolvedValue({ totalUnits: 1, submittedCount: 1, notSubmittedCount: 0, supplementPendingCount: 0, finalizedCount: 0, progressPercent: 100, statusCounts: { PENDING_REVIEW: 1 }, officialResults: { totalFinalScore: 0, averageFinalScore: 0, averageFinalPercent: 0 } });
+  dashboardService.getDashboardStats.mockResolvedValue({ totalUnits: 1, submittedCount: 1, notSubmittedCount: 0, supplementPendingCount: 0, finalizedCount: 0, finalizedProgressPercent: 0, progressPercent: 100, statusCounts: { PENDING_REVIEW: 1 }, officialResults: { totalFinalScore: 0, averageFinalScore: 0, averageFinalPercent: 0 } });
   dashboardService.getLeaderboard.mockResolvedValue({ totalUnits: 3, items: [
     { evaluationId: "eval-uuid", rank: 1, unitName: "Đơn vị API", selfTotal: 80, currentTotal: 80, ratingLabel: "Tốt", ratingColor: "#123456", isFinal: false, status: "PENDING_REVIEW" },
     { evaluationId: "eval-light", rank: 2, unitName: "Đơn vị màu sáng", ratingLabel: "Nhãn kỳ riêng", ratingColor: "#FFF4DA", isFinal: true, status: "FINALIZED" },
@@ -35,6 +35,7 @@ test("dashboard dùng số liệu API và đánh dấu thứ hạng chưa chốt
   expect(screen.getByText("Chưa xếp loại")).toHaveClass("ant-tag");
   expect(screen.getByText("Chưa xếp loại").style.backgroundColor).toBe("");
   await waitFor(() => expect(dashboardService.getLeaderboard).toHaveBeenCalledWith("period-uuid", 1));
+  expect(screen.getByLabelText("Tiến độ chốt hồ sơ")).toHaveAttribute("aria-valuenow", "0");
 });
 
 /** Kỳ rỗng và lỗi mạng là hai trạng thái khác nhau, không được hiển thị số 0 như dữ liệu thật */

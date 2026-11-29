@@ -108,6 +108,9 @@ export class DashboardOverviewDto {
   @ApiProperty({ example: 22, type: Number })
   notFinalizedCount!: number;
 
+  @ApiProperty({ example: 35.29, type: Number, description: "Tỷ lệ hồ sơ đã chốt trên tổng hồ sơ trong kỳ" })
+  finalizedProgressPercent!: number;
+
   @ApiProperty({ type: () => OfficialResultsDto })
   officialResults!: OfficialResultsDto;
 
