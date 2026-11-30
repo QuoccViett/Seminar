@@ -3,7 +3,7 @@ x-runtime-security: &runtime-security
   read_only: true
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
-  tmpfs: [/tmp:rw,noexec,nosuid,size=128m,mode=1777]
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=128m,mode=1777"]
   pids_limit: 256
   logging:
     driver: json-file
