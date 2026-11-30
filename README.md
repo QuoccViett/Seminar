@@ -4,7 +4,7 @@
 
 **Bàn giao demo miễn phí 30/11/2026:** đọc [TaiLieu](../../TaiLieu/README.md) để xem kiến trúc API + BullMQ consumer chung backend, cấu hình Render/Vercel, bảo mật áp dụng và kết quả kiểm tra mới nhất.
 
-**Cấu hình demo hiện tại:** `MFA_ENABLED=false` tạm tắt xác thực hai bước để thuận tiện trình diễn. Mã nguồn, khóa và dữ liệu đăng ký MFA được giữ để có thể bật lại sau khi thống nhất yêu cầu. Xem [ghi chú cấu hình MFA](../../TaiLieu/TAM_TAT_MFA_DEMO_2026-11-30.md).
+**Cấu hình MFA:** `MFA_ENABLED=true`, `MFA_REQUIRED_ROLES=ADMIN`. Quản trị viên cần thiết lập xác thực hai bước trước khi sử dụng nghiệp vụ; tài khoản đã đăng ký xác minh bằng OTP hoặc mã khôi phục khi đăng nhập. Khi cập nhật bản demo đã tạm tắt MFA, cần đặt lại biến trên Render và khởi động lại backend; giữ nguyên khóa mã hóa. Xem [trạng thái cấu hình MFA](../../TaiLieu/TAM_TAT_MFA_DEMO_2026-11-30.md).
 
 ## Luồng nghiệp vụ
 

@@ -31,7 +31,7 @@ services:
       - key: MFA_REQUIRED_ROLES
         value: ADMIN
       - key: MFA_ENABLED
-        value: "false"
+        value: "true"
       - key: MFA_ENCRYPTION_KEY
         sync: false
       - key: WEB_ORIGINS

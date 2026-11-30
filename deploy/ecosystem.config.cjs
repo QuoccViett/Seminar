@@ -10,6 +10,6 @@ module.exports = {
     instances: Number(process.env.WEB_CONCURRENCY || 2),
     kill_timeout: 60000,
     max_memory_restart: "600M",
-    env: { NODE_ENV: "production", UV_THREADPOOL_SIZE: "8", BACKGROUND_JOBS_ENABLED: "false", BACKGROUND_QUEUE_ENABLED: "true", BACKGROUND_WORKER_MODE: "embedded", MFA_ENABLED: process.env.MFA_ENABLED || "false" },
+    env: { NODE_ENV: "production", UV_THREADPOOL_SIZE: "8", BACKGROUND_JOBS_ENABLED: "false", BACKGROUND_QUEUE_ENABLED: "true", BACKGROUND_WORKER_MODE: "embedded", MFA_ENABLED: process.env.MFA_ENABLED || "true" },
   }],
 };
