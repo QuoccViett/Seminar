@@ -15,6 +15,7 @@ services:
       SMTP_AUTH_REQUIRED: false
       SMTP_ALLOW_INSECURE_LOCAL: true
   worker:
+    networks: !reset []
     network_mode: service:backend
     environment:
       SMTP_AUTH_REQUIRED: false

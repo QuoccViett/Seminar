@@ -18,13 +18,13 @@ Cập nhật ngày 30/11/2026. Bảng dưới mô tả kiểm soát có trong m�
 | Kho local production | Chỉ nhận kho mã hóa hoặc Supabase, không nhận local plaintext. Local demo hiện giữ AES-256-GCM cho evidence/report với khóa riêng và AAD. | [Report storage](../be/src/modules/exports/report-storage.service.ts), [sealed data](../be/src/common/security/sealed-data.ts) |
 | Bí mật và log | Kiểm cấu hình lúc khởi động; `.env` không commit. HTTP log chỉ giữ request ID/phương thức/trạng thái/thời gian, không ghi URL, header hay body. | [Environment](../be/src/config/env.validation.ts), [HTTP logging](../be/src/common/middleware/http-logging.middleware.ts) |
 | Cấu hình production | Bắt Redis, MFA, HTTPS origins; tắt Swagger/demo tools; không dùng JWT secret mẫu. | [Environment](../be/src/config/env.validation.ts) |
-| Container local | Chạy non-root, filesystem chỉ đọc, drop capabilities, no-new-privileges; DB/Redis ở mạng private và không publish cổng. | [Compose](../deploy/compose.yml), [Dockerfile](../be/Dockerfile) |
+| Container local | API/frontend chạy non-root, filesystem chỉ đọc, drop capabilities, no-new-privileges; DB/Redis ở mạng private và không publish cổng. | [Compose](../deploy/compose.yml), [Dockerfile](../be/Dockerfile) |
 
 ## Phạm vi của bản demo
 
 Ứng dụng tự thực hiện xác thực, phân quyền và các kiểm soát ở bảng trên. Redis/BullMQ phục vụ phiên, cache và điều phối công việc; BullMQ không phải cơ chế quét virus hoặc bảo vệ toàn bộ website.
 
-Demo miễn phí không bật quét virus. Kiểm định tệp và bucket private không chứng minh tệp sạch mã độc. Không mô tả ClamAV, WAF chuyên dụng, SIEM, backup cloud tự động hoặc Redis persistence như các dịch vụ đang hoạt động trong bản public khi chưa triển khai/xác minh chúng.
+Demo miễn phí không bật quét virus. Kiểm định tệp và bucket private không chứng minh tệp sạch mã độc. Báo cáo chỉ ghi các cơ chế trong bảng theo đúng phạm vi đã kiểm tra.
 
 Render Free ngủ và Redis Free không lưu bền; xem [giới hạn vận hành](./DEPLOY_VERCEL_RENDER.md). Đây là demo học phần, kết quả kiểm thử không phải chứng nhận đáp ứng tiêu chuẩn an toàn thông tin của cơ quan nhà nước.
 

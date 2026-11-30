@@ -58,6 +58,7 @@ test("một backend HTTP tự chạy BullMQ, tạo/tải báo cáo và drain tr�
     await t.test("shutdown chờ job đang chạy và giữ DB mở đến lúc hoàn tất", async () => {
       const processors = h.app.get<JobProcessors>(ProcessorsToken);
       const original = processors.process.bind(processors);
+      let databaseAvailable = false;
       let release!: () => void; let started!: () => void;
       const hold = new Promise<void>(resolve => { release = resolve; });
       const active = new Promise<void>(resolve => { started = resolve; });
@@ -65,6 +66,7 @@ test("một backend HTTP tự chạy BullMQ, tạo/tải báo cáo và drain tr�
         if (args[1].name !== "embedded-shutdown-test") return original(...args);
         started(); await hold;
         await h.prisma.$queryRaw`SELECT 1`;
+        databaseAvailable = true;
         return { databaseAvailable: true };
       });
       await jobs.queue("maintenance").add("embedded-shutdown-test", {});
@@ -73,6 +75,7 @@ test("một backend HTTP tự chạy BullMQ, tạo/tải báo cáo và drain tr�
       const closing = h.app.close().then(() => { finished = true; closed = true; });
       try { await sleep(50); assert.equal(finished, false); }
       finally { release(); await closing; }
+      assert.equal(databaseAvailable, true, "job vẫn truy vấn DB thành công trong lúc shutdown");
       assert.equal(runner.getStatus(), "stopped");
       assert.ok(runner.workers.every(worker => !worker.isRunning()));
     });
