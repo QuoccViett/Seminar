@@ -72,7 +72,8 @@ export class AuthService {
    */
   private async createTokenPair(user: SafeUser & { passwordHash: string }, sid: string, force: boolean, ip?: string) {
     const now = new Date();
-    const refreshToken = randomBytes(48).toString("base64url");
+    // Ràng buộc phiên cấp khi tắt MFA vào hash token để bật lại không tự nâng quyền xác minh.
+    const refreshToken = `${this.config?.get<boolean>("MFA_ENABLED") === false ? "mfa-off." : ""}${randomBytes(48).toString("base64url")}`;
     const accessToken = await this.signAccessToken(user, sid);
     await this.prisma.$transaction(async (tx) => {
       // Khóa và kiểm tra phiên bản cùng hash để không cấp phiên theo mật khẩu vừa bị đặt lại
@@ -121,6 +122,7 @@ export class AuthService {
    */
   async refresh(body: { refreshToken?: unknown } | null | undefined) {
     const token = requireRefreshToken(body);
+    if (this.config?.get<boolean>("MFA_ENABLED") !== false && token.startsWith("mfa-off.")) throw invalidRefreshToken();
     const now = new Date();
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash: hashRefreshToken(token) }, select: { id: true, userId: true, sessionId: true, expiresAt: true, revokedAt: true } });
     if (!stored || !stored.sessionId || stored.expiresAt <= now) throw invalidRefreshToken();
