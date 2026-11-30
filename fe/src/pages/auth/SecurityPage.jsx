@@ -14,6 +14,11 @@ export default function SecurityPage() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
+  if (user?.mfaAvailable === false) return <div className={styles.container}><Card className={styles.card}>
+    <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
+    <Alert type="info" showIcon title="Xác thực hai bước đang tạm tắt" description="Bạn có thể đăng nhập bằng tên đăng nhập và mật khẩu." />
+    <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Quay lại</Button>
+  </Card></div>;
 
   const perform = async action => {
     setBusy(true);

@@ -2,7 +2,9 @@
 
 Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; MSW chỉ được nạp trong kiểm thử tự động.
 
-**Bàn giao demo miễn phí 30/11/2026:** đọc [TaiLieu](./TaiLieu/README.md) để xem kiến trúc API + BullMQ consumer chung backend, cấu hình Render/Vercel, bảo mật áp dụng và kết quả kiểm tra mới nhất.
+**Bàn giao demo miễn phí 30/11/2026:** đọc [TaiLieu](../../TaiLieu/README.md) để xem kiến trúc API + BullMQ consumer chung backend, cấu hình Render/Vercel, bảo mật áp dụng và kết quả kiểm tra mới nhất.
+
+**Cấu hình demo hiện tại:** `MFA_ENABLED=false` tạm tắt xác thực hai bước để thuận tiện trình diễn. Mã nguồn, khóa và dữ liệu đăng ký MFA được giữ để có thể bật lại sau khi thống nhất yêu cầu. Xem [ghi chú cấu hình MFA](../../TaiLieu/TAM_TAT_MFA_DEMO_2026-11-30.md).
 
 ## Luồng nghiệp vụ
 
@@ -230,7 +232,7 @@ Chạy tay workflow `CI Checks` trên nhánh cần kiểm, chọn `load_test=tru
 
 ## Phase 3: BullMQ, worker và cronjob
 
-Có `REDIS_URL` và `BACKGROUND_QUEUE_ENABLED=true`, API đưa báo cáo vào BullMQ. Mặc định `BACKGROUND_WORKER_MODE=embedded`: module/service consumer chạy ngay trong backend, dùng chung Prisma và storage; chỉ cần `npm run build` rồi `npm start`, hoặc một lệnh Docker Compose. Không Redis hoặc tắt queue thì giữ xử lý inline và timer cũ khi `BACKGROUND_JOBS_ENABLED=true`. Chế độ tách riêng chỉ dùng khi chủ động đặt API `BACKGROUND_WORKER_MODE=external` và chạy `npm run start:worker` với cùng DB, Redis, prefix và storage. Render Free dùng embedded, không cần Render Background Worker. Xem [hướng dẫn hiện hành](./TaiLieu/DEPLOY_VERCEL_RENDER.md).
+Có `REDIS_URL` và `BACKGROUND_QUEUE_ENABLED=true`, API đưa báo cáo vào BullMQ. Mặc định `BACKGROUND_WORKER_MODE=embedded`: module/service consumer chạy ngay trong backend, dùng chung Prisma và storage; chỉ cần `npm run build` rồi `npm start`, hoặc một lệnh Docker Compose. Không Redis hoặc tắt queue thì giữ xử lý inline và timer cũ khi `BACKGROUND_JOBS_ENABLED=true`. Chế độ tách riêng chỉ dùng khi chủ động đặt API `BACKGROUND_WORKER_MODE=external` và chạy `npm run start:worker` với cùng DB, Redis, prefix và storage. Render Free dùng embedded, không cần Render Background Worker. Xem [hướng dẫn hiện hành](../../TaiLieu/DEPLOY_VERCEL_RENDER.md).
 
 ```mermaid
 flowchart LR

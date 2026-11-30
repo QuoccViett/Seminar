@@ -43,6 +43,7 @@ export const envValidationSchema = Joi.object({
     is: "production", then: Joi.string().min(6).required(), otherwise: Joi.string().min(6).default("123456"),
   }),
   CREDENTIALS_ENCRYPTION_KEY: Joi.string().allow("").optional(),
+  MFA_ENABLED: Joi.boolean().default(true),
   MFA_REQUIRED_ROLES: Joi.when("NODE_ENV", { is: "production", then: Joi.string().valid("ADMIN", "ADMIN,UNIT").default("ADMIN"), otherwise: Joi.string().pattern(/^(?:ADMIN|UNIT|ADMIN,UNIT)?$/).allow("").default("") }),
   MFA_ENCRYPTION_KEY: Joi.string().allow("").optional(),
   STORAGE_ENCRYPTION_KEY: Joi.string().allow("").optional(),
@@ -131,7 +132,7 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
   if (normalized.STORAGE_ENABLED && normalized.STORAGE_PROVIDER === "supabase" && (!normalized.SUPABASE_URL || !normalized.SUPABASE_KEY)) throw new Error("Cần cấu hình SUPABASE_URL và SUPABASE_KEY khi bật kho Supabase");
   if (normalized.REPORT_EXPORT_PROVIDER === "supabase" && (!normalized.SUPABASE_URL || !normalized.SUPABASE_KEY)) throw new Error("Cần cấu hình SUPABASE_URL và SUPABASE_KEY cho kho báo cáo Supabase");
   if (normalized.STORAGE_ENABLED && normalized.NODE_ENV === "production" && normalized.STORAGE_PROVIDER === "local") throw new Error("Production cần kho Supabase private hoặc encrypted-local, không nhận kho plaintext");
-  if (normalized.NODE_ENV === "production" && !normalized.MFA_ENCRYPTION_KEY) throw new Error("Production yêu cầu MFA_ENCRYPTION_KEY riêng cho xác thực hai bước");
+  if (normalized.NODE_ENV === "production" && normalized.MFA_ENABLED && !normalized.MFA_ENCRYPTION_KEY) throw new Error("Production yêu cầu MFA_ENCRYPTION_KEY riêng khi bật xác thực hai bước");
   if ((normalized.STORAGE_ENABLED && normalized.STORAGE_PROVIDER === "encrypted-local" || normalized.REPORT_EXPORT_PROVIDER === "encrypted-local") && !normalized.STORAGE_ENCRYPTION_KEY) throw new Error("Kho mã hóa yêu cầu STORAGE_ENCRYPTION_KEY");
   // Scanner là tích hợp tùy chọn. Khi bật vẫn fail-closed; demo miễn phí dùng kiểm định tệp và kho private.
   if (normalized.MALWARE_SCAN_ENABLED && !normalized.CLAMAV_HOST) throw new Error("Quét mã độc yêu cầu CLAMAV_HOST trên mạng riêng");

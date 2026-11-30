@@ -24,13 +24,18 @@ export class MfaService {
     @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
-  private required(role: string): boolean { return String(this.config.get("MFA_REQUIRED_ROLES") ?? "").split(",").includes(role); }
+  private isEnabled(): boolean { return this.config.get<boolean>("MFA_ENABLED") !== false; }
+  private assertEnabled(): void {
+    if (!this.isEnabled()) throw new ForbiddenException({ code: "MFA_DISABLED", message: "Xác thực hai bước đang tạm tắt." });
+  }
+  private required(role: string): boolean { return this.isEnabled() && String(this.config.get("MFA_REQUIRED_ROLES") ?? "").split(",").includes(role); }
   private encrypt(secret: string, userId: string): string { return sealData(Buffer.from(secret), this.config.getOrThrow<string>("MFA_ENCRYPTION_KEY"), `mfa:${userId}`).toString("base64"); }
   private decrypt(secret: string, userId: string): string { return openSealedData(Buffer.from(secret, "base64"), this.config.getOrThrow<string>("MFA_ENCRYPTION_KEY"), `mfa:${userId}`).toString(); }
 
   async status(user: Identity) {
+    if (!this.isEnabled()) return { mfaAvailable: false, mfaEnabled: false, mfaRequired: false, mfaEnrollmentRequired: false };
     const row = await this.prisma.userMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
-    return { mfaEnabled: !!row?.enabledAt, mfaRequired: this.required(user.role), mfaEnrollmentRequired: this.required(user.role) && !row?.enabledAt };
+    return { mfaAvailable: true, mfaEnabled: !!row?.enabledAt, mfaRequired: this.required(user.role), mfaEnrollmentRequired: this.required(user.role) && !row?.enabledAt };
   }
 
   async assertAuthorized(user: Identity, allowEnrollment: boolean, verified?: unknown): Promise<void> {
@@ -66,6 +71,7 @@ export class MfaService {
       await this.lockUser(tx, user.id);
       const current = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { credentialVersion: true } });
       if (current.credentialVersion !== user.credentialVersion) return "changed";
+      if (!this.isEnabled()) { await claimSession?.(); return "ok"; }
       const row = await tx.userMfa.findUnique({ where: { userId: user.id } });
       if (!row?.enabledAt) { await claimSession?.(); return "ok"; }
       if (typeof code !== "string" || !code) return "required";
@@ -84,6 +90,7 @@ export class MfaService {
   }
 
   async setup(id: string, password: string, proof?: string) {
+    this.assertEnabled();
     const user = await this.checkPassword(id, password);
     const secret = newTotpSecret(); const encrypted = this.encrypt(secret, id);
     await this.prisma.$transaction(async tx => {
@@ -101,6 +108,7 @@ export class MfaService {
   }
 
   async enable(id: string, code: string, sid?: string) {
+    this.assertEnabled();
     const codes = Array.from({ length: 10 }, () => randomBytes(16).toString("base64url"));
     await this.prisma.$transaction(async tx => {
       await this.lockUser(tx, id);
@@ -116,6 +124,7 @@ export class MfaService {
   }
 
   async disable(user: Identity, password: string, code: string) {
+    this.assertEnabled();
     // ADMIN bắt buộc MFA chỉ có thể thay thiết bị qua quy trình quản trị ngoài phiên này.
     if (this.required(user.role)) throw new ForbiddenException({ code: "MFA_REQUIRED_BY_POLICY", message: "Chính sách yêu cầu tài khoản này luôn bật xác thực hai bước." });
     const before = await this.checkPassword(user.id, password);

@@ -81,7 +81,7 @@ export default function AdminLayout() {
   const userMenu = {
     items: [
       { key: "password", label: "Đổi mật khẩu", onClick: () => navigate("/change-password") },
-      { key: "security", label: "Xác thực hai bước", onClick: () => navigate("/security") },
+      ...(user?.mfaAvailable === false ? [] : [{ key: "security", label: "Xác thực hai bước", onClick: () => navigate("/security") }]),
       { key: "logout", icon: <LogoutOutlined />, label: "Đăng xuất", onClick: () => logout() },
     ],
   };
