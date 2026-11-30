@@ -72,7 +72,7 @@ try {
     docker("cp", `${backend}:/app/.private-storage`, resolve(verification, "local-files"));
     if (JSON.stringify(filesSnapshot(verification)) !== JSON.stringify(manifest.files)) throw new Error("Checksum tệp restore không khớp");
     compose("start", "backend");
-    compose("exec", "-T", "-u", "root", "backend", "chown", "-R", "node:node", "/app/storage", "/app/.private-storage");
+    compose("run", "--rm", "--no-deps", "--user", "root", "--cap-add", "CHOWN", "backend", "chown", "-R", "node:node", "/app/storage", "/app/.private-storage");
     compose("up", "-d", "worker");
     compose("up", "-d", "--wait", "proxy");
     writeFileSync(resolve(directory, `restore-${project}.json`), JSON.stringify({ project, verifiedAt: new Date().toISOString(), tablesMatch: true, fileHashesMatch: true, localVolumesRestored: true }, null, 2));

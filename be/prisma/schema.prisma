@@ -89,7 +89,7 @@ model UserMfa {
   enabledAt        DateTime? @map("enabled_at") @db.Timestamp(6)
   lastUsedStep     Int       @default(-1) @map("last_used_step")
   recoveryHashes   String[]  @default([]) @map("recovery_hashes")
-  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("user_mfa")
 }

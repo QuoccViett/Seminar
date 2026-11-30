@@ -1,5 +1,5 @@
 CREATE TABLE "user_mfa" (
-  "user_id" UUID NOT NULL PRIMARY KEY REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "user_id" UUID NOT NULL PRIMARY KEY REFERENCES "users"("id") ON DELETE NO ACTION ON UPDATE NO ACTION,
   "secret_ciphertext" TEXT,
   "pending_secret" TEXT,
   "pending_expires_at" TIMESTAMP(6),

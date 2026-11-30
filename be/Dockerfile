@@ -16,8 +16,6 @@ FROM build AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:22-bookworm-slim AS runtime
-ARG BUILD_REVISION=unknown
-LABEL org.opencontainers.image.revision=$BUILD_REVISION
 ENV NODE_ENV=production TZ=UTC UV_THREADPOOL_SIZE=8
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -27,6 +25,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/assets ./assets
 COPY be/scripts/migrate-private-storage.mjs ./scripts/migrate-private-storage.mjs
 RUN mkdir -p storage/report-exports .private-storage && chown node:node storage storage/report-exports .private-storage
+ARG BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$BUILD_REVISION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=5 CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
