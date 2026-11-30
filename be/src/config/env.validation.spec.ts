@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { validateEnvironment } from "./env.validation.js";
+
+const production = {
+  NODE_ENV: "production", DATABASE_URL: "postgresql://localhost/test",
+  JWT_SECRET: "a".repeat(64), INITIAL_ACCOUNT_PASSWORD: "test-only-password-2026",
+  WEB_ORIGINS: "https://demo.example.test", PUBLIC_APP_URL: "https://demo.example.test",
+  REDIS_URL: "redis://localhost:6379",
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+  STORAGE_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString("base64"),
+};
+
+test("production bắt buộc kiểm phiên và từ chối fail-open", () => {
+  const result = validateEnvironment(production);
+  assert.equal(result.SESSION_FAIL_OPEN, false);
+  assert.equal(result.SINGLE_SESSION_ENABLED, true);
+  assert.throws(() => validateEnvironment({ ...production, SESSION_FAIL_OPEN: true }), /SESSION_FAIL_OPEN/);
+  assert.throws(() => validateEnvironment({ ...production, SINGLE_SESSION_ENABLED: false }), /SINGLE_SESSION_ENABLED/);
+});
+
+test("production chặn thiếu Redis/MFA, kho plaintext và upload chưa quét mã độc", () => {
+  assert.throws(() => validateEnvironment({ ...production, REDIS_URL: "" }), /REDIS_URL/);
+  assert.throws(() => validateEnvironment({ ...production, MFA_ENCRYPTION_KEY: "" }), /MFA_ENCRYPTION_KEY/);
+  assert.throws(() => validateEnvironment({ ...production, MFA_REQUIRED_ROLES: "" }), /MFA_REQUIRED_ROLES/);
+  assert.throws(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "local" }), /plaintext/);
+  assert.throws(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "encrypted-local" }), /MALWARE_SCAN_ENABLED/);
+  assert.doesNotThrow(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "encrypted-local", MALWARE_SCAN_ENABLED: true, CLAMAV_HOST: "clamav" }));
+  assert.throws(() => validateEnvironment({ ...production, STORAGE_ENCRYPTION_KEY: production.MFA_ENCRYPTION_KEY }), /độc lập/);
+});
+
+test("SameSite None chỉ hợp lệ với cấu hình HTTPS production", () => {
+  assert.doesNotThrow(() => validateEnvironment({ ...production, BROWSER_COOKIE_SAME_SITE: "none" }));
+  assert.throws(() => validateEnvironment({ ...production, NODE_ENV: "development", BROWSER_COOKIE_SAME_SITE: "none" }), /SameSite/);
+});

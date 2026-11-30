@@ -2,6 +2,25 @@ import { expect, test } from "vitest";
 import apiClient from "./apiClient";
 import { unwrapResponse, normalizeError } from "./apiClient";
 import { uploadEvidenceBytes } from "./evidenceService";
+import { vi } from "vitest";
+import { setSession, getAccessToken, getRefreshToken, getSessionKey, clearSession } from "./session";
+
+test("cookie session không lưu token vào Web Storage và refresh dùng cookie", async () => {
+  const { default: axios } = await import("axios");
+  const { refreshSession } = await import("./apiClient");
+  setSession({ accessToken: "memory-access", refreshCookie: true, user: { id: "cookie-user" } });
+  const post = vi.spyOn(axios, "post").mockResolvedValue({ data: { accessToken: "rotated-access", refreshCookie: true, user: { id: "cookie-user" } } });
+  try {
+    expect(getAccessToken()).toBe("memory-access");
+    expect(getRefreshToken()).toBeNull();
+    expect(sessionStorage.getItem("accessToken")).toBeNull();
+    expect(sessionStorage.getItem("refreshToken")).toBeNull();
+    expect(getSessionKey()).toBeTruthy();
+    await refreshSession();
+    expect(post).toHaveBeenCalledWith(expect.stringContaining("/auth/refresh"), {}, expect.objectContaining({ withCredentials: true, headers: { "X-Browser-Session": "1" } }));
+    expect(getAccessToken()).toBe("rotated-access");
+  } finally { post.mockRestore(); clearSession(); }
+});
 
 /** Adapter không được làm mất tổng/trang khi backend trả danh sách trực tiếp hoặc envelope */
 test("giữ pagination qua mọi shape danh sách được hỗ trợ", () => {

@@ -1,7 +1,7 @@
 import axios from "axios";
 import apiClient, { normalizeError } from "./apiClient";
 
-const backend = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+const backend = (import.meta.env.VITE_API_URL ?? "http://localhost:3000") || window.location.origin;
 
 /** Nối URL tương đối do backend ký vào origin API đã cấu hình, không suy ra từ origin trang FE */
 function signedAddress(path) { return new URL(path, backend).href; }

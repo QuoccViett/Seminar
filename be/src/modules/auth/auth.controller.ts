@@ -7,6 +7,9 @@ import {
   Inject,
   Ip,
   Post,
+  Optional,
+  Req,
+  Res,
   SetMetadata,
   UseGuards,
 } from "@nestjs/common";
@@ -23,6 +26,8 @@ import { AuthService } from "./auth.service.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { RefreshTokenDto } from "./dto/refresh-token.dto.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
+import type { Request, Response } from "express";
+import { BrowserSessionService } from "./browser-session.service.js";
 
 @ApiTags("Auth")
 @Controller("api/v1/auth")
@@ -30,6 +35,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService)
     private readonly authService: AuthService,
+    @Optional() @Inject(BrowserSessionService) private readonly browser?: BrowserSessionService,
   ) {}
 
   @Post("login")
@@ -37,8 +43,10 @@ export class AuthController {
   @ApiOperation({ summary: "Đăng nhập" })
   @ApiBody({ type: LoginDto })
   /** Ghi nhận địa chỉ kết nối cùng kết quả đăng nhập, không đưa mật khẩu vào audit */
-  login(@Body() body: LoginDto, @Ip() ip?: string) {
-    return this.authService.login(body, ip);
+  async login(@Body() body: LoginDto, @Ip() ip?: string, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    const pair = await this.authService.login(body, ip);
+    return this.browser ? this.browser.send(pair, request, response) : pair;
   }
 
   // Cho phép xem hồ sơ khi phiên vẫn đang yêu cầu đổi mật khẩu
@@ -64,16 +72,20 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Làm mới access token (refresh token xoay vòng)" })
   @ApiBody({ type: RefreshTokenDto })
-  refresh(@Body() body: RefreshTokenDto) {
-    return this.authService.refresh(body);
+  async refresh(@Body() body: RefreshTokenDto, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    const pair = await this.authService.refresh(this.browser ? this.browser.refreshBody(body, request) : body);
+    return this.browser ? this.browser.send(pair, request, response) : pair;
   }
 
   @Post("logout")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Đăng xuất và thu hồi refresh token" })
   @ApiBody({ type: RefreshTokenDto })
-  logout(@Body() body: RefreshTokenDto) {
-    return this.authService.logout(body);
+  async logout(@Body() body: RefreshTokenDto, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    const refreshBody = this.browser ? this.browser.refreshBody(body, request) : body;
+    const result = this.browser?.isBrowser(request) ? await this.authService.logout(refreshBody, true) : await this.authService.logout(refreshBody);
+    if (this.browser?.isBrowser(request)) this.browser.clear(response);
+    return result;
   }
 
   // Cho phép chính chủ đổi mật khẩu trước khi truy cập các nghiệp vụ khác
@@ -87,11 +99,15 @@ export class AuthController {
   /** Chuyển mật khẩu và địa chỉ kết nối cho service để đổi phiên và ghi audit
    * Chỉ guard xác thực được phép gọi đường này, service không lưu mật khẩu dạng rõ
    */
-  changePassword(
+  async changePassword(
     @GetCurrentUser() user: CurrentUser,
     @Body() body: ChangePasswordDto,
     @Ip() ip?: string,
+    @Req() request?: Request,
+    @Res({ passthrough: true }) response?: Response,
   ) {
-    return this.authService.changePassword(user, body, ip);
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    const pair = await this.authService.changePassword(user, body, ip);
+    return this.browser ? this.browser.send(pair, request, response) : pair;
   }
 }

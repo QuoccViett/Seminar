@@ -2,8 +2,22 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
+let apiOrigin = "";
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: "production-csp",
+    apply: "build",
+    configResolved(config) {
+      // Dùng giá trị Vite đã nạp từ đúng mode, gồm cả .env.production và biến môi trường CI.
+      const apiBase = config.env.VITE_API_URL ?? "http://localhost:3000";
+      apiOrigin = apiBase ? new URL(apiBase).origin : "";
+    },
+    transformIndexHtml(html) {
+      const policy = `default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${apiOrigin}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self' blob:; worker-src 'self' blob:`;
+      return { html, tags: [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: policy }, injectTo: "head-prepend" }] };
+    },
+  }],
   build: {
     rollupOptions: {
       output: {

@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { authService } from "../services/authService";
+import { refreshSession } from "../services/apiClient";
 import {
   getAccessToken,
   getRefreshToken,
   getCurrentUser,
+  getSessionKey,
   setSession,
   clearSession,
 } from "../services/session";
@@ -16,6 +18,7 @@ const AuthContext = createContext(null);
  */
 export function AuthProvider({ children }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [restoreError, setRestoreError] = useState("");
@@ -29,7 +32,7 @@ export function AuthProvider({ children }) {
 
     async function restore() {
       const accessToken = getAccessToken();
-      if (!accessToken) {
+      if (!accessToken && !getSessionKey()) {
         setLoading(false);
         return;
       }
@@ -37,19 +40,19 @@ export function AuthProvider({ children }) {
       setLoading(true); setRestoreError("");
 
       try {
+        if (!accessToken) await refreshSession();
+        if (cancelled) return;
         const fresh = await authService.getMe();
         if (cancelled) return;
         setUser(fresh);
-        setSession({
-          accessToken: getAccessToken(),
-          refreshToken: getRefreshToken(),
-          user: fresh,
-        });
+        setSession({ user: fresh });
       } catch (err) {
         if (cancelled) return;
         // Hồ sơ cache không xác nhận được quyền, lỗi mạng cho thử lại thay vì mở trang bằng role cũ
         setUser(null);
-        if (err.status !== 401) setRestoreError(err.message || "Không thể kiểm tra phiên đăng nhập, vui lòng thử lại");
+        const status = err.status ?? err.response?.status;
+        if (status === 401) clearSession();
+        else setRestoreError("Không thể kiểm tra phiên đăng nhập, vui lòng thử lại");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -78,24 +81,26 @@ export function AuthProvider({ children }) {
     const onPassword = () => { setUser((current) => current ? { ...current, mustChangePassword: true } : null); navigate("/change-password", { replace: true }); };
     window.addEventListener("auth:session", onSession);
     window.addEventListener("auth:password-required", onPassword);
-    return () => { window.removeEventListener("auth:unauthorized", onUnauthorized); window.removeEventListener("auth:session", onSession); window.removeEventListener("auth:password-required", onPassword); };
+    const onMfa = () => { setUser(current => current ? { ...current, mfaEnrollmentRequired: true } : null); navigate("/security", { replace: true }); };
+    window.addEventListener("auth:mfa-required", onMfa);
+    return () => { window.removeEventListener("auth:unauthorized", onUnauthorized); window.removeEventListener("auth:session", onSession); window.removeEventListener("auth:password-required", onPassword); window.removeEventListener("auth:mfa-required", onMfa); };
   }, [navigate]);
 
   /** Gửi credential và nhận toàn bộ cặp token/hồ sơ/TTL từ backend, thiếu dữ liệu thì từ chối phiên
    * Không dùng role nhập từ client để dựng user, sự kiện session đồng bộ các thành phần cùng tab
    */
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user || location.pathname === "/security") return undefined;
     const timer = setInterval(() => { authService.heartbeat().catch(() => {}); }, 60_000);
     return () => clearInterval(timer);
-  }, [user]);
+  }, [user, location.pathname]);
 
   const login = useCallback(async (username, password, options) => {
     const result = await authService.login(username, password, options);
     // contract login: { accessToken, refreshToken, tokenType, expiresIn, user }
-    const { accessToken, refreshToken, user: nextUser } = result ?? {};
+    const { accessToken, refreshToken, refreshCookie, user: nextUser } = result ?? {};
 
-    if (!accessToken || !refreshToken || !nextUser) {
+    if (!accessToken || (!refreshToken && !refreshCookie) || !nextUser) {
       throw {
         message: "Phản hồi đăng nhập không hợp lệ (thiếu token hoặc user).",
       };
@@ -114,7 +119,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     const refreshToken = getRefreshToken();
     try {
-      if (refreshToken) await authService.logout(refreshToken);
+      await authService.logout(refreshToken);
     } catch {
       console.warn("Không thể thu hồi phiên trên máy chủ, phiên cục bộ đã được xóa");
     } finally {
@@ -130,7 +135,7 @@ export function AuthProvider({ children }) {
    */
   const changePassword = useCallback(async (currentPassword, newPassword) => {
     const result = await authService.changePassword(currentPassword, newPassword);
-    if (!result?.accessToken || !result?.refreshToken || !result?.user) {
+    if (!result?.accessToken || (!result?.refreshToken && !result?.refreshCookie) || !result?.user) {
       throw { message: "Phản hồi đổi mật khẩu không hợp lệ." };
     }
     setSession(result);

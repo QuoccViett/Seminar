@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { disableWebPush, enableWebPush, enableWebPushWithInvitation } from "./webPush";
 import apiClient from "./apiClient";
+import { setSession, clearSession } from "./session";
 
 vi.mock("./apiClient", () => ({ default: { request: vi.fn() } }));
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); sessionStorage.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); clearSession(); sessionStorage.clear(); });
 
 /** Kiểm tra thiếu phiên được báo bằng tiếng Việt trước khi dùng API trình duyệt
  * Không cần tạo subscription hoặc gửi thông báo đến người thật
@@ -64,10 +65,10 @@ test("từ chối permission không đăng ký thiết bị", async () => {
 
 /** Hộp cấp quyền có thể mở lâu, người đổi tài khoản không được gắn nhầm thiết bị */
 test("đổi tài khoản khi đang cấp quyền không ghi subscription cho phiên mới", async () => {
-  sessionStorage.setItem("currentUser", JSON.stringify({ id: "nguoi-ban-dau" }));
+  setSession({ user: { id: "nguoi-ban-dau" } });
   const subscription = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fixture" }) };
   vi.stubGlobal("Notification", { requestPermission: vi.fn().mockImplementation(async () => {
-    sessionStorage.setItem("currentUser", JSON.stringify({ id: "nguoi-khac" }));
+    setSession({ user: { id: "nguoi-khac" } });
     return "granted";
   }) });
   vi.stubGlobal("PushManager", function PushManager() {});
@@ -90,7 +91,7 @@ test("lời mời hết hiệu lực không xin quyền trình duyệt", async (
 
 /** Lời mời có quyền hẹp, không đính phiên đăng nhập hiện tại vào hai request public */
 test("đăng ký lời mời dùng subscription có sẵn và không gắn JWT", async () => {
-  sessionStorage.setItem("currentUser", JSON.stringify({ id: "admin-dang-dang-nhap" }));
+  setSession({ user: { id: "admin-dang-dang-nhap" } });
   const subscription = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fixture", keys: { auth: "fixture", p256dh: "fixture" } }) };
   const subscribe = vi.fn();
   vi.stubGlobal("Notification", { requestPermission: vi.fn().mockResolvedValue("granted") });

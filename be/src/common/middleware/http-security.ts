@@ -21,19 +21,28 @@ export function installHttpSecurity(server: Express, options: HttpSecurityOption
   server.disable("x-powered-by");
   server.set("trust proxy", options.trustProxy);
   server.use((req, res, next) => {
-    if ((req.method === "POST" && req.path === "/api/v1/users") || /\/auth(?:\/|$)|\/onboarding(?:\/|$)|\/credential-deliveries(?:\/|$)|\/reset-password$|\/users\/import(?:\/|$)/.test(req.path)) res.setHeader("Cache-Control", "no-store");
+    if (req.path.startsWith("/api/") || req.path === "/metrics") res.setHeader("Cache-Control", "no-store");
     next();
   });
   if (!options.rateLimit) return;
-  const limiter = (prefix: string, limit: number, keyGenerator?: Options["keyGenerator"]): RequestHandler => rateLimit({
-    windowMs: options.windowMs ?? 60_000, limit, standardHeaders: "draft-8", legacyHeaders: false,
-    ...(keyGenerator ? { keyGenerator } : {}),
-    ...(store ? { store: store(prefix), passOnStoreError: true } : {}),
-    handler: (_req, res) => res.status(429).json({ statusCode: 429, code: "RATE_LIMITED", message: "Bạn thao tác quá nhanh. Vui lòng thử lại sau thời gian chờ.", details: [] }),
-  });
+  const limiter = (prefix: string, limit: number, keyGenerator?: Options["keyGenerator"]): RequestHandler => {
+    const middleware = rateLimit({
+      windowMs: options.windowMs ?? 60_000, limit, standardHeaders: "draft-8", legacyHeaders: false,
+      ...(keyGenerator ? { keyGenerator } : {}),
+      ...(store ? { store: store(prefix), passOnStoreError: false } : {}),
+      handler: (_req, res) => res.status(429).json({ statusCode: 429, code: "RATE_LIMITED", message: "Bạn thao tác quá nhanh. Vui lòng thử lại sau thời gian chờ.", details: [] }),
+    });
+    return (req, res, next) => middleware(req, res, error => {
+      if (!error) return next();
+      res.status(503).json({ statusCode: 503, code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "Không thể kiểm tra giới hạn yêu cầu. Vui lòng thử lại sau.", details: [] });
+    });
+  };
   server.use("/api/v1/auth/login", limiter("rl:login-ip:", (options.loginLimit ?? 5) * 4), limiter("rl:login-user:", options.loginLimit ?? 5, (req) =>
     createHash("sha256").update(String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")));
   server.use("/api/v1/auth/refresh", limiter("rl:refresh:", 30));
+  server.use("/api/v1/auth/change-password", limiter("rl:password:", 10));
+  server.use("/api/v1/auth/mfa", limiter("rl:mfa:", 10));
+  server.use("/api/v1/auth/logout", limiter("rl:logout:", 30));
   server.use("/api/v1/onboarding", limiter("rl:onboarding:", 10));
   server.use("/api/v1/users/import", limiter("rl:import:", 20));
   const upload = limiter("rl:upload:", 60); const retry = limiter("rl:retry:", 10);

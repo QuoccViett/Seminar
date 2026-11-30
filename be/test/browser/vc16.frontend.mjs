@@ -10,6 +10,7 @@ import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
+import { watchBrowserSession, browserAccessToken } from "../helpers/browser-session.mjs";
 
 let stage = "khởi tạo";
 
@@ -32,6 +33,7 @@ async function verify() {
   const adminContext = await browser.newContext({ acceptDownloads: true, viewport: { width: 1500, height: 1000 } });
   const unitContext = await browser.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 1000 } });
   const admin = await adminContext.newPage(); const unit = await unitContext.newPage();
+  watchBrowserSession(admin); watchBrowserSession(unit);
   admin.setDefaultTimeout(90000); unit.setDefaultTimeout(90000);
   admin.setDefaultNavigationTimeout(180000); unit.setDefaultNavigationTimeout(180000);
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl, options: "-c timezone=UTC" }) });
@@ -69,10 +71,10 @@ async function verify() {
    * Không dùng route kiểm thử trong ứng dụng, BE kiểm quyền và ghi audit như request thật
    */
   async function adminRequest(method, path, body) {
-    return admin.evaluate(async ({ base, method, path, body }) => {
-      const response = await fetch(`${base}/api/v1/${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("accessToken")}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return admin.evaluate(async ({ base, method, path, body, token }) => {
+      const response = await fetch(`${base}/api/v1/${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return { status: response.status, body: await response.json() };
-    }, { base: fixture.base, method, path, body });
+    }, { base: fixture.base, method, path, body, token: await browserAccessToken(admin) });
   }
 
   try {
@@ -310,10 +312,10 @@ async function verify() {
     // Sau đổi mật khẩu mới đủ chữ và số, phiên thay thế phải mở layout UNIT mà không dùng identity từ form
     stage = "UNIT buộc đổi mật khẩu cả BE và FE"; console.log(`VC16: ${stage}`);
     await login(unit, fixture.unit.username, "123456", "change-password");
-    const blocked = await unit.evaluate(async (base) => {
-      const response = await fetch(`${base}/api/v1/evaluations`, { headers: { Authorization: `Bearer ${sessionStorage.getItem("accessToken")}` } });
+    const blocked = await unit.evaluate(async ({ base, token }) => {
+      const response = await fetch(`${base}/api/v1/evaluations`, { headers: { Authorization: `Bearer ${token}` } });
       return { status: response.status, body: await response.json() };
-    }, fixture.base);
+    }, { base: fixture.base, token: await browserAccessToken(unit) });
     assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "PASSWORD_CHANGE_REQUIRED");
     await unit.getByPlaceholder("Mật khẩu hiện tại", { exact: true }).fill("123456");
     // Bảy ký tự phải bị form chặn trước HTTP, đúng tám ký tự đủ chữ và số phải được backend nhận
@@ -597,7 +599,7 @@ async function verify() {
   } catch (error) {
     await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-failure.png", fullPage: true }).catch(() => undefined);
     await unit.screenshot({ path: ".tmp/vc16-artifacts/unit-failure.png", fullPage: true }).catch(() => undefined);
-    const session = await admin.evaluate(() => ({ hasAccess: Boolean(sessionStorage.getItem("accessToken")), hasRefresh: Boolean(sessionStorage.getItem("refreshToken")), path: location.pathname })).catch(() => null);
+    const session = await admin.evaluate(() => ({ hasSessionMarker: Boolean(sessionStorage.getItem("browserSessionId")), tokensInStorage: Boolean(sessionStorage.getItem("accessToken") || sessionStorage.getItem("refreshToken")), path: location.pathname })).catch(() => null);
     // Chỉ giữ nhãn locator đang chờ khi timeout, bỏ DOM và đối tượng lỗi có thể chứa credential hoặc URL ký
     const waitingFor = error.name === "TimeoutError" ? error.log?.find((line) => line.includes("waiting for"))?.slice(0, 240) : undefined;
     // Lỗi trùng selector chỉ giữ dòng mô tả locator do bài kiểm kiểm soát, không giữ DOM hoặc stack

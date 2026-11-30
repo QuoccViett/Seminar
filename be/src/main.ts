@@ -24,19 +24,22 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   const redis = app.get<Redis | null>(REDIS);
 
-  // Helmet mặc định có "upgrade-insecure-requests" -> Swagger UI trên http://localhost
-  // bị ép tải css/js qua https và hiện trang trắng. Bỏ directive đó và cho phép inline script.
+  // CSP chặt cho API; Swagger chỉ được nới script ở đúng đường tài liệu ngoài production.
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-          "script-src": ["'self'", "'unsafe-inline'"],
-          "upgrade-insecure-requests": null,
+          "script-src": ["'self'"],
+          "frame-ancestors": ["'none'"],
+          "upgrade-insecure-requests": config.get("NODE_ENV") === "production" ? [] : null,
         },
       },
     }),
   );
+  if (config.get<boolean>("SWAGGER_ENABLED", true)) {
+    app.use("/api/docs", helmet.contentSecurityPolicy({ directives: { "script-src": ["'self'", "'unsafe-inline'"], "upgrade-insecure-requests": null } }));
+  }
   app.use(express.json({ limit: "1mb" }));
   installHttpSecurity(app.getHttpAdapter().getInstance(), {
     trustProxy: config.get<string>("TRUST_PROXY") || false,
@@ -64,7 +67,7 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
+    allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key", "X-Browser-Session"],
     credentials: true,
   });
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -8,6 +8,7 @@ import { AuditService } from "../../common/services/audit.service.js";
 import { SessionService } from "../../common/session/session.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { MfaService } from "./mfa.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
@@ -43,7 +44,9 @@ function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService) {}
+
+  private async safeUser(user: SafeUser) { return { ...toSafeUser(user), ...(this.mfa ? await this.mfa.status(user) : {}) }; }
 
   /** Chỉ tài khoản đang hoạt động, có vai trò và đơn vị nhất quán mới được cấp phiên */
   private isUsable(user: { role: string; unitId: string | null; isActive: boolean; unit?: { isActive: boolean } | null }): boolean {
@@ -55,8 +58,9 @@ export class AuthService {
     return user && this.isUsable(user) ? user : null;
   }
   /** Ký access token với phiên bản hiện tại, TTL và thuật toán đã được cấu hình tại module */
-  private signAccessToken(user: SafeUser, sid: string): Promise<string> {
-    return this.jwtService.signAsync({ sub: user.id, tokenUse: "access", ver: user.credentialVersion, sid }, { expiresIn: this.accessTtl });
+  private async signAccessToken(user: SafeUser, sid: string): Promise<string> {
+    const proof = this.mfa ? { mfaVerified: (await this.mfa.status(user)).mfaEnabled } : {};
+    return this.jwtService.signAsync({ sub: user.id, tokenUse: "access", ver: user.credentialVersion, sid, ...proof }, { expiresIn: this.accessTtl });
   }
   /** Trả thời hạn access theo cấu hình, mặc định 900 giây khi kiểm thử service độc lập */
   private get accessTtl(): number { return Number(this.config?.get("JWT_ACCESS_TTL_SECONDS") ?? 900); }
@@ -80,12 +84,12 @@ export class AuthService {
       await tx.refreshToken.create({ data: { id: randomUUID(), userId: user.id, sessionId: sid, tokenHash: hashRefreshToken(refreshToken), expiresAt: new Date(now.getTime() + this.refreshTtl * 1000), createdAt: now } });
       await this.audit?.record({ actorId: user.id, action: "LOGIN_SUCCESS", entity: "User", entityId: user.id, ip }, tx);
     });
-    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: toSafeUser(user) };
+    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
   }
   /** Xác minh thông tin đăng nhập và cấp phiên, kể cả tài khoản lạ vẫn so bcrypt giả
    * Không phân biệt tài khoản khóa, đơn vị khóa hoặc sai mật khẩu trong phản hồi lỗi
    */
-  async login(body: { username?: unknown; password?: unknown; force?: unknown } | null | undefined, ip?: string) {
+  async login(body: { username?: unknown; password?: unknown; force?: unknown; otp?: unknown } | null | undefined, ip?: string) {
     if (typeof body?.username !== "string" || body.username.trim().length < 3 || body.username.trim().length > 64) throw validationError("username", "Tên đăng nhập phải có từ 3 đến 64 ký tự.");
     if (typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) throw validationError("password", "Mật khẩu phải có từ 1 đến 128 ký tự.");
     if (body.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
@@ -96,15 +100,20 @@ export class AuthService {
       throw invalidCredentials();
     }
     const sid = randomUUID();
-    if (this.sessions && !await this.sessions.claim(user.id, sid, body.force === true)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản đang đăng nhập ở nơi khác.", details: [] });
-    try { return await this.createTokenPair(user, sid, body.force === true, ip); }
+    const claim = async () => {
+      if (this.sessions && !await this.sessions.claim(user.id, sid, body.force === true)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản đang đăng nhập ở nơi khác.", details: [] });
+    };
+    try {
+      if (this.mfa) await this.mfa.verifyLogin(user, body.otp, claim); else await claim();
+      return await this.createTokenPair(user, sid, body.force === true, ip);
+    }
     catch (error) { await this.sessions?.release(user.id, sid); throw error; }
   }
   /** Trả hồ sơ an toàn cùng đơn vị hiện tại sau khi kiểm tra tài khoản vẫn hoạt động */
   async getMe(userId: string) {
     const user = await this.findValidUser(userId);
     if (!user) throw invalidCredentials();
-    return { ...toSafeUser(user), unit: user.unit ? { id: user.unit.id, code: user.unit.code, name: user.unit.name, unitType: user.unit.unitType } : null };
+    return { ...await this.safeUser(user), unit: user.unit ? { id: user.unit.id, code: user.unit.code, name: user.unit.name, unitType: user.unit.unitType } : null };
   }
   /** Xoay vòng refresh token bằng cập nhật có điều kiện trong giao dịch
    * Nếu token đã dùng hoặc hai yêu cầu tranh chấp, thu hồi tất cả phiên rồi commit trước khi trả lỗi
@@ -127,10 +136,14 @@ export class AuthService {
       await this.prisma.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
       throw new UnauthorizedException({ statusCode: 401, code: "SESSION_REPLACED", message: "Tài khoản vừa đăng nhập ở nơi khác.", details: [] });
     }
-    if (user.mustChangePassword) throw new ForbiddenException({ statusCode: 403, code: "PASSWORD_CHANGE_REQUIRED", message: "Bạn phải đổi mật khẩu trước khi tiếp tục." });
+    // Cho phép khôi phục trang đổi mật khẩu sau reload; JwtAuthGuard vẫn chặn mọi API nghiệp vụ.
     const next = randomBytes(48).toString("base64url");
     const accessToken = await this.signAccessToken(user, sid);
     const rotated = await this.prisma.$transaction(async (tx) => {
+      // Serialize với đổi/reset mật khẩu và logout, rồi xác minh lại phiên bản sau khi giữ khóa.
+      await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
+      const current = await tx.user.findUnique({ where: { id: user.id }, select: { credentialVersion: true, isActive: true } });
+      if (!current?.isActive || current.credentialVersion !== user.credentialVersion) return "credentials-changed";
       const result = await tx.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null, expiresAt: { gt: now } }, data: { revokedAt: now } });
       if (result.count !== 1) {
         await tx.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
@@ -139,13 +152,22 @@ export class AuthService {
       await tx.refreshToken.create({ data: { id: randomUUID(), userId: user.id, sessionId: sid, tokenHash: hashRefreshToken(next), expiresAt: new Date(now.getTime() + this.refreshTtl * 1000), createdAt: now } });
       return true;
     });
-    if (!rotated) throw invalidRefreshToken();
-    return { accessToken, refreshToken: next, tokenType: "Bearer", expiresIn: this.accessTtl, user: toSafeUser(user) };
+    if (rotated === "credentials-changed") throw invalidRefreshToken();
+    if (!rotated) { await this.sessions?.release(user.id, sid); throw invalidRefreshToken(); }
+    return { accessToken, refreshToken: next, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
   }
   /** Thu hồi riêng token gửi lên, trả thành công cả khi token đã thu hồi hoặc không tồn tại */
-  async logout(body: { refreshToken?: unknown } | null | undefined) {
+  async logout(body: { refreshToken?: unknown } | null | undefined, entireSession = false) {
     const tokenHash = hashRefreshToken(requireRefreshToken(body));
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, select: { userId: true, sessionId: true, revokedAt: true } });
+    if (entireSession && stored?.sessionId) {
+      await this.prisma.$transaction(async tx => {
+        await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${stored.userId}::uuid FOR UPDATE`;
+        await tx.refreshToken.updateMany({ where: { userId: stored.userId, sessionId: stored.sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+      });
+      await this.sessions?.release(stored.userId, stored.sessionId);
+      return { success: true };
+    }
     const revoked = await this.prisma.refreshToken.updateMany({ where: { tokenHash, revokedAt: null }, data: { revokedAt: new Date() } });
     // Rotation có thể đã thu hồi token giữa lúc đọc và cập nhật; không giải phóng phiên mới trong trường hợp đó.
     if (revoked.count === 1 && stored?.sessionId && !stored.revokedAt) await this.sessions?.release(stored.userId, stored.sessionId);
@@ -182,6 +204,6 @@ export class AuthService {
       return { ...user, mustChangePassword: false, credentialVersion: user.credentialVersion + 1 };
     });
     await this.cache?.invalidateUser(user.id);
-    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: toSafeUser(updated) };
+    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(updated) };
   }
 }

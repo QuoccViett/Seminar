@@ -2,10 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConfigService } from "@nestjs/config";
 import { ReportStorageService } from "./report-storage.service.js";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve, sep } from "node:path";
 
 const folder = "11111111-1111-4111-8111-111111111111";
 const key = `${folder}/22222222-2222-4222-8222-222222222222-summary-all-units-2026.xlsx`;
 const config = () => new ConfigService({ REPORT_EXPORT_PROVIDER: "supabase", SUPABASE_URL: "https://storage.example.invalid", SUPABASE_KEY: "secret-fixture", STORAGE_BUCKET: "evidences" });
+
+test("báo cáo encrypted-local giữ bytes qua instance mới và không lưu plaintext", async () => {
+  const root = await mkdtemp(resolve(tmpdir(), "seminar-reports-encrypted-"));
+  const options = new ConfigService({ REPORT_EXPORT_PROVIDER: "encrypted-local", REPORT_EXPORT_DIR: root, STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+  const bytes = Buffer.from("report-private-test-bytes");
+  try {
+    await new ReportStorageService(options).put(key, bytes);
+    assert.deepEqual(await new ReportStorageService(options).get(key), bytes);
+    assert.equal((await readFile(resolve(root, key))).includes(bytes), false);
+  } finally { assert.ok(root.startsWith(resolve(tmpdir()) + sep)); await rm(root, { recursive: true, force: true }); }
+});
 
 test("báo cáo Supabase giữ bytes qua instance mới và xóa idempotent", async () => {
   const original = globalThis.fetch;

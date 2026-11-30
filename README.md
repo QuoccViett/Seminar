@@ -144,13 +144,25 @@ docker compose --env-file deploy/.env -f deploy/compose.yml up -d --build --wait
 docker compose --env-file deploy/.env -f deploy/compose.yml run --rm seed
 ```
 
-Với demo local có file: RUNTIME_ENV=development, STORAGE_ENABLED=true, STORAGE_PROVIDER=local. Demo seed cần thêm SEED_DEMO_ENABLED=true và chạy `docker compose --env-file deploy/.env -f deploy/compose.yml run --rm seed npx tsx prisma/seed.ts`. Production dùng bucket Supabase private và service key BE; không đưa key vào FE. Compose mặc định tắt Email/Push/ZNS; để gửi thật phải cấu hình các biến tương ứng từ mẫu BE, khóa AES/VAPID và kiểm đúng người nhận. ZNS là tùy chọn chưa kích hoạt, không yêu cầu gửi thật khi demo.
+Với demo development có file: RUNTIME_ENV=development, STORAGE_ENABLED=true, STORAGE_PROVIDER=local. Demo seed cần thêm SEED_DEMO_ENABLED=true và chạy `docker compose --env-file deploy/.env -f deploy/compose.yml run --rm seed npx tsx prisma/seed.ts`. Production dùng bucket Supabase private hoặc `encrypted-local` trên volume riêng bền vững; không đưa service key/khóa mã hóa vào FE. Khi chọn `encrypted-local`, minh chứng và báo cáo dùng AES-256-GCM, cần `STORAGE_ENCRYPTION_KEY` base64 32 byte, `REPORT_EXPORT_PROVIDER=encrypted-local` và bản sao khóa ngoài máy chủ. Không dùng lại khóa MFA. Tệp plaintext hiện hữu cần backup rồi chuyển đổi bằng script trước khi khởi động bản mới; không tự giải mã thử bằng khóa khác. Compose mặc định tắt Email/Push/ZNS; để gửi thật phải cấu hình các biến tương ứng từ mẫu BE, khóa AES/VAPID và kiểm đúng người nhận. ZNS là tùy chọn chưa kích hoạt, không yêu cầu gửi thật khi demo.
 
-HTTP runtime có rate limit riêng login/IP/username, refresh, onboarding, import, upload và retry. AUTH/credential không cache; JSON 1 MiB, Excel 5 MiB, minh chứng 10 MiB. TRUST_PROXY mặc định không tin proxy; Compose chỉ tin mạng container riêng. Có `REDIS_URL` thì các replica dùng chung bộ đếm, mỗi limiter có prefix riêng; Redis lỗi tạm cho qua (`passOnStoreError`). Thiếu Redis dùng bộ đếm trong process cho một replica. Log requestId/method/status/duration, không URL/header/body/secret. Health `/api/v1/health` kiểm DB; dùng `docker compose ... ps` và log để theo dõi, không xuất env ra báo cáo.
+Production bắt buộc Redis, MFA cho ADMIN (`MFA_REQUIRED_ROLES=ADMIN`) và `MFA_ENCRYPTION_KEY` base64 32 byte riêng. ADMIN chưa đăng ký MFA chỉ được xem tài khoản, đổi mật khẩu và thiết lập MFA; API nghiệp vụ trả 403 cho đến khi hoàn tất. Menu tài khoản → Xác thực hai bước để quét QR, xác nhận OTP và lưu mười mã khôi phục chỉ hiển thị một lần. Seed mã hóa trong DB, mã khôi phục chỉ lưu hash; OTP/mã khôi phục chỉ dùng một lần. Đổi thiết bị cần mật khẩu cùng yếu tố hiện hữu và chỉ thay seed sau khi xác nhận thiết bị mới. Bật/tắt/thay MFA thu hồi phiên, cần đăng nhập lại. Không tắt MFA bắt buộc qua API.
+
+Upload production cần `MALWARE_SCAN_ENABLED=true` và ClamAV trên mạng riêng. Compose có ClamAV cùng cập nhật chữ ký; scanner lỗi/timeout trả 503, tệp có mã độc bị chặn trước khi lưu/xác nhận. Không mở cổng ClamAV, Redis hoặc PostgreSQL ra host. API/worker/frontend dùng filesystem chỉ đọc, bỏ capability và chặn tăng quyền; volume private vẫn ghi được. Theo dõi dung lượng và tuổi chữ ký ClamAV, kiểm tài nguyên máy trước khi phục vụ tải thật.
+
+HTTP runtime có rate limit riêng login/IP/username, refresh, đổi mật khẩu, logout, onboarding, import, upload và retry. API trả `Cache-Control: no-store`; JSON 1 MiB, Excel 5 MiB, minh chứng 10 MiB. TRUST_PROXY mặc định không tin proxy; Compose chỉ tin mạng container riêng. Có `REDIS_URL` thì các replica dùng chung bộ đếm, mỗi limiter có prefix riêng; kho rate limit lỗi trả 503 và chặn thao tác. Thiếu Redis dùng bộ đếm trong process cho một replica. Log requestId/method/status/duration, không URL/header/body/secret. Health `/api/v1/health` kiểm DB; dùng `docker compose ... ps` và log để theo dõi, không xuất env ra báo cáo.
 
 ## Backup, restore và rollback
 
-[Script backup/restore](./deploy/backup-restore.mjs) dừng BE ngắn để chụp DB cùng volume private, lưu pg_dump custom, file và checksum tất cả bảng. Thư mục backup chứa dữ liệu riêng, cần mã hóa/giới hạn truy cập ngoài máy demo. Bucket Supabase cần backup object riêng theo namespace và đối chiếu với DB snapshot; script local không bao gồm bucket thật.
+[Script backup/restore](./deploy/backup-restore.mjs) dừng BE ngắn để chụp DB cùng volume private, lưu pg_dump custom, file và checksum tất cả bảng. [Công cụ mã hóa backup](./deploy/backup-crypto.mjs) nhận `BACKUP_ENCRYPTION_KEY` riêng, mã hóa AES-256-GCM theo stream, kiểm giải mã/hash trước báo thành công và không ghi đè thư mục đích. Lưu bản mã và khóa ở hai nơi có kiểm soát truy cập; dọn bản plaintext tạm sau khi kiểm phục hồi. Bucket Supabase cần backup object riêng theo namespace và đối chiếu với DB snapshot; script local không bao gồm bucket thật.
+
+```powershell
+node --env-file=deploy/.env deploy/backup-crypto.mjs encrypt deploy/backups/buoi-demo deploy/backups/buoi-demo-encrypted
+node --env-file=deploy/.env deploy/backup-crypto.mjs decrypt deploy/backups/buoi-demo-encrypted deploy/backups/buoi-demo-restore
+# Dừng API/worker, backup và kiểm phục hồi trước khi chuyển kho plaintext sang encrypted-local:
+docker compose --env-file deploy/.env -f deploy/compose.yml run --rm --no-deps backend node scripts/migrate-private-storage.mjs
+docker compose --env-file deploy/.env -f deploy/compose.yml run --rm --no-deps backend node scripts/migrate-private-storage.mjs --apply
+```
 
 ```powershell
 node deploy/backup-restore.mjs backup seminar-demo deploy/.env deploy/backups/buoi-demo
@@ -170,7 +182,11 @@ Xem [kịch bản nghiệm thu](./docs/DEMO_NGHIEM_THU.md), [slide trình chiế
 
 ### Phiên đăng nhập và Redis
 
-Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `true`. Redis lỗi được báo trong health và metric `seminar_session_store_errors_total`; khi fail-open, hệ thống tạm không bảo đảm một phiên. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
+Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trống dùng bộ nhớ của từng tiến trình, phù hợp phát triển một replica. `SINGLE_SESSION_ENABLED` mặc định `true`; `SESSION_TTL_SECONDS` mặc định 300 (tối thiểu 60); `SESSION_FAIL_OPEN` mặc định `false`. Production buộc kiểm phiên và cấm fail-open; khi Redis lỗi, thao tác cần kiểm phiên trả 503. Health và metric `seminar_session_store_errors_total` ghi nhận sự cố. Triển khai compose cần đặt `REDIS_PASSWORD` ngẫu nhiên, an toàn trong URL. Migration phải chạy trước backend; các token cũ không có `sid` phải đăng nhập lại.
+
+Trình duyệt gửi `X-Browser-Session: 1` trên login/refresh/logout/change-password và dùng cookie refresh HttpOnly; production thêm Secure và tiền tố `__Host-`, Path=/, không Domain. Backend kiểm Origin chính xác theo allowlist trước khi đọc cookie hoặc tạo phiên. Access token chỉ ở bộ nhớ; reload dùng cookie để khôi phục. Token cũ trong Web Storage bị xóa khi nạp bản mới, cần đăng nhập lại lần đầu nâng cấp. API client không gửi header này vẫn dùng hợp đồng token trong JSON/body. `BROWSER_COOKIE_SAME_SITE=lax` là mặc định cho cùng site; chọn `none` chỉ cho production HTTPS ở hai site khác nhau, có thể bị trình duyệt chặn cookie bên thứ ba. Ưu tiên reverse proxy cùng origin hoặc tên miền FE/API cùng site.
+
+Production tạo mật khẩu tạm ngẫu nhiên riêng cho từng tài khoản/lần reset. Tạo/reset một tài khoản trả mật khẩu đúng một lần cho ADMIN; import hàng loạt cần kênh cấp credential và khóa mã hóa để không mất đường bàn giao mật khẩu riêng. `INITIAL_ACCOUNT_PASSWORD` cố định chỉ dùng trong luồng demo/test và seed riêng; không seed tài khoản demo vào môi trường nghiệp vụ. Xem [ghi chú nâng cấp bảo mật](../../TaiLieu/SECURITY_REMEDIATION.md).
 
 Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.
 

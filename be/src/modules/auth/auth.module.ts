@@ -6,6 +6,9 @@ import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
+import { BrowserSessionService } from "./browser-session.service.js";
+import { MfaService } from "./mfa.service.js";
+import { MfaController } from "./mfa.controller.js";
 
 @Global()
 @Module({
@@ -23,8 +26,8 @@ import { NotificationsModule } from "../notifications/notifications.module.js";
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard],
-  exports: [JwtModule, JwtAuthGuard, RolesGuard],
+  controllers: [AuthController, MfaController],
+  providers: [AuthService, JwtAuthGuard, RolesGuard, BrowserSessionService, MfaService],
+  exports: [JwtModule, JwtAuthGuard, RolesGuard, MfaService],
 })
 export class AuthModule {}

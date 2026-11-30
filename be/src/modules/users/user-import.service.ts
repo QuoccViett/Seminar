@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { temporaryPassword } from "../../common/security/temporary-password.js";
 import { createHash, randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { inflateRawSync } from "node:zlib";
@@ -302,9 +303,12 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
     const previewRows = preview.rows as unknown as ImportRow[];
     const invalidPreviewRows = previewRows.filter((row) => row.errors.length > 0);
     if (invalidPreviewRows.length) throw importError(422, "IMPORT_VALIDATION_FAILED", "Tệp còn lỗi; hãy sửa các dòng được nêu trước khi xác nhận.", invalidPreviewRows.flatMap((row) => row.errors.map((item) => ({ field: `rows[${row.rowNumber}].${item.field}`, messages: [item.message] }))));
-    const initialPassword = this.config.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456";
+    if (this.config.get("NODE_ENV") === "production" && (!this.config.get("CREDENTIALS_ENCRYPTION_KEY") || !(this.config.get<boolean>("EMAIL_ENABLED") || this.config.get<boolean>("WEB_PUSH_ENABLED")))) {
+      throw importError(422, "CREDENTIAL_DELIVERY_REQUIRED", "Nhập tài khoản trên production cần cấu hình kênh cấp mật khẩu riêng và khóa mã hóa. Có thể tạo từng tài khoản để nhận mật khẩu một lần.");
+    }
+    const passwordsByRow = new Map(previewRows.map(row => [row.rowNumber, temporaryPassword(this.config)]));
     // Mỗi tài khoản nhận salt bcrypt riêng; băm ngoài transaction để không giữ khóa DB trong lúc CPU xử lý
-    const passwordHashes = await Promise.all(previewRows.map(async (row) => [row.rowNumber, await bcrypt.hash(initialPassword, BCRYPT_ROUNDS)] as const));
+    const passwordHashes = await Promise.all(previewRows.map(async (row) => [row.rowNumber, await bcrypt.hash(passwordsByRow.get(row.rowNumber)!, BCRYPT_ROUNDS)] as const));
     const passwordHashByRow = new Map(passwordHashes);
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -355,7 +359,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
           }
           const user = await tx.user.create({ data: { id: randomUUID(), username: row.username, passwordHash: passwordHashByRow.get(row.rowNumber)!, mustChangePassword: true, fullName: row.fullName, email: row.email, phone: row.phone || null, role: "UNIT", unitId: unit.id, isActive: true, credentialVersion: 0, createdAt: now, updatedAt: now }, select: { id: true, username: true } });
           if (this.cache) afterCommit(tx, `auth:${user.id}`, () => this.cache!.invalidateUser(user.id));
-          const queued = await this.credentials.enqueue(tx, { userId: user.id, version: 0, username: row.username, password: initialPassword, email: row.email });
+          const queued = await this.credentials.enqueue(tx, { userId: user.id, version: 0, username: row.username, password: passwordsByRow.get(row.rowNumber)!, email: row.email });
           const credentialStatus = queued ? "QUEUED" : "NOT_CONFIGURED";
           await this.audit.record({ actorId: adminId, action: "USER_IMPORTED", entity: "User", entityId: user.id, after: { username: user.username, role: "UNIT", unitId: unit.id, importSessionId: session.id } }, tx);
           accounts.push({ rowNumber: row.rowNumber, userId: user.id, username: user.username, email: row.email, unitCode: unit.code, credentialStatus, channels: queued ? await this.currentChannels(tx, user.id) : [] });

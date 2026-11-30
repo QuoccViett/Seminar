@@ -14,6 +14,14 @@ envVarGroups:
         generateValue: true
       - key: INITIAL_ACCOUNT_PASSWORD
         sync: false
+      - key: MFA_REQUIRED_ROLES
+        value: ADMIN
+      - key: MFA_ENCRYPTION_KEY
+        sync: false
+      - key: MALWARE_SCAN_ENABLED
+        value: "true"
+      - key: CLAMAV_HOST
+        sync: false
       - key: WEB_ORIGINS
         sync: false
       - key: PUBLIC_APP_URL
@@ -46,6 +54,11 @@ envVarGroups:
         value: "110000"
       - key: RATE_LIMIT_ENABLED
         value: "true"
+      - key: SESSION_FAIL_OPEN
+        value: "false"
+      # Vercel/Render dùng chung site hoặc reverse proxy được ưu tiên; none cần cookie bên thứ ba.
+      - key: BROWSER_COOKIE_SAME_SITE
+        value: "none"
       - key: TRUST_PROXY
         value: loopback,linklocal,uniquelocal
       - key: SWAGGER_ENABLED

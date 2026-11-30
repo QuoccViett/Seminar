@@ -22,7 +22,7 @@ export function redactAudit(value: Prisma.InputJsonValue): Prisma.InputJsonValue
   if (Array.isArray(value)) return value.map((item) => item === null ? null : redactAudit(item));
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
-    key, /password|hash|token|secret|authorization|credential|key|ciphertext|nonce|^tag$|cookie|p256dh|^auth$/i.test(key)
+    key, /password|hash|token|secret|authorization|credential|key|ciphertext|nonce|^tag$|cookie|p256dh|^auth$|^otp$|recovery|seed/i.test(key)
       ? "[ĐÃ CHE]" : item === null || item === undefined ? null : redactAudit(item),
   ]));
 }

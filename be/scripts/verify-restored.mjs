@@ -5,6 +5,7 @@ import console from "node:console";
 import { URL } from "node:url";
 import { chromium } from "playwright";
 import { setTimeout } from "node:timers";
+import { watchBrowserSession, browserAccessToken } from "../test/helpers/browser-session.mjs";
 
 const origin = process.env.DEPLOY_VERIFY_ORIGIN ?? "https://localhost:18444";
 if (process.env.DEPLOY_RESTORE_SMOKE_ENABLED !== "true" || !["https://localhost:18443", "https://localhost:18444"].includes(origin)) throw new Error("Chỉ kiểm source/restore local được tạo riêng sau khi có kết quả deployment");
@@ -23,14 +24,15 @@ try {
   const admin = await adminContext.newPage(); const unit = await unitContext.newPage();
   admin.setDefaultTimeout(90000); unit.setDefaultTimeout(90000);
   for (const [page, account, role] of [[admin, accounts.admin, "admin"], [unit, accounts.unit, "unit"]]) {
+    watchBrowserSession(page);
     stage = `đăng nhập ${role}`;
     await page.goto(origin + "/login");
     await page.locator('form input[type="text"]').fill(account.username);
     await page.locator('form input[type="password"]').fill(account.password);
     await page.locator('form button[type="submit"]').click(); await page.waitForURL(`**/${role}/dashboard`);
   }
-  const adminToken = await admin.evaluate(() => globalThis.sessionStorage.getItem("accessToken"));
-  const unitToken = await unit.evaluate(() => globalThis.sessionStorage.getItem("accessToken"));
+  const adminToken = await browserAccessToken(admin);
+  const unitToken = await browserAccessToken(unit);
   async function get(path, token = adminToken) {
     const response = await admin.request.get(`${origin}/api/v1/${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok()) throw new Error("HTTP chưa đạt");

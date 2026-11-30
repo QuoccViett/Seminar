@@ -1,8 +1,9 @@
 import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
+import { lstat, mkdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve, sep } from "node:path";
 import { MAX_FILE_BYTES } from "./file-policy.js";
+import { openSealedData, sealData, SEALED_OVERHEAD } from "../../common/security/sealed-data.js";
 
 /** Cổng storage riêng tư dùng chung cho kho local thật và Supabase, không cung cấp đường đọc theo key
  * Tất cả key do service tạo; lỗi filesystem/provider không được đưa ra API hoặc log
@@ -29,6 +30,25 @@ export class StorageProvider {
     const path = resolve(root, key);
     if (!path.startsWith(root + sep)) throw this.unavailable();
     return path;
+  }
+
+  private async verifyLocal(path: string, fileExists = false): Promise<void> {
+    const root = resolve(this.config.get<string>("STORAGE_LOCAL_DIR") ?? ".private-storage");
+    if ((await lstat(root)).isSymbolicLink()) throw this.unavailable();
+    let current = root;
+    for (const part of relative(root, dirname(path)).split(sep)) {
+      current = resolve(current, part);
+      const info = await lstat(current);
+      if (info.isSymbolicLink() || !info.isDirectory()) throw this.unavailable();
+    }
+    if (!(await realpath(dirname(path))).startsWith((await realpath(root)) + sep)) throw this.unavailable();
+    if (fileExists) {
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink()) throw this.unavailable();
+    } else {
+      try { if ((await lstat(path)).isSymbolicLink()) throw this.unavailable(); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    }
   }
 
   /** Gọi REST Supabase có timeout và kiểm bucket private trước mỗi thao tác
@@ -68,7 +88,12 @@ export class StorageProvider {
       const path = this.localPath(key);
       if (this.config.get<string>("STORAGE_PROVIDER") === "supabase") {
         if (!(await this.remote(key, "POST", bytes, mimeType)).ok) throw this.unavailable();
-      } else { await mkdir(dirname(path), { recursive: true, mode: 0o700 }); await writeFile(path, bytes, { mode: 0o600 }); }
+      } else {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+        await this.verifyLocal(path);
+        const stored = this.config.get("STORAGE_PROVIDER") === "encrypted-local" ? sealData(bytes, this.config.getOrThrow<string>("STORAGE_ENCRYPTION_KEY"), `evidence:${key}`) : bytes;
+        await writeFile(path, stored, { mode: 0o600 });
+      }
     } catch { throw this.unavailable(); }
   }
 
@@ -88,8 +113,10 @@ export class StorageProvider {
         for await (const chunk of response.body) { size += chunk.length; if (size > MAX_FILE_BYTES) throw this.unavailable(); chunks.push(chunk); }
         bytes = Buffer.concat(chunks);
       } else {
-        if ((await stat(path)).size > MAX_FILE_BYTES) throw this.unavailable();
+        await this.verifyLocal(path, true);
+        if ((await stat(path)).size > MAX_FILE_BYTES + SEALED_OVERHEAD) throw this.unavailable();
         bytes = await readFile(path);
+        if (this.config.get("STORAGE_PROVIDER") === "encrypted-local") bytes = openSealedData(bytes, this.config.getOrThrow<string>("STORAGE_ENCRYPTION_KEY"), `evidence:${key}`);
       }
       if (bytes.length > MAX_FILE_BYTES) throw this.unavailable();
       return bytes;
@@ -109,7 +136,7 @@ export class StorageProvider {
       if (this.config.get<string>("STORAGE_PROVIDER") === "supabase") {
         const response = await this.remote(key, "DELETE");
         if (!response.ok && !await this.missingRemote(response)) throw this.unavailable();
-      } else await unlink(path);
+      } else { await this.verifyLocal(path, true); await unlink(path); }
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw this.unavailable(); }
   }
 }

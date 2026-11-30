@@ -1,4 +1,5 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from "@nestjs/common";
+import { Controller, Get, Inject, Optional, ServiceUnavailableException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Redis } from "ioredis";
 import { REDIS } from "../common/redis/redis.module.js";
@@ -12,6 +13,7 @@ export class HealthController {
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
     @Inject(REDIS) private readonly redis: Redis | null,
+    @Optional() @Inject(ConfigService) private readonly config?: ConfigService,
   ) {}
 
   @Get()
@@ -26,8 +28,10 @@ export class HealthController {
       await this.prisma.$queryRaw`SELECT 1`;
       let redis: "up" | "down" | "disabled" = "disabled";
       if (this.redis) { try { redis = await this.redis.ping() === "PONG" ? "up" : "down"; } catch { redis = "down"; } }
+      if (this.config?.get("NODE_ENV") === "production" && redis !== "up") throw new ServiceUnavailableException({ code: "SESSION_STORE_UNAVAILABLE", message: "Kho phiên chưa sẵn sàng." });
       return { status: "ok", timestamp: new Date().toISOString(), database: "up", redis };
-    } catch {
+    } catch (error) {
+  if (error instanceof ServiceUnavailableException) throw error;
   console.error("Không thể kiểm tra kết nối cơ sở dữ liệu");
 
   throw new ServiceUnavailableException({

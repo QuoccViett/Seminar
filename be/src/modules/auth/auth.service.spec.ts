@@ -41,11 +41,13 @@ async function makeService(overrides: Overrides = {}) {
     },
     $transaction: async (callback: (tx: unknown) => unknown) =>
       callback({
+        $executeRaw: async () => 1,
         refreshToken: {
           create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data),
           updateMany: async () => ({ count: 1 }),
         },
         user: {
+          findUnique: async () => user,
           updateMany: async ({ data }: { data: Row }) => { updatedUsers.push(data); return { count: 1 }; },
         },
       }),
@@ -236,6 +238,8 @@ test("refresh rotates the token: revokes the old one and stores only the new has
       $transaction: async (callback: (tx: unknown) => unknown) => {
         const created: Row[] = [];
         const result = await callback({
+          $executeRaw: async () => 1,
+          user: { findUnique: async () => user },
           refreshToken: {
             updateMany: async ({ where }: { where: Row }) => {
               revokedIds.push(where.id);
@@ -284,6 +288,16 @@ test("refresh rejects an already revoked refresh token", async () => {
       http(error).getStatus() === 401 &&
       http(error).getResponse().code === "INVALID_REFRESH_TOKEN",
   );
+});
+
+test("refresh khôi phục phiên bắt buộc đổi mật khẩu sau khi tải lại trang", async () => {
+  const { service, user } = await makeService({ prisma: { refreshToken: {
+    findUnique: async () => ({ id: "refresh-id", userId: "user-id", sessionId: "session-id", expiresAt: new Date(Date.now() + 60000), revokedAt: null }),
+  } } });
+  user.mustChangePassword = true;
+  const result = await service.refresh({ refreshToken: "test-refresh" });
+  assert.equal(result.user.mustChangePassword, true);
+  assert.ok(result.accessToken);
 });
 
 test("change password rejects a wrong current password with 400", async () => {
@@ -490,7 +504,7 @@ test("refresh nhận lại khóa hết hạn và từ chối khóa đã có phi�
   let revoked: Row | undefined;
   const { service, createdRefreshTokens } = await makeService({ sessions, prisma: {
     refreshToken: { findUnique: async () => ({ id: "old", userId: uid, sessionId: sid, expiresAt: new Date(Date.now() + 60000), revokedAt: null }), updateMany: async ({ where }: { where: Row }) => { revoked = where; return { count: 1 }; } },
-    $transaction: async (callback: (tx: unknown) => unknown) => callback({ refreshToken: { updateMany: async () => ({ count: 1 }), create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data) } }),
+    $transaction: async (callback: (tx: unknown) => unknown) => callback({ $executeRaw: async () => 1, user: { findUnique: async () => ({ isActive: true, credentialVersion: 0 }) }, refreshToken: { updateMany: async () => ({ count: 1 }), create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data) } }),
   } });
   const refreshed = await service.refresh({ refreshToken: "old" });
   assert.equal(JSON.parse(refreshed.accessToken).payload.sid, sid);
@@ -517,4 +531,34 @@ test("logout không giải phóng khóa nếu refresh đã xoay token trước k
   const { service } = await makeService({ sessions, prisma: { refreshToken: { findUnique: async () => ({ userId: "user", sessionId: "sid", revokedAt: null }), updateMany: async () => ({ count: 0 }) } } });
   await service.logout({ refreshToken: "old" });
   assert.equal(await store.touch("user", "sid", 5000), true);
+});
+
+test("browser logout thu hồi toàn bộ token cùng sid kể cả cookie vừa xoay vòng", async () => {
+  const events: string[] = [];
+  let revoked: Row | undefined;
+  const { service } = await makeService({ sessions: { release: async () => { events.push("release"); return true; } }, prisma: {
+    refreshToken: { findUnique: async () => ({ userId: "user-id", sessionId: "sid-id", revokedAt: new Date() }) },
+    $transaction: async (callback: (tx: unknown) => unknown) => callback({
+      $executeRaw: async () => { events.push("user-lock"); return 1; },
+      refreshToken: { updateMany: async ({ where }: { where: Row }) => { events.push("revoke"); revoked = where; return { count: 1 }; } },
+    }),
+  } });
+  assert.deepEqual(await service.logout({ refreshToken: "old-cookie" }, true), { success: true });
+  assert.deepEqual(events, ["user-lock", "revoke", "release"]);
+  assert.deepEqual(revoked, { userId: "user-id", sessionId: "sid-id", revokedAt: null });
+});
+
+test("refresh không tạo token khi mật khẩu đổi trong lúc chờ khóa user", async () => {
+  let created = false; let released = false;
+  const { service } = await makeService({ sessions: { claim: async () => true, release: async () => { released = true; return true; } }, prisma: {
+    refreshToken: { findUnique: async () => ({ id: "old-id", userId: "user-id", sessionId: "sid-id", expiresAt: new Date(Date.now() + 60000), revokedAt: null }) },
+    $transaction: async (callback: (tx: unknown) => unknown) => callback({
+      $executeRaw: async () => 1,
+      user: { findUnique: async () => ({ isActive: true, credentialVersion: 1 }) },
+      refreshToken: { create: async () => { created = true; }, updateMany: async () => ({ count: 1 }) },
+    }),
+  } });
+  await assert.rejects(service.refresh({ refreshToken: "old-cookie" }), (error: unknown) => http(error).getResponse().code === "INVALID_REFRESH_TOKEN");
+  assert.equal(created, false);
+  assert.equal(released, false, "Không xóa SID của phiên mới vừa được cấp sau đổi mật khẩu");
 });

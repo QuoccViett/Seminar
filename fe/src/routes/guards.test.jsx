@@ -12,6 +12,13 @@ function GuardTree() {
   return <MemoryRouter initialEntries={["/admin/records?periodId=thu"]}><Routes><Route element={<RequireAuth />}><Route path="/change-password" element={<span>Đổi mật khẩu bắt buộc</span>} /><Route element={<RequirePasswordChanged />}><Route element={<RequireRole roles={["ADMIN"]} />}><Route path="/admin/records" element={<span>Nội dung quản trị</span>} /></Route></Route></Route><Route path="/login" element={<span>Cần đăng nhập</span>} /><Route path="/403" element={<span>Không có quyền</span>} /></Routes></MemoryRouter>;
 }
 
+test("ADMIN chưa đăng ký MFA bị chặn trước khi vào nghiệp vụ", async () => {
+  auth.user = { role: "ADMIN", mustChangePassword: false, mfaEnrollmentRequired: true };
+  render(<MemoryRouter initialEntries={["/admin"]}><Routes><Route element={<RequireAuth />}><Route path="/security" element={<span>Cần thiết lập xác thực hai bước</span>} /><Route element={<RequirePasswordChanged />}><Route path="/admin" element={<span>Nội dung quản trị</span>} /></Route></Route></Routes></MemoryRouter>);
+  expect(await screen.findByText("Cần thiết lập xác thực hai bước")).toBeInTheDocument();
+  expect(screen.queryByText("Nội dung quản trị")).toBeNull();
+});
+
 /** Mở trực tiếp trang ADMIN bằng UNIT phải dừng trước nội dung và mọi request của trang */
 test("direct URL sai vai trò chuyển 403", async () => {
   auth.user = { role: "UNIT", mustChangePassword: false };

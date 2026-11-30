@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException, ServiceUnavailableException } fr
 import { ConfigService } from "@nestjs/config";
 import { lstat, mkdir, open, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { openSealedData, sealData, SEALED_OVERHEAD } from "../../common/security/sealed-data.js";
 
 /** Kho báo cáo private trên đĩa hoặc Supabase, không nhận key do client cung cấp.
  * Supabase giữ bytes qua restart; metadata và quyền tải ADMIN được giữ nguyên.
@@ -83,7 +84,10 @@ export class ReportStorageService {
       await this.verify(root, path);
       const handle = await open(path, "wx", 0o600);
       created = true;
-      try { await handle.writeFile(bytes); } finally { await handle.close(); }
+      try {
+        const stored = this.config.get("REPORT_EXPORT_PROVIDER") === "encrypted-local" ? sealData(bytes, this.config.getOrThrow<string>("STORAGE_ENCRYPTION_KEY"), `report:${key.replaceAll("\\", "/")}`) : bytes;
+        await handle.writeFile(stored);
+      } finally { await handle.close(); }
     } catch {
       if (created) await rm(path, { force: true }).catch(() => undefined);
       throw new ServiceUnavailableException({ code: "STORAGE_UNAVAILABLE", message: "Không thể lưu tệp báo cáo, vui lòng thử lại" });
@@ -107,8 +111,9 @@ export class ReportStorageService {
     }
     try {
       await this.verify(root, path, true);
-      if ((await lstat(path)).size > 32 * 1024 * 1024) throw this.missing();
-      const bytes = await readFile(path);
+      if ((await lstat(path)).size > 32 * 1024 * 1024 + SEALED_OVERHEAD) throw this.missing();
+      let bytes: Buffer = await readFile(path);
+      if (this.config.get("REPORT_EXPORT_PROVIDER") === "encrypted-local") bytes = openSealedData(bytes, this.config.getOrThrow<string>("STORAGE_ENCRYPTION_KEY"), `report:${key.replaceAll("\\", "/")}`);
       if (bytes.length > 32 * 1024 * 1024) throw this.missing();
       return bytes;
     } catch { throw this.missing(); }

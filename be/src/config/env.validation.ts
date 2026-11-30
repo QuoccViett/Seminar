@@ -27,10 +27,11 @@ export const envValidationSchema = Joi.object({
   METRICS_TOKEN: Joi.when("METRICS_ENABLED", { is: true, then: Joi.string().min(32).required(), otherwise: Joi.string().allow("").optional() }),
   WEB_ORIGINS: Joi.string().optional(),
   CORS_ORIGINS: Joi.string().optional(),
-  REDIS_URL: Joi.string().uri({ scheme: ["redis", "rediss"] }).allow("").optional(),
-  SINGLE_SESSION_ENABLED: Joi.boolean().default(true),
+  REDIS_URL: Joi.when("NODE_ENV", { is: "production", then: Joi.string().uri({ scheme: ["redis", "rediss"] }).required(), otherwise: Joi.string().uri({ scheme: ["redis", "rediss"] }).allow("").optional() }),
+  SINGLE_SESSION_ENABLED: Joi.when("NODE_ENV", { is: "production", then: Joi.boolean().valid(true).default(true), otherwise: Joi.boolean().default(true) }),
   SESSION_TTL_SECONDS: Joi.number().integer().min(60).default(300),
-  SESSION_FAIL_OPEN: Joi.boolean().default(true),
+  SESSION_FAIL_OPEN: Joi.when("NODE_ENV", { is: "production", then: Joi.boolean().valid(false).default(false), otherwise: Joi.boolean().default(false) }),
+  BROWSER_COOKIE_SAME_SITE: Joi.string().valid("lax", "strict", "none").default("lax"),
   DATABASE_URL: Joi.string().required(),
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_ACCESS_TTL_SECONDS: Joi.number().integer().min(1).default(900),
@@ -41,6 +42,13 @@ export const envValidationSchema = Joi.object({
     is: "production", then: Joi.string().min(6).required(), otherwise: Joi.string().min(6).default("123456"),
   }),
   CREDENTIALS_ENCRYPTION_KEY: Joi.string().allow("").optional(),
+  MFA_REQUIRED_ROLES: Joi.when("NODE_ENV", { is: "production", then: Joi.string().valid("ADMIN", "ADMIN,UNIT").default("ADMIN"), otherwise: Joi.string().pattern(/^(?:ADMIN|UNIT|ADMIN,UNIT)?$/).allow("").default("") }),
+  MFA_ENCRYPTION_KEY: Joi.string().allow("").optional(),
+  STORAGE_ENCRYPTION_KEY: Joi.string().allow("").optional(),
+  MALWARE_SCAN_ENABLED: Joi.boolean().default(false),
+  CLAMAV_HOST: Joi.string().hostname().allow("").optional(),
+  CLAMAV_PORT: Joi.number().port().default(3310),
+  CLAMAV_TIMEOUT_MS: Joi.number().integer().min(1000).max(20000).default(15000),
   PUBLIC_APP_URL: Joi.string().uri({ scheme: ["http", "https"] }).optional(),
   WEB_PUSH_ENABLED: Joi.boolean().default(false),
   WEB_PUSH_ALLOWED_HOSTS: Joi.string().optional(),
@@ -69,13 +77,13 @@ export const envValidationSchema = Joi.object({
   ZALO_TEMPLATE_MAP: Joi.when("ZALO_ZNS_ENABLED", { is: true, then: Joi.string().required(), otherwise: Joi.string().allow("").optional() }),
   STORAGE_ENABLED: Joi.boolean().default(false),
   // Kho local phục vụ dev/test, Supabase chỉ yêu cầu secret khi chọn provider và bật storage
-  STORAGE_PROVIDER: Joi.string().valid("local", "supabase").default("local"),
+  STORAGE_PROVIDER: Joi.string().valid("local", "encrypted-local", "supabase").default("local"),
   STORAGE_LOCAL_DIR: Joi.string().default(".private-storage"),
   STORAGE_BUCKET: Joi.string().pattern(/^[a-z0-9][a-z0-9-]{1,62}$/).default("evidences"),
   SUPABASE_URL: Joi.string().uri({ scheme: ["https"] }).allow("").optional(),
   SUPABASE_KEY: Joi.string().allow("").optional(),
   REPORT_EXPORT_DIR: Joi.string().allow("").optional(),
-  REPORT_EXPORT_PROVIDER: Joi.string().valid("local", "supabase").default("local"),
+  REPORT_EXPORT_PROVIDER: Joi.when("NODE_ENV", { is: "production", then: Joi.string().valid("encrypted-local", "supabase").default("encrypted-local"), otherwise: Joi.string().valid("local", "encrypted-local", "supabase").default("local") }),
   REPORT_EXPORT_BUCKET: Joi.string().pattern(/^[a-z0-9][a-z0-9-]{1,62}$/).allow("").optional(),
   REPORT_EXPORT_FONT_PATH: Joi.string().allow("").optional(),
   REPORT_EXPORT_FONT_BOLD_PATH: Joi.string().allow("").optional(),
@@ -110,17 +118,27 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
     } catch { return true; }
   })) throw new Error("Cấu hình CORS_ORIGINS hoặc WEB_ORIGINS phải là origin HTTP hoặc HTTPS cụ thể");
   const normalized = result.value as Record<string, unknown>;
+  if (normalized.BROWSER_COOKIE_SAME_SITE === "none" && normalized.NODE_ENV !== "production") throw new Error("Cookie SameSite=None yêu cầu production với HTTPS");
   if (normalized.TRUST_PROXY && /^(?:true|\d+|\*|0\.0\.0\.0\/0|::\/0)$/i.test(String(normalized.TRUST_PROXY))) throw new Error("TRUST_PROXY phải là mạng proxy tin cậy cụ thể");
   if (normalized.NODE_ENV === "production") {
     if (origins.some((origin) => new URL(origin.trim()).protocol !== "https:")) throw new Error("Production yêu cầu CORS HTTPS");
     if (!normalized.PUBLIC_APP_URL || new URL(String(normalized.PUBLIC_APP_URL)).protocol !== "https:") throw new Error("Production yêu cầu PUBLIC_APP_URL HTTPS");
     if (/replace|change.?me|example|ci-only/i.test(String(normalized.JWT_SECRET))) throw new Error("Production yêu cầu JWT_SECRET ngẫu nhiên riêng");
   }
-  // Không kích hoạt provider ngoài khi thiếu cấu hình, không dùng kho local trong production
+  // Kho đĩa production phải mã hóa, không tự nhận plaintext để che lỗi nâng cấp dữ liệu.
   // Bucket private được provider kiểm thực tế trước I/O, không tự thay ACL của môi trường
   if (normalized.STORAGE_ENABLED && normalized.STORAGE_PROVIDER === "supabase" && (!normalized.SUPABASE_URL || !normalized.SUPABASE_KEY)) throw new Error("Cần cấu hình SUPABASE_URL và SUPABASE_KEY khi bật kho Supabase");
   if (normalized.REPORT_EXPORT_PROVIDER === "supabase" && (!normalized.SUPABASE_URL || !normalized.SUPABASE_KEY)) throw new Error("Cần cấu hình SUPABASE_URL và SUPABASE_KEY cho kho báo cáo Supabase");
-  if (normalized.STORAGE_ENABLED && normalized.NODE_ENV === "production" && normalized.STORAGE_PROVIDER === "local") throw new Error("Môi trường production cần kho riêng tư Supabase, không dùng kho cục bộ");
+  if (normalized.STORAGE_ENABLED && normalized.NODE_ENV === "production" && normalized.STORAGE_PROVIDER === "local") throw new Error("Production cần kho Supabase private hoặc encrypted-local, không nhận kho plaintext");
+  if (normalized.NODE_ENV === "production" && !normalized.MFA_ENCRYPTION_KEY) throw new Error("Production yêu cầu MFA_ENCRYPTION_KEY riêng cho xác thực hai bước");
+  if ((normalized.STORAGE_ENABLED && normalized.STORAGE_PROVIDER === "encrypted-local" || normalized.REPORT_EXPORT_PROVIDER === "encrypted-local") && !normalized.STORAGE_ENCRYPTION_KEY) throw new Error("Kho mã hóa yêu cầu STORAGE_ENCRYPTION_KEY");
+  if (normalized.NODE_ENV === "production" && normalized.STORAGE_ENABLED && !normalized.MALWARE_SCAN_ENABLED) throw new Error("Production yêu cầu MALWARE_SCAN_ENABLED=true khi bật upload");
+  if (normalized.MALWARE_SCAN_ENABLED && !normalized.CLAMAV_HOST) throw new Error("Quét mã độc yêu cầu CLAMAV_HOST trên mạng riêng");
+  for (const field of ["MFA_ENCRYPTION_KEY", "STORAGE_ENCRYPTION_KEY"]) {
+    const key = String(normalized[field] || "");
+    if (key && (!/^[A-Za-z0-9+/]{43}=$/.test(key) || Buffer.from(key, "base64").length !== 32 || Buffer.from(key, "base64").toString("base64") !== key)) throw new Error(`${field} phải là khóa base64 32 byte`);
+  }
+  if (normalized.MFA_ENCRYPTION_KEY && normalized.MFA_ENCRYPTION_KEY === normalized.STORAGE_ENCRYPTION_KEY) throw new Error("Khóa MFA và kho tệp phải độc lập");
   // Chuẩn hóa bí danh Gmail về tên canonical trước khi kiểm tra điều kiện và khởi tạo provider
   // Cho phép môi trường cũ tiếp tục chạy mà không làm thay đổi mặc định Email đang tắt
   if (!normalized.MAIL_FROM && normalized.SMTP_FROM) normalized.MAIL_FROM = normalized.SMTP_FROM;

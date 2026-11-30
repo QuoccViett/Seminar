@@ -43,7 +43,10 @@ test("lỗi Redis theo cấu hình fail-open, fail-closed và tắt kiểm phiê
   const closed = new SessionService(broken as never, new ConfigService({ SESSION_FAIL_OPEN: false }), metrics as never);
   await assert.rejects(closed.touch("a", "one"));
   assert.equal(failures, 2);
+  const defaultClosed = new SessionService(broken as never, new ConfigService(), metrics as never);
+  await assert.rejects(defaultClosed.touch("a", "one"));
+  assert.equal(failures, 3);
   const disabled = new SessionService(broken as never, new ConfigService({ SINGLE_SESSION_ENABLED: false }), metrics as never);
   assert.equal(await disabled.touch("a", "one"), true);
-  assert.equal(failures, 2);
+  assert.equal(failures, 3);
 });
