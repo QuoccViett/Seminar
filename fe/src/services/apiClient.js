@@ -18,7 +18,7 @@ apiClient.interceptors.request.use((config) => {
     for (const key of Object.keys(config.headers ?? {})) if (key.toLowerCase() === "authorization") delete config.headers[key];
     return config;
   }
-  if (/^\/auth\/(login|refresh|logout|change-password)$/.test(config.url ?? "")) {
+  if (/^\/auth\/(login(?:\/(?:start|verify|cancel))?|refresh|logout|change-password)$/.test(config.url ?? "")) {
     config.withCredentials = true;
     config.headers["X-Browser-Session"] = "1";
   }
@@ -94,6 +94,12 @@ apiClient.interceptors.response.use(
     const config = error.config;
     const url = config?.url ?? "";
     const publicAuth = configPublic(config) || url.includes("/auth/login") || url.includes("/auth/refresh") || url.includes("/auth/logout");
+    // Sai OTP hoặc mật khẩu xác nhận là lỗi của thao tác, phiên đăng nhập vẫn còn hiệu lực.
+    // Lỗi guard (token hết hạn, phiên bị thay thế, thiếu chứng minh MFA) vẫn qua nhánh làm mới bên dưới.
+    if (error.response?.status === 401 && /^\/auth\/mfa\/(setup|enable|replace|disable)$/.test(url)
+      && ["MFA_INVALID", "INVALID_CREDENTIALS"].includes(error.response?.data?.code)) {
+      return Promise.reject(normalizeError(error));
+    }
     if (error.response?.status === 401 && !publicAuth && error.response?.data?.code === "SESSION_REPLACED") {
       const sentToken = config?.headers?.Authorization?.replace(/^Bearer\s+/i, "");
       if (sentToken && sentToken === getAccessToken()) {

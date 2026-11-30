@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Form, Input, QRCode, Space, Typography, message } from "antd";
+import { Alert, Button, Card, Checkbox, Form, Input, QRCode, Space, Typography } from "antd";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import styles from "./ChangePasswordPage.module.css";
+import securityStyles from "./SecurityPage.module.css";
 
 /** Seed và mã khôi phục chỉ ở bộ nhớ trang, không đưa vào Web Storage hoặc QR dịch vụ ngoài. */
 export default function SecurityPage() {
@@ -13,6 +14,7 @@ export default function SecurityPage() {
   const [codes, setCodes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
   if (user?.mfaAvailable === false) return <div className={styles.container}><Card className={styles.card}>
     <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
@@ -22,12 +24,14 @@ export default function SecurityPage() {
 
   const perform = async action => {
     setBusy(true);
-    try { await action(); } catch (error) { message.error(error.message || "Không thể cập nhật xác thực hai bước."); }
+    setError("");
+    try { await action(); } catch (failure) { setError(failure.message || "Không thể cập nhật xác thực hai bước."); }
     finally { setBusy(false); }
   };
   const enabled = user?.mfaEnabled && !codes && !setup;
   return <div className={styles.container}><Card className={styles.card}>
     <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
+    {error && <Alert type="error" showIcon title={error} className={securityStyles.error} />}
     {codes ? <Space orientation="vertical" style={{ width: "100%" }}>
       <Alert type="success" showIcon title="Đã bật xác thực hai bước" description="Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này." />
       <pre aria-label="Mã khôi phục" style={{ userSelect: "all", overflowX: "auto" }}>{codes.join("\n")}</pre>
@@ -46,14 +50,14 @@ export default function SecurityPage() {
         <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true }]}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
         <Button htmlType="submit" danger loading={busy}>Tắt xác thực hai bước</Button>
       </Form>}
-      <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Quay lại</Button>
+      <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Hủy</Button>
     </Space> : <Space orientation="vertical" style={{ width: "100%" }}>
       <Alert type="info" showIcon title={user?.mfaEnrollmentRequired ? "Tài khoản này cần bật xác thực hai bước để tiếp tục" : "Thêm lớp bảo vệ cho tài khoản"} description="Dùng ứng dụng xác thực hỗ trợ mã thay đổi mỗi 30 giây. Không chia sẻ mã QR hoặc khóa thiết lập với người khác." />
       {!setup ? <Form layout="vertical" onFinish={values => perform(async () => setSetup(await authService.mfaSetup(values.password)))}>
         <Form.Item name="password" label="Xác nhận mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
         <Button htmlType="submit" type="primary" loading={busy}>Thiết lập xác thực hai bước</Button>
       </Form> : <>
-        <QRCode value={setup.otpauthUrl} size={200} />
+        <div className={securityStyles.qrCode} role="img" aria-label="Mã QR thiết lập xác thực hai bước"><QRCode value={setup.otpauthUrl} size={200} type="svg" /></div>
         <Typography.Paragraph>Quét mã bằng ứng dụng xác thực hoặc nhập khóa thiết lập:</Typography.Paragraph>
         <Typography.Text code style={{ overflowWrap: "anywhere" }}>{setup.secret}</Typography.Text>
         <Form layout="vertical" onFinish={values => perform(async () => { const result = await authService.mfaEnable(values.otp); setSetup(null); setCodes(result.recoveryCodes); })}>
@@ -61,6 +65,8 @@ export default function SecurityPage() {
           <Button htmlType="submit" type="primary" loading={busy}>Xác nhận bật</Button>
         </Form>
       </>}
+      {setup ? <Button disabled={busy} onClick={() => { setSetup(null); setError(""); }}>Hủy</Button>
+        : !user?.mfaEnrollmentRequired && <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Hủy</Button>}
       <Button onClick={logout}>Đăng xuất</Button>
     </Space>}
   </Card></div>;

@@ -5,19 +5,19 @@ export const userService = {
   getUsers: (params) => apiClient.get("/users", { params }),
   /** Lấy hồ sơ tài khoản theo ID; UNIT chỉ đọc được hồ sơ của chính mình */
   getUser: (id) => apiClient.get(`/users/${id}`),
-  /** Nhận mật khẩu đăng nhập một lần và trạng thái email đã xếp gửi tới địa chỉ tài khoản. */
+  /** Tạo tài khoản và nhận trạng thái gửi nền; không nhận mật khẩu hoặc hash. */
   createUser: (data) => apiClient.post("/users", data),
   /** Chỉ gửi các trường hồ sơ được phép, không gửi trạng thái qua route này */
   updateUser: (id, data) => apiClient.patch(`/users/${id}`, data),
   /** Khóa hoặc mở tài khoản qua route riêng để backend thu hồi phiên cũ */
   toggleUserStatus: (id, isActive) => apiClient.patch(`/users/${id}/status`, { isActive }),
-  /** Đặt lại mật khẩu và chỉ nhận mật khẩu tạm ở phản hồi hiện tại */
+  /** Đặt lại mật khẩu, tự xếp gửi email và chỉ nhận trạng thái an toàn. */
   resetPassword: (id) => apiClient.post(`/users/${id}/reset-password`),
   /** Đọc trạng thái giao credential của lượt cấp mới nhất mà không nhận payload bí mật */
   getCredentialStatus: (id) => apiClient.get(`/users/${id}/credential-deliveries`),
-  /** Admin xác nhận đã kiểm tra email hiện tại trước khi worker được gửi mật khẩu */
-  confirmCredentialEmail: (id, email) => apiClient.post(`/users/${id}/credential-deliveries/confirm-email`, { email }),
-  /** Yêu cầu worker thử lại duy nhất một delivery lỗi; backend kiểm tra consent, TTL và payload mã hóa */
+  /** Gửi lại thông tin đăng nhập khi người dùng chưa đổi mật khẩu sau tạo/đặt lại. */
+  resendCredentialEmail: (id, email) => apiClient.post(`/users/${id}/credential-deliveries/confirm-email`, { email }),
+  /** Yêu cầu worker thử lại duy nhất một delivery lỗi; backend kiểm tra TTL và payload mã hóa */
   retryCredentialDelivery: (id, channel) => apiClient.post(`/users/${id}/credential-deliveries/retry`, { channel }),
   /** Tải byte XLSX từ route quản trị để parser và giao diện dùng cùng header/định dạng mẫu
    * Đầu vào không có; axios trả response blob cho component tạo thao tác tải xuống

@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { UnauthorizedException } from "@nestjs/common";
 import bcrypt from "bcryptjs";
 import { MemorySessionStore } from "../../common/session/session.service.js";
 import { AuthService } from "./auth.service.js";
+import { LoginChallengeService } from "./login-challenge.service.js";
 
 type Row = Record<string, unknown>;
 type Overrides = {
   prisma?: Record<string, unknown>;
   jwtService?: Record<string, unknown>;
   sessions?: Record<string, unknown>;
+  mfa?: Record<string, unknown>;
+  challenges?: LoginChallengeService;
 };
 type HttpError = { getStatus(): number; getResponse(): { code?: string } };
 
@@ -60,12 +64,89 @@ async function makeService(overrides: Overrides = {}) {
   };
 
   return {
-    service: new AuthService(prisma as never, jwtService as never, undefined, undefined, undefined, overrides.sessions as never),
+    service: new AuthService(prisma as never, jwtService as never, undefined, undefined, undefined, overrides.sessions as never, undefined, overrides.mfa as never, overrides.challenges),
     user,
     createdRefreshTokens,
     updatedUsers,
   };
 }
+
+function mfaForLogin() {
+  return {
+    status: async () => ({ mfaEnabled: true }),
+    verifyLogin: async (_user: unknown, otp: unknown, claim: () => Promise<void>) => {
+      if (!otp) throw new UnauthorizedException({ code: "MFA_REQUIRED", message: "Nhập mã xác thực." });
+      if (otp !== "654321") throw new UnauthorizedException({ code: "MFA_INVALID", message: "Mã xác thực không hợp lệ." });
+      await claim();
+    },
+  };
+}
+
+test("đăng nhập hai bước không cấp phiên trước OTP; mã sai được thử lại và challenge chỉ dùng một lần", async () => {
+  const challenges = new LoginChallengeService();
+  let claimed = 0;
+  const { service, createdRefreshTokens } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { claim: async () => { claimed++; return true; }, touch: async () => true, release: async () => true } });
+  const first = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in first);
+  assert.equal("accessToken" in first, false);
+  assert.equal("refreshToken" in first, false);
+  assert.equal("user" in first, false);
+  assert.equal(claimed, 0);
+  assert.equal(createdRefreshTokens.length, 0);
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "111111" }), (error: unknown) => http(error).getResponse().code === "MFA_INVALID");
+  assert.equal(createdRefreshTokens.length, 0);
+  const pair = await service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" });
+  assert.ok(pair.accessToken);
+  assert.equal(claimed, 1);
+  assert.equal(createdRefreshTokens.length, 1);
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321", force: true }), (error: unknown) => http(error).getResponse().code === "MFA_CHALLENGE_EXPIRED");
+});
+
+test("mật khẩu sai không tạo challenge; đổi phiên bản mật khẩu vô hiệu challenge đã phát", async () => {
+  const challenges = new LoginChallengeService();
+  const { service, user, createdRefreshTokens } = await makeService({ challenges, mfa: mfaForLogin() });
+  await assert.rejects(service.startLogin({ username: "admin", password: "wrong-password" }), (error: unknown) => http(error).getResponse().code === "INVALID_CREDENTIALS");
+  const first = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in first);
+  user.credentialVersion++;
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }), (error: unknown) => http(error).getResponse().code === "MFA_CHALLENGE_EXPIRED");
+  assert.equal(createdRefreshTokens.length, 0);
+});
+
+test("trùng phiên giữ challenge cho người dùng chọn force hoặc hủy", async () => {
+  let claimed = false;
+  const challenges = new LoginChallengeService();
+  const { service } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { claim: async (_id: string, _sid: string, force: boolean) => { claimed = force; return force; }, touch: async () => true, release: async () => true } });
+  const first = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in first);
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }), (error: unknown) => http(error).getResponse().code === "SESSION_ACTIVE_ELSEWHERE");
+  assert.equal(claimed, false);
+  const pair = await service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321", force: true });
+  assert.ok(pair.accessToken);
+  assert.equal(claimed, true);
+});
+
+test("hai yêu cầu force cùng challenge với mã khác nhau không đẩy phiên vừa xác minh thành công ra ngoài", async () => {
+  const store = new MemorySessionStore();
+  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  const mfa = mfaForLogin();
+  mfa.verifyLogin = async (_user: unknown, otp: unknown, claim: () => Promise<void>) => {
+    if (!otp) throw new UnauthorizedException({ code: "MFA_REQUIRED" });
+    await claim();
+  };
+  const { service, user } = await makeService({ challenges: new LoginChallengeService(), mfa, sessions });
+  const first = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in first);
+  const race = await Promise.allSettled([
+    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "123456", force: true }),
+    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321", force: true }),
+  ]);
+  assert.equal(race.filter(value => value.status === "fulfilled").length, 1);
+  const winner = race.find(value => value.status === "fulfilled");
+  assert.ok(winner?.status === "fulfilled");
+  const sid = JSON.parse(winner.value.accessToken).payload.sid;
+  assert.equal(await store.touch(user.id, sid, 1000), true);
+});
 
 test("login returns safe user data and stores only a hash of the refresh token", async () => {
   const { service, user, createdRefreshTokens, updatedUsers } =

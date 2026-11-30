@@ -1,18 +1,27 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Modal } from "antd";
+import { cleanup, fireEvent, render as renderDom, screen, waitFor, within } from "@testing-library/react";
+import { ConfigProvider, Modal, message } from "antd";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import AdminUsers from "./AdminUsers";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
 
-vi.mock("../../services/userService", () => ({ userService: { getUsers: vi.fn(), getCredentialStatus: vi.fn(), previewImport: vi.fn(), confirmImport: vi.fn() } }));
+vi.mock("../../services/userService", () => ({ userService: { getUsers: vi.fn(), getCredentialStatus: vi.fn(), previewImport: vi.fn(), confirmImport: vi.fn(), resetPassword: vi.fn(), resendCredentialEmail: vi.fn(), createUser: vi.fn(), downloadImportTemplate: vi.fn() } }));
 vi.mock("../../services/unitService", () => ({ unitService: { getUnits: vi.fn() } }));
 
+// JSDOM không hoàn thành CSS transition của modal tĩnh; tắt chuyển động để dọn React root thật.
+const testTheme = { token: { motion: false } };
+function render(component) { return renderDom(<ConfigProvider theme={testTheme}>{component}</ConfigProvider>); }
+
 beforeEach(() => {
+  ConfigProvider.config({ theme: testTheme });
   userService.getUsers.mockResolvedValue({ items: [{ id: "user", username: "tai-khoan", fullName: "Tài khoản kiểm thử", role: "UNIT", isActive: true }], total: 1 });
   unitService.getUnits.mockResolvedValue({ items: [], total: 0 });
 });
-afterEach(() => { Modal.destroyAll(); cleanup(); vi.resetAllMocks(); });
+afterEach(async () => {
+  Modal.destroyAll(); message.destroy(); cleanup();
+  await waitFor(() => expect(document.querySelector(".ant-modal-root")).toBeNull());
+  vi.resetAllMocks();
+});
 
 /** Kiểm DOM thật của bảng và modal, gồm lý do chưa gửi mà không đổi payload định danh của API */
 test("tài khoản có vai trò và trạng thái kênh bằng tiếng Việt", async () => {
@@ -62,4 +71,59 @@ test("nút xác nhận import giữ tên truy cập khi đang gửi và sau khi 
   fireEvent.click(within(dialog.querySelector(".ant-modal-footer")).getByRole("button", { name: "Đóng", exact: true }));
   fireEvent.click(screen.getByRole("button", { name: /Import Excel/u }));
   expect(await screen.findByRole("button", { name: "Xác nhận tạo tài khoản", exact: true })).toBeDisabled();
+});
+
+test("tạo bản xem trước theo số lượng giữ email trống và không tạo tài khoản", async () => {
+  const view = render(<AdminUsers />);
+  fireEvent.click(await screen.findByRole("button", { name: /Import Excel/u }));
+  fireEvent.change(screen.getByLabelText("Số lượng tài khoản"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Số bắt đầu"), { target: { value: "7" } });
+  fireEvent.change(screen.getByLabelText("Tiền tố tên đăng nhập"), { target: { value: "dv" } });
+  fireEvent.click(screen.getByRole("button", { name: "Tạo bản xem trước" }));
+  expect(await screen.findByText("3 tài khoản dự kiến")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "dv07", exact: true })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "dv09", exact: true })).toBeInTheDocument();
+  expect(screen.getAllByText("Bổ sung trong Excel")).toHaveLength(3);
+  expect(screen.getByRole("button", { name: /Tải bản xem trước Excel/u })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Xác nhận tạo tài khoản" })).toBeDisabled();
+  expect(userService.previewImport).not.toHaveBeenCalled();
+  expect(userService.confirmImport).not.toHaveBeenCalled();
+  expect(userService.createUser).not.toHaveBeenCalled();
+
+  userService.previewImport.mockResolvedValue({ importId: "edited", expiresAt: "2099-01-01T00:00:00Z", totalRows: 3, validRows: 3, invalidRows: 0, rows: [] });
+  const editedFile = new File(["edited workbook"], "da-bo-sung-email.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  fireEvent.change(view.baseElement.querySelector('input[type="file"]'), { target: { files: [editedFile] } });
+  fireEvent.click(await screen.findByRole("button", { name: "Xem trước và kiểm tra" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Xác nhận tạo tài khoản" })).toBeEnabled());
+  expect(userService.previewImport).toHaveBeenCalledWith(editedFile, expect.any(String));
+  expect(userService.confirmImport).not.toHaveBeenCalled();
+});
+
+test("đặt lại mật khẩu chỉ hiển thị trạng thái gửi, không lộ mật khẩu hoặc hash từ phản hồi", async () => {
+  userService.resetPassword.mockResolvedValue({ username: "tai-khoan", email: "nguoinhan@example.com", credentialEmailStatus: "QUEUED", temporaryPassword: "legacy-secret", passwordHash: "$2b$legacy-hash" });
+  render(<AdminUsers />);
+  fireEvent.click(await screen.findByRole("button", { name: /Đặt lại mật khẩu$/u }));
+  fireEvent.click(await screen.findByRole("button", { name: "Đặt lại", exact: true }));
+  expect(await screen.findByText(/đã được xếp gửi tự động đến nguoinhan@example.com/u)).toBeInTheDocument();
+  expect(screen.getAllByText("Đã đặt lại mật khẩu", { exact: true }).length).toBeGreaterThan(0);
+  expect(screen.queryByDisplayValue("legacy-secret")).toBeNull();
+  expect(screen.queryByText(/legacy-secret|legacy-hash/u)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sao chép mật khẩu/u })).toBeNull();
+  expect(document.querySelector('input[type="password"]')).toBeNull();
+});
+
+test("gửi lại email chỉ dành cho tài khoản chưa đổi mật khẩu và không phải xác nhận lần gửi đầu", async () => {
+  userService.getUsers.mockResolvedValue({ items: [
+    { id: "pending", username: "chua-doi", fullName: "Chưa đổi mật khẩu", role: "UNIT", isActive: true, email: "pending@example.com", mustChangePassword: true },
+    { id: "changed", username: "da-doi", fullName: "Đã đổi mật khẩu", role: "ADMIN", isActive: true, email: "changed@example.com", mustChangePassword: false },
+  ], total: 2 });
+  userService.resendCredentialEmail.mockResolvedValue({ status: "QUEUED", channels: [] });
+  render(<AdminUsers />);
+  const pending = (await screen.findByRole("cell", { name: "chua-doi", exact: true })).closest("tr");
+  const changed = screen.getByRole("cell", { name: "da-doi", exact: true }).closest("tr");
+  expect(within(changed).getByRole("button", { name: "Gửi lại email đăng nhập" })).toBeDisabled();
+  fireEvent.click(within(pending).getByRole("button", { name: "Gửi lại email đăng nhập" }));
+  await waitFor(() => expect(userService.resendCredentialEmail).toHaveBeenCalledWith("pending", "pending@example.com"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Xác nhận email", exact: true })).toBeNull();
 });

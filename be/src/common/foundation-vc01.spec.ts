@@ -25,7 +25,7 @@ class RequestDto {
 test("cấu hình theo tính năng và mật khẩu demo", () => {
   const base = { DATABASE_URL: "postgresql://localhost/test", JWT_SECRET: "x".repeat(32), CORS_ORIGINS: "http://localhost:5173" };
   const result = validateEnvironment(base);
-  assert.equal(result.INITIAL_ACCOUNT_PASSWORD, "123456");
+  assert.equal(result.INITIAL_ACCOUNT_PASSWORD, "12345678");
   assert.equal(result.ZALO_ZNS_ENABLED, false);
   const gmailAliases = validateEnvironment({ ...base, EMAIL_ENABLED: true, SMTP_HOST: "smtp.gmail.com", SMTP_PORT: 465, SMTP_AUTH_REQUIRED: true, SMTP_USER: "sender@example.com", SMTP_PASS: "secret", SMTP_FROM: "sender@example.com", CREDENTIALS_ENCRYPTION_KEY: Buffer.alloc(32).toString("base64") });
   assert.equal(gmailAliases.MAIL_FROM, "sender@example.com");
@@ -34,7 +34,7 @@ test("cấu hình theo tính năng và mật khẩu demo", () => {
   assert.doesNotThrow(() => validateEnvironment(appsScript));
   assert.throws(() => validateEnvironment({ ...appsScript, APPS_SCRIPT_SECRET: "" }), /APPS_SCRIPT_SECRET/);
   assert.throws(() => validateEnvironment({ ...appsScript, APPS_SCRIPT_URL: "https://example.com/exec" }), /APPS_SCRIPT_URL/);
-  assert.throws(() => validateEnvironment({ ...base, NODE_ENV: "production" }), /INITIAL_ACCOUNT_PASSWORD/);
+  assert.throws(() => validateEnvironment({ ...base, NODE_ENV: "production" }), /REDIS_URL/);
   assert.throws(() => validateEnvironment({ ...base, WEB_PUSH_ENABLED: true }), /WEB_PUSH_VAPID/);
   assert.throws(() => validateEnvironment({ ...base, ZALO_ZNS_ENABLED: true }), /ZALO_/);
   // Kho local mới không cần secret ngoài khi dev/test, Supabase vẫn bắt buộc cấu hình khi được chọn

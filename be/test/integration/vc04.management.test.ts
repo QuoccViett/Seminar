@@ -70,7 +70,8 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     assert.equal(created.status, 201, JSON.stringify(created.body));
     assert.equal(created.body.username, `vc04-unit-${suffix}`);
     assert.equal(created.body.email, `vc04-${suffix}@example.test`);
-    assert.equal(created.body.temporaryPassword, "123456");
+    assert.equal("temporaryPassword" in created.body, false);
+    assert.equal("passwordHash" in created.body, false);
     assert.equal(created.body.credentialsSentAt, null);
     const userId = created.body.id as string;
     const listed = await request("GET", `users?q=${suffix}`, undefined, adminToken);
@@ -84,10 +85,10 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     assert.equal((await request("POST", "users", { username: `vc04-unit-duplicate-${suffix}`, fullName: "Đơn vị trùng", role: "UNIT", unitId }, adminToken)).status, 409);
 
     // UNIT phải đổi mật khẩu, sau đó chỉ đọc đơn vị và hồ sơ thuộc quyền mình
-    const unitLogin = await request("POST", "auth/login", { username: created.body.username, password: "123456" });
+    const unitLogin = await request("POST", "auth/login", { username: created.body.username, password: "12345678" });
     assert.equal(unitLogin.status, 200);
     assert.equal((await request("GET", `units/${unitId}`, undefined, unitLogin.body.accessToken)).status, 403);
-    const changed = await request("POST", "auth/change-password", { currentPassword: "123456", newPassword: "MatkhauVC04DonVi9" }, unitLogin.body.accessToken);
+    const changed = await request("POST", "auth/change-password", { currentPassword: "12345678", newPassword: "MatkhauVC04DonVi9" }, unitLogin.body.accessToken);
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     const unitToken = changed.body.accessToken as string;
     assert.equal((await request("GET", `units/${other.body.id}`, undefined, unitToken)).status, 404);
@@ -108,16 +109,17 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     assert.equal((await request("GET", `users/${userId}`, undefined, beforeResetToken)).status, 200);
     const reset = await request("POST", `users/${userId}/reset-password`, {}, adminToken);
     assert.equal(reset.status, 200);
-    assert.equal(reset.body.temporaryPassword, "123456");
+    assert.equal("temporaryPassword" in reset.body, false);
+    assert.equal("passwordHash" in reset.body, false);
     assert.equal(reset.body.credentialsSentAt, null);
 
     // Đặt lại và khóa đơn vị đều thu hồi access token sau khi tài khoản đổi mật khẩu
     assert.equal((await request("GET", `users/${userId}`, undefined, beforeResetToken)).status, 401);
-    const resetPassword = ["123", "456"].join("");
+    const resetPassword = "12345678";
     assert.equal((await request("POST", "auth/login", { username: created.body.username, password: resetPassword })).status, 409);
     const afterResetLogin = await request("POST", "auth/login", { username: created.body.username, password: resetPassword, force: true });
     assert.equal(afterResetLogin.status, 200);
-    const afterResetChanged = await request("POST", "auth/change-password", { currentPassword: "123456", newPassword: "MatkhauVC04SauReset9" }, afterResetLogin.body.accessToken);
+    const afterResetChanged = await request("POST", "auth/change-password", { currentPassword: "12345678", newPassword: "MatkhauVC04SauReset9" }, afterResetLogin.body.accessToken);
     assert.equal(afterResetChanged.status, 200);
     assert.equal((await request("GET", `users/${userId}`, undefined, afterResetChanged.body.accessToken)).status, 200);
     assert.equal((await request("PATCH", `units/${unitId}`, { isActive: false }, adminToken)).status, 200);
@@ -142,9 +144,9 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     // Hai ADMIN khóa chéo đồng thời phải để lại ít nhất một tài khoản quản trị hoạt động
     const second = await request("POST", "users", { username: `vc04-b-${suffix}`, fullName: "Quản trị thứ hai", role: "ADMIN" }, adminToken);
     assert.equal(second.status, 201);
-    const secondLogin = await request("POST", "auth/login", { username: second.body.username, password: "123456" });
+    const secondLogin = await request("POST", "auth/login", { username: second.body.username, password: "12345678" });
     assert.equal(secondLogin.status, 200);
-    const secondChanged = await request("POST", "auth/change-password", { currentPassword: "123456", newPassword: "MatkhauVC04Admin9" }, secondLogin.body.accessToken);
+    const secondChanged = await request("POST", "auth/change-password", { currentPassword: "12345678", newPassword: "MatkhauVC04Admin9" }, secondLogin.body.accessToken);
     assert.equal(secondChanged.status, 200);
     // Cạnh tranh chỉ chứng minh ADMIN cuối khi database thử có đúng hai ADMIN hoạt động
     assert.equal(await prisma.user.count({ where: { role: "ADMIN", isActive: true } }), 2, "Cần database thử mới với đúng hai ADMIN hoạt động");

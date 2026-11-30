@@ -251,8 +251,8 @@ export class UsersService {
     return user;
   }
 
-  /** Tạo tài khoản từ thông tin hợp lệ và băm mật khẩu ban đầu lấy từ cấu hình
-   * Tài khoản mới luôn phải đổi mật khẩu và mật khẩu tạm chỉ xuất hiện trong phản hồi cấp mới
+  /** Tạo tài khoản, băm mật khẩu ban đầu và xếp email trong cùng giao dịch
+   * Tài khoản mới luôn phải đổi mật khẩu; API chỉ trả hồ sơ và trạng thái gửi
    */
   async create(dto: CreateUserDto, actorId?: string) {
     const username = dto.username?.trim().toLowerCase();
@@ -312,7 +312,7 @@ export class UsersService {
       if (legacyEmail) throw emailTaken();
     }
 
-    const temporaryPassword = createTemporaryPassword(this.config);
+    const temporaryPassword = createTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
 
@@ -347,9 +347,8 @@ export class UsersService {
         return { user: created, credentialQueued: !!credentialQueued };
       });
 
-      // Mật khẩu tạm chỉ hiển thị đúng một lần, không lưu dạng rõ
       await this.cache?.invalidateUser(user.id);
-      return { ...user, credentialsSentAt: null, temporaryPassword, credentialEmailStatus: credentialEmailStatus(email, credentialQueued, this.config) };
+      return { ...user, credentialsSentAt: null, credentialEmailStatus: credentialEmailStatus(email, credentialQueued, this.config) };
     } catch (error) {
       if (isUniqueError(error)) throw userAlreadyExists();
       throw error;
@@ -511,9 +510,9 @@ export class UsersService {
     }
   }
 
-  /** Đặt lại mật khẩu về giá trị cấu hình, thu hồi refresh và tăng phiên bản access trong giao dịch
+  /** Đặt lại mật khẩu ban đầu, thu hồi refresh và tăng phiên bản access trong giao dịch
    * Tài khoản không tồn tại trả lỗi, tài khoản thành công phải đổi mật khẩu khi đăng nhập lại
-   * id là tài khoản đích và actorId dùng audit, đầu ra chỉ cấp mật khẩu cấu hình một lần cho Admin
+   * id là tài khoản đích và actorId dùng audit; phản hồi không chứa mật khẩu hoặc bản băm
    * Chờ cùng khóa user với worker gửi credential, giữ ngân sách 30 giây lớn hơn lượt gửi tối đa 20 giây
    * Reset thắng thì hủy claim cũ, gửi đã bắt đầu thì reset chỉ tăng phiên bản sau khi worker nhả khóa
    */
@@ -525,7 +524,7 @@ export class UsersService {
 
     if (!user) throw userNotFound();
 
-    const temporaryPassword = createTemporaryPassword(this.config);
+    const temporaryPassword = createTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
 
@@ -560,7 +559,7 @@ export class UsersService {
     }, { timeout: 30_000, maxWait: 10_000 });
 
     await this.cache?.invalidateUser(id);
-    return { userId: id, username: delivery.username, email: delivery.email, temporaryPassword, mustChangePassword: true, credentialsSentAt: null,
+    return { userId: id, username: delivery.username, email: delivery.email, mustChangePassword: true, credentialsSentAt: null,
       credentialEmailStatus: credentialEmailStatus(delivery.email, delivery.credentialQueued, this.config) };
   }
 

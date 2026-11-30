@@ -38,7 +38,7 @@ export function installHttpSecurity(server: Express, options: HttpSecurityOption
     });
   };
   server.use("/api/v1/auth/login", limiter("rl:login-ip:", (options.loginLimit ?? 5) * 4), limiter("rl:login-user:", options.loginLimit ?? 5, (req) =>
-    createHash("sha256").update(String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")));
+    createHash("sha256").update(typeof req.body?.challengeToken === "string" ? `challenge:${req.body.challengeToken}` : String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")));
   server.use("/api/v1/auth/refresh", limiter("rl:refresh:", 30));
   server.use("/api/v1/auth/change-password", limiter("rl:password:", 10));
   server.use("/api/v1/auth/mfa", limiter("rl:mfa:", 10));

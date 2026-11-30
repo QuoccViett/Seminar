@@ -45,13 +45,13 @@ npm run dev --prefix fe
 
 `db:seed` cũng trỏ tới seed base, chỉ tạo Admin nếu chưa có. Bắt buộc SEED_ADMIN_PASSWORD riêng; lần đăng nhập đầu phải đổi mật khẩu. Seed base chạy lại không sửa tài khoản hiện hữu. Mật khẩu mới tối thiểu tám ký tự có chữ và số, khác username/mật khẩu cũ và không phổ biến.
 
-Demo riêng: đặt `SEED_DEMO_ENABLED=true`, `SEED_LIVE_PERIODS=true`, NODE_ENV khác production, `STORAGE_PROVIDER=local`, STORAGE_LOCAL_DIR trỏ kho riêng và SEED_CREDENTIALS_FILE trỏ tệp private rồi chạy `npm run db:seed:demo --prefix be`. Seed tạo 34 đơn vị, hai kỳ lịch sử và hai kỳ live (nháp/chờ mở sau hai phút), đủ trạng thái và bốn mức rating, minh chứng PDF/PNG/DOCX do nhóm tự tạo. UNIT mới dùng INITIAL_ACCOUNT_PASSWORD (demo 123456), buộc đổi lần đầu. Chạy lại giữ hồ sơ và lịch/ngưỡng của kỳ đã có. Không seed demo trên dữ liệu thật; không chạy seed trong startup. `db:reset` có guard: chỉ DB local tên `seminar_demo[_hậu_tố]`, NODE_ENV khác production, ALLOW_DEMO_RESET=true, RESET_DEMO_DATABASE và `--database=<tên>` trùng đích. Không dùng nó cho DB đang có người sử dụng; seed demo là bước riêng sau reset.
+Demo riêng: đặt `SEED_DEMO_ENABLED=true`, `SEED_LIVE_PERIODS=true`, NODE_ENV khác production, `STORAGE_PROVIDER=local`, STORAGE_LOCAL_DIR trỏ kho riêng và SEED_CREDENTIALS_FILE trỏ tệp private rồi chạy `npm run db:seed:demo --prefix be`. Seed tạo 34 đơn vị, hai kỳ lịch sử và hai kỳ live (nháp/chờ mở sau hai phút), đủ trạng thái và bốn mức rating, minh chứng PDF/PNG/DOCX do nhóm tự tạo. UNIT mới dùng mật khẩu ban đầu `12345678`, buộc đổi lần đầu. Chạy lại giữ hồ sơ và lịch/ngưỡng của kỳ đã có. Không seed demo trên dữ liệu thật; không chạy seed trong startup. `db:reset` có guard: chỉ DB local tên `seminar_demo[_hậu_tố]`, NODE_ENV khác production, ALLOW_DEMO_RESET=true, RESET_DEMO_DATABASE và `--database=<tên>` trùng đích. Không dùng nó cho DB đang có người sử dụng; seed demo là bước riêng sau reset.
 
 Swagger local ở `/api/docs`, JSON ở `/api/docs-json`. Production tắt Swagger và công cụ scheduler thủ công. [Contract](./docs/API_CONTRACT.md), [danh sách API](<./docs/danh sách api.md>) và [schema](./be/prisma/schema.prisma) mô tả giao ước hiện hành.
 
 ## Hướng dẫn sử dụng
 
-- ADMIN → Quản lý tài khoản: tạo lẻ hoặc Import Excel bằng thông tin đơn vị/tài khoản thực tế. Tải mẫu định dạng từ backend, điền dữ liệu rồi preview → confirm. Preview chưa tạo tài khoản. Kiểm đúng người nhận trước khi xác nhận gửi Email. Phân trang dùng cố định 10 dòng và chỉ hiện khi có nhiều hơn một trang; xem [ghi chú giao diện và công thức dashboard](../../TaiLieu/PHAN_TRANG_GIAO_DIEN_DASHBOARD_2026-11-30.md).
+- ADMIN → Quản lý tài khoản: tạo lẻ hoặc chọn **Tạo hàng loạt / Import Excel**, nhập số lượng để tạo bản xem trước, tải Excel về bổ sung thông tin/email rồi nhập lại và xác nhận tạo. Bản xem trước chưa tạo tài khoản. Tạo/reset tự xếp email gửi nền; **Gửi lại email đăng nhập** chỉ dành cho tài khoản chưa đổi mật khẩu được cấp. Phân trang dùng cố định 10 dòng và chỉ hiện khi có nhiều hơn một trang; xem [ghi chú giao diện và công thức dashboard](../../TaiLieu/PHAN_TRANG_GIAO_DIEN_DASHBOARD_2026-11-30.md).
 - ADMIN → Cấu hình: tạo kỳ/năm, mốc tự chấm, cây tiêu chí và bốn ngưỡng. Tổng lá phải khớp tổng kỳ; kiểm điều kiện rồi công bố. Mỗi năm một kỳ; thay ngưỡng chỉ trước công bố.
 - UNIT → Hồ sơ: nhập điểm/diễn giải, upload hoặc link minh chứng, lưu nháp rồi nộp. PDF/ảnh xem tại chỗ; Word tải về. Giữ nháp khi lỗi và xem thông báo server về quyền/hạn.
 - ADMIN → Hồ sơ: so tự chấm/thẩm định, ghi lý do khi giảm điểm, hoàn tất lượt đầu. Chọn mục và ghi chú, chọn hai mốc giờ Việt Nam, xem trước rồi gửi bổ sung. Sau nộp/hết hạn, tiếp tục thẩm định cuối và xác nhận chốt.
@@ -67,6 +67,8 @@ npm run lint --prefix fe
 npm test --prefix fe
 npm run build --prefix fe
 ```
+
+Kiểm thử tích hợp tạo/reset/import, email tự gửi/gửi lại và đăng nhập hai bước: sau khi build BE và áp migration vào DB riêng tên `onboarding_test_*`, đặt `ONBOARDING_TEST_DATABASE_URL` rồi chạy `node --import tsx --test test/integration/account-onboarding.test.ts` từ `be`. Test chỉ dùng Mailpit loopback, mặc định SMTP `1038` và HTTP `8038` (đổi qua `ONBOARDING_SMTP_PORT`, `ONBOARDING_MAILPIT_URL`); không gửi thư ra ngoài. Timer gửi nền chạy thật, không bấm xác nhận email hoặc gọi worker thủ công.
 
 Bộ [VC17](./docs/VC17_KIEM_THU.md) cần PostgreSQL local mới tên `vc17_control_test` và Mailpit ở 1025/8025, Chromium (`npx playwright install chromium` trong BE). Chỉ định VC17_ADMIN_DATABASE_URL rồi chạy `npm run test:vc17 --prefix be`. Runner tạo DB mới cho mỗi suite và từ chối DB đã tồn tại; không reset dữ liệu. Mặc định gồm unit, ba TZ, HTTP/PG, upgrade/race, tải, hai vai trò browser và coverage. Chọn VC17_SUITES chỉ khi chẩn đoán; ghi rõ phần đã chọn.
 
@@ -139,7 +141,7 @@ Hướng tối ưu dựa trên source hiện tại (cần đo trước/sau, chư
 
 [Compose triển khai](./deploy/compose.yml) gồm PostgreSQL, migration riêng, cấp quyền DB app, BE, FE Nginx và Caddy. DB không mở port ra host; chỉ proxy mở HTTP/HTTPS. Runtime chạy user node và role `seminar_app` không superuser, không UPDATE/DELETE/TRUNCATE audit/history. Migration dùng role owner riêng và hoàn tất trước BE nhận request.
 
-Sao chép [mẫu cấu hình triển khai](./deploy/.env.example) thành `deploy/.env`. Tạo POSTGRES_PASSWORD, DB_APP_PASSWORD, JWT_SECRET và INITIAL_ACCOUNT_PASSWORD bằng chuỗi ngẫu nhiên riêng (hex giúp URL DB hợp lệ). Điền APP_HOST/domain và DNS tới máy chủ, mở 80/443; production giữ RUNTIME_ENV=production, HTTPS, SWAGGER_ENABLED=false và ZNS tắt. Caddy tự quản lý chứng chỉ; localhost dùng CA local, cần tin cậy CA trên thiết bị khi thử Push. Cấu hình PostgreSQL/NTP host ở UTC, không sửa giờ hệ thống để demo.
+Sao chép [mẫu cấu hình triển khai](./deploy/.env.example) thành `deploy/.env`. Tạo POSTGRES_PASSWORD, DB_APP_PASSWORD và JWT_SECRET bằng chuỗi ngẫu nhiên riêng (hex giúp URL DB hợp lệ); mật khẩu cấp tài khoản ban đầu/reset là `12345678`. Điền APP_HOST/domain và DNS tới máy chủ, mở 80/443; production giữ RUNTIME_ENV=production, HTTPS, SWAGGER_ENABLED=false và ZNS tắt. Caddy tự quản lý chứng chỉ; localhost dùng CA local, cần tin cậy CA trên thiết bị khi thử Push. Cấu hình PostgreSQL/NTP host ở UTC, không sửa giờ hệ thống để demo.
 
 ```powershell
 docker compose --env-file deploy/.env -f deploy/compose.yml config --quiet
@@ -190,7 +192,7 @@ Cấu hình `REDIS_URL` để chia sẻ phiên giữa các backend; để trốn
 
 Trình duyệt gửi `X-Browser-Session: 1` trên login/refresh/logout/change-password và dùng cookie refresh HttpOnly; production thêm Secure và tiền tố `__Host-`, Path=/, không Domain. Backend kiểm Origin chính xác theo allowlist trước khi đọc cookie hoặc tạo phiên. Access token chỉ ở bộ nhớ; reload dùng cookie để khôi phục. Token cũ trong Web Storage bị xóa khi nạp bản mới, cần đăng nhập lại lần đầu nâng cấp. API client không gửi header này vẫn dùng hợp đồng token trong JSON/body. `BROWSER_COOKIE_SAME_SITE=lax` là mặc định cho cùng site; chọn `none` chỉ cho production HTTPS ở hai site khác nhau, có thể bị trình duyệt chặn cookie bên thứ ba. Ưu tiên reverse proxy cùng origin hoặc tên miền FE/API cùng site.
 
-Production tạo mật khẩu tạm ngẫu nhiên riêng cho từng tài khoản/lần reset. Tạo/reset một tài khoản trả mật khẩu đúng một lần cho ADMIN; import hàng loạt cần kênh cấp credential và khóa mã hóa để không mất đường bàn giao mật khẩu riêng. `INITIAL_ACCOUNT_PASSWORD` cố định chỉ dùng trong luồng demo/test và seed riêng; không seed tài khoản demo vào môi trường nghiệp vụ. Xem [ghi chú nâng cấp bảo mật](../../TaiLieu/SECURITY_REMEDIATION.md).
+Tài khoản ADMIN/UNIT tạo mới hoặc được Admin reset dùng mật khẩu ban đầu `12345678`, bắt buộc đổi sau đăng nhập. API và giao diện quản trị không trả mật khẩu hoặc bản băm. Khi kênh email được cấu hình, tạo/reset/import tự xếp thư gửi nền chứa tên đăng nhập, mật khẩu ban đầu và liên kết đăng nhập. Nút gửi lại dùng khi người nhận chưa đổi mật khẩu; trạng thái đã xếp hàng khác với provider đã tiếp nhận thư. Đăng nhập kiểm tên đăng nhập/mật khẩu trước rồi mới mở bước nhập OTP; mã sai giữ bước nhập để thử lại hoặc hủy. Các tài khoản hiện có giữ mật khẩu cho đến khi chính chủ đổi hoặc Admin reset.
 
 Đo tải với Redis cần đặt `LOAD_TEST_REDIS_URL` cùng Redis mà backend dùng trước khi chạy fixture; fixture tạo khóa phiên có TTL. Không dùng fixture cho cơ sở dữ liệu thật.
 

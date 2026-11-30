@@ -73,6 +73,26 @@ test("SMTP báo hết hạn mức được thử lại an toàn", async () => {
   } finally { nodemailer.createTransport = original; }
 });
 
+test("SMTP không báo thành công khi máy chủ không nhận địa chỉ, và giữ lỗi xác thực để thử lại", async () => {
+  const original = nodemailer.createTransport;
+  let authenticationFailure = false;
+  nodemailer.createTransport = (() => ({ sendMail: async () => {
+    if (authenticationFailure) throw { code: "EAUTH", responseCode: 535 };
+    return { accepted: [], rejected: ["test@example.invalid"], messageId: "rejected" };
+  } })) as never;
+  try {
+    const db = { user: { findUnique: async () => ({ email: "test@example.invalid", isActive: true }) } };
+    const config = { get: (name: string) => name === "EMAIL_ENABLED" ? true : name === "SMTP_HOST" ? "localhost" : undefined, getOrThrow: () => "fixture" };
+    const provider = new EmailNotificationProvider(db as never, config as never);
+    const request = { userId: "user", notificationId: "notice", title: "Thử gửi", body: "Nội dung thử", refType: null, refId: null };
+    assert.equal((await provider.send(request) as { reasonCode: string }).reasonCode, "PERMANENT_FAILURE");
+    authenticationFailure = true;
+    const result = await provider.send(request);
+    assert.equal(result.kind, "retry");
+    assert.equal((result as { reasonCode: string }).reasonCode, "PROVIDER_AUTH_FAILED");
+  } finally { nodemailer.createTransport = original; }
+});
+
 test("Apps Script ký nội dung và chỉ theo redirect Google an toàn", async () => {
   const originalFetch = globalThis.fetch;
   const calls: Array<{ url: string; init?: RequestInit }> = [];

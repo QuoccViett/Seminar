@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
+import bcrypt from "bcrypt";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { EmailNotificationProvider, WebPushNotificationProvider } from "./real-notification-providers.js";
@@ -8,10 +9,11 @@ import type { NotificationSendResult } from "./notification-provider.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
-import { isEncodedPasswordHash } from "../../common/security/temporary-password.js";
+import { isEncodedPasswordHash, temporaryPassword } from "../../common/security/temporary-password.js";
 
 type CredentialPayload = { username: string; password: string; email: string | null; invitationUrl: string };
 type Claim = { id: string; claim_token: string };
+type CredentialInput = { userId: string; version: number; username: string; password: string; email: string | null };
 const EXPIRY_MS = 48 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 
@@ -48,33 +50,39 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
     return encoded ? Buffer.from(encoded, "base64") : null;
   }
 
-  /** Mã hóa username/mật khẩu/email/link mời bằng AES-GCM với AAD gắn user và phiên bản
-   * Không có khóa thì không tạo dispatch, mật khẩu chỉ còn trong phản hồi cấp một lần theo VC04
-   */
-  async enqueue(tx: Prisma.TransactionClient, input: { userId: string; version: number; username: string; password: string; email: string | null }): Promise<boolean> {
+  /** Mã hóa riêng cho mỗi lượt gửi, gắn payload với tài khoản và phiên bản mật khẩu. */
+  private encryptedPayload(input: CredentialInput) {
     if (isEncodedPasswordHash(input.password)) throw new Error("Mật khẩu tạm được cấp phải là mật khẩu đăng nhập dạng rõ.");
     const key = this.key();
-    if (!key) return false;
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + EXPIRY_MS);
+    if (!key) return null;
     const token = randomBytes(48).toString("base64url");
-    const base = (this.config.get<string>("PUBLIC_APP_URL") ?? this.config.get<string>("WEB_ORIGINS")?.split(",")[0] ?? this.config.get<string>("CORS_ORIGINS")?.split(",")[0] ?? "").replace(/\/$/, "");
+    const base = (this.config.get<string>("PUBLIC_APP_URL") || this.config.get<string>("WEB_ORIGINS")?.split(",")[0] || this.config.get<string>("CORS_ORIGINS")?.split(",")[0] || "http://localhost:5173").trim().replace(/\/$/, "");
     const payload: CredentialPayload = { username: input.username, password: input.password, email: input.email, invitationUrl: `${base}/onboarding/web-push#token=${token}` };
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, nonce);
     cipher.setAAD(Buffer.from(`${input.userId}:${input.version}`));
     const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]).toString("base64");
     const authTag = cipher.getAuthTag().toString("base64");
-    const id = randomUUID();
+    return { ciphertext, nonce: nonce.toString("base64"), authTag, keyId: createHash("sha256").update(key).digest("hex").slice(0, 16), token };
+  }
+
+  /** Xếp tự động cùng transaction tạo/reset/import; worker gửi sau commit, không cần xác nhận email. */
+  async enqueue(tx: Prisma.TransactionClient, input: CredentialInput): Promise<boolean> {
     const channels = [
       ...(this.config.get<boolean>("EMAIL_ENABLED") === true ? ["EMAIL"] : []),
       ...(this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? ["WEB_PUSH"] : []),
     ];
+    if (!channels.length) return false;
+    const encrypted = this.encryptedPayload(input);
+    if (!encrypted) return false;
+    const { token, ...payload } = encrypted;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + EXPIRY_MS);
+    const id = randomUUID();
     // Email đã được ADMIN khai báo qua luồng tạo/reset/import được xếp gửi ngay sau commit.
     // Snapshot và kiểm lại email/version trong worker ngăn gửi credential cũ sang địa chỉ mới.
     await tx.credentialDispatch.create({ data: {
-      id, userId: input.userId, credentialVersion: input.version, ciphertext, nonce: nonce.toString("base64"), authTag,
-      keyId: createHash("sha256").update(key).digest("hex").slice(0, 16), expiresAt, createdAt: now,
+      id, userId: input.userId, credentialVersion: input.version, ...payload, expiresAt, createdAt: now,
       emailConfirmedAt: channels.includes("EMAIL") && input.email ? now : null,
       deliveries: { create: channels.map((channel) => ({
         id: randomUUID(), channel, status: channel === "EMAIL" && !input.email ? "SKIPPED" : "PENDING",
@@ -95,40 +103,62 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
     await tx.onboardingToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } });
   }
 
-  /** Xác nhận email hiện tại do Admin đã kiểm tra ngoài hệ thống trước khi cho worker gửi bí mật
-   * Chuỗi email trong request phải khớp hồ sơ và payload snapshot để sửa email không chuyển credential cũ
+  /** Route cũ nay gửi lại email khi người nhận chưa đổi mật khẩu, kể cả lượt trước đã gửi/hết hạn.
+   * Không thay mật khẩu, không gọi provider trong request và không trả bí mật cho Admin.
    */
   async confirmEmail(userId: string, email: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, credentialVersion: true, mustChangePassword: true } });
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { username: true, passwordHash: true, email: true, isActive: true, credentialVersion: true, mustChangePassword: true } });
       if (!user) throw missingDispatch();
       if (!user.email || user.email !== email.trim().toLowerCase()) throw new BadRequestException({ code: "VALIDATION_ERROR", message: "Email xác nhận không khớp tài khoản hiện tại.", details: [{ field: "email", messages: ["Hãy kiểm tra đúng địa chỉ email trước khi xác nhận gửi."] }] });
+      if (!user.isActive || !user.mustChangePassword) throw new UnprocessableEntityException({ code: "CREDENTIAL_RESEND_NOT_ALLOWED", message: "Chỉ gửi lại cho tài khoản đang hoạt động và chưa đổi mật khẩu ban đầu.", details: [] });
+      if (this.config.get<boolean>("EMAIL_ENABLED") !== true || !this.key()) throw new UnprocessableEntityException({ code: "CREDENTIAL_DELIVERY_REQUIRED", message: "Kênh email chưa được cấu hình; hãy kiểm tra cấu hình gửi email.", details: [] });
       const dispatch = await tx.credentialDispatch.findUnique({ where: { userId_credentialVersion: { userId, credentialVersion: user.credentialVersion } }, include: { deliveries: true } });
-      if (!dispatch || dispatch.canceledAt || dispatch.expiresAt <= new Date() || !dispatch.ciphertext || !user.mustChangePassword) throw missingDispatch();
-      const payload = this.decrypt(dispatch);
-      if (payload.email !== user.email || !dispatch.deliveries.some((item) => item.channel === "EMAIL")) throw missingDispatch();
+      // Không đoán mật khẩu tài khoản cũ: chỉ dùng payload còn hợp lệ hoặc mật khẩu ban đầu khớp bản băm.
+      let password = temporaryPassword();
+      if (dispatch?.ciphertext && !dispatch.canceledAt) {
+        try { password = this.decrypt(dispatch).password; } catch { /* Có thể tái tạo payload mặc định nếu khóa đã đổi. */ }
+      }
+      if (typeof password !== "string" || !password || isEncodedPasswordHash(password) || !await bcrypt.compare(password, user.passwordHash)) throw new UnprocessableEntityException({ code: "CREDENTIAL_RESET_REQUIRED", message: "Không còn thông tin đăng nhập để gửi lại. Hãy đặt lại mật khẩu tài khoản trước.", details: [] });
       const now = new Date();
-      await tx.credentialDispatch.update({ where: { id: dispatch.id }, data: { emailConfirmedAt: now } });
-      await tx.credentialDelivery.updateMany({ where: { dispatchId: dispatch.id, channel: "EMAIL", status: "PENDING" }, data: { errorCode: null, nextAttemptAt: null, updatedAt: now } });
-      // Audit chỉ ghi ID lượt cấp và kênh, không ghi email hoặc mật khẩu dù Admin vừa xác nhận
-      await this.audit.record({ actorId, action: "CREDENTIAL_EMAIL_CONFIRMED", entity: "CredentialDispatch", entityId: dispatch.id, after: { channel: "EMAIL" } }, tx);
+      const expiresAt = new Date(now.getTime() + EXPIRY_MS);
+      const { token, ...payload } = this.encryptedPayload({ userId, version: user.credentialVersion, username: user.username, password, email: user.email })!;
+      const dispatchId = dispatch?.id ?? randomUUID();
+      if (dispatch) {
+        await tx.credentialDispatch.update({ where: { id: dispatchId }, data: { ...payload, emailConfirmedAt: now, expiresAt, canceledAt: null } });
+        // ID mới phân biệt resend có chủ ý với retry; provider không loại thư mới là thư đã gửi.
+        await tx.credentialDelivery.deleteMany({ where: { dispatchId, channel: "EMAIL" } });
+        await tx.credentialDelivery.create({ data: { id: randomUUID(), dispatchId, channel: "EMAIL", status: "PENDING", createdAt: now, updatedAt: now } });
+      } else {
+        await tx.credentialDispatch.create({ data: { id: dispatchId, userId, credentialVersion: user.credentialVersion, ...payload, emailConfirmedAt: now, expiresAt, createdAt: now,
+          deliveries: { create: { id: randomUUID(), channel: "EMAIL", status: "PENDING", createdAt: now, updatedAt: now } } } });
+      }
+      if (this.config.get<boolean>("WEB_PUSH_ENABLED") === true) {
+        await tx.onboardingToken.updateMany({ where: { userId, purpose: "WEB_PUSH", usedAt: null }, data: { usedAt: now } });
+        await tx.onboardingToken.create({ data: { id: randomUUID(), userId, purpose: "WEB_PUSH", credentialVersion: user.credentialVersion, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt, createdAt: now } });
+      }
+      await this.audit.record({ actorId, action: "CREDENTIAL_EMAIL_RESENT", entity: "CredentialDispatch", entityId: dispatchId, after: { channel: "EMAIL" } }, tx);
       return this.status(userId, tx);
-    });
+    }, { timeout: 10_000 });
   }
 
   /** Chỉ trả trạng thái kênh cho Admin, không đưa ciphertext, token mời hoặc email vào API */
   async status(userId: string, tx: Prisma.TransactionClient = this.prisma) {
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { credentialVersion: true, credentialsSentAt: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { credentialVersion: true, credentialsSentAt: true, mustChangePassword: true } });
     if (!user) throw missingDispatch();
-    const dispatch = await tx.credentialDispatch.findUnique({ where: { userId_credentialVersion: { userId, credentialVersion: user.credentialVersion } }, select: { id: true, expiresAt: true, deliveries: { select: { channel: true, status: true, errorCode: true, attemptCount: true, sentAt: true }, orderBy: { channel: "asc" } } } });
+    const dispatch = await tx.credentialDispatch.findUnique({ where: { userId_credentialVersion: { userId, credentialVersion: user.credentialVersion } }, select: { id: true, expiresAt: true, canceledAt: true, deliveries: { select: { channel: true, status: true, errorCode: true, attemptCount: true, sentAt: true }, orderBy: { channel: "asc" } } } });
     const channels = dispatch?.deliveries ?? [];
-    return { credentialsSentAt: user.credentialsSentAt, allRequiredChannelsSent: channels.length > 0 && channels.every((item) => item.status === "SENT"), channels, expiresAt: dispatch?.expiresAt ?? null, status: dispatch ? "QUEUED" : "NOT_CONFIGURED", zaloZnsAvailable: false };
+    const allRequiredChannelsSent = channels.length > 0 && channels.every((item) => item.status === "SENT");
+    const status = !user.mustChangePassword ? "COMPLETED" : !dispatch ? "NOT_CONFIGURED" : allRequiredChannelsSent ? "SENT"
+      : dispatch.canceledAt ? "CANCELED" : dispatch.expiresAt <= new Date() ? "EXPIRED" : channels.some((item) => item.status === "PENDING") ? "QUEUED"
+      : channels.some((item) => item.status === "FAILED") ? "FAILED" : "SKIPPED";
+    return { credentialsSentAt: user.credentialsSentAt, mustChangePassword: user.mustChangePassword, allRequiredChannelsSent, channels, expiresAt: dispatch?.expiresAt ?? null, status, zaloZnsAvailable: false };
   }
 
   /** Đặt lại một delivery EMAIL/WEB_PUSH đã thất bại khi cùng dispatch còn hạn và ciphertext còn dùng được
    * Đầu vào là user/channel từ route ADMIN, đầu ra chỉ xác nhận trạng thái PENDING; provider vẫn chạy riêng ở worker
-   * EMAIL cần xác nhận địa chỉ trước đó, WEB_PUSH cần thiết bị đang đăng ký, còn ZNS bị loại khỏi API này
+   * WEB_PUSH cần thiết bị đang đăng ký, còn ZNS bị loại khỏi API này
    */
   async retryChannel(userId: string, channel: "EMAIL" | "WEB_PUSH", actorId: string) {
     return this.prisma.$transaction(async (tx) => {
@@ -139,7 +169,6 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
       const delivery = dispatch?.deliveries.find((item) => item.channel === channel);
       if (!dispatch || dispatch.canceledAt || dispatch.expiresAt <= new Date() || !dispatch.ciphertext || !user.isActive || !user.mustChangePassword || !delivery) throw missingDispatch();
       if (delivery.status !== "FAILED") throw new ConflictException({ code: "CREDENTIAL_DELIVERY_NOT_FAILED", message: "Kênh này chưa ở trạng thái thất bại để thử lại.", details: [] });
-      if (channel === "EMAIL" && !dispatch.emailConfirmedAt) throw new UnprocessableEntityException({ code: "EMAIL_UNCONFIRMED", message: "Cần xác nhận email người nhận trước khi thử gửi lại.", details: [] });
       if (channel === "WEB_PUSH" && !await this.push.resolveRecipient(userId)) throw new UnprocessableEntityException({ code: "NO_SUBSCRIPTION", message: "Tài khoản chưa có thiết bị Web Push đang hoạt động.", details: [] });
       const now = new Date();
       await tx.credentialDelivery.update({ where: { id: delivery.id }, data: { status: "PENDING", attemptCount: 0, errorCode: null, nextAttemptAt: null, claimedAt: null, leaseUntil: null, claimToken: null, updatedAt: now } });
@@ -196,8 +225,8 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
         await this.finish(tx, claim, delivery.attemptCount, { kind: "skip", reasonCode: "INVALID_TEMPORARY_PASSWORD", message: "Mật khẩu tạm không hợp lệ; cần đặt lại mật khẩu tài khoản." });
         return;
       }
-      if (delivery.channel === "EMAIL" && (!dispatch.emailConfirmedAt || !dispatch.user.email || payload.email !== dispatch.user.email)) {
-        await this.defer(tx, claim, "EMAIL_UNCONFIRMED"); return;
+      if (delivery.channel === "EMAIL" && (!dispatch.user.email || payload.email !== dispatch.user.email)) {
+        await this.finish(tx, claim, delivery.attemptCount, { kind: "skip", reasonCode: "CREDENTIAL_CHANGED", message: "Địa chỉ email nhận thông tin đăng nhập đã thay đổi." }); return;
       }
       const loginUrl = new URL("/login", payload.invitationUrl).href;
       const body = `Tên đăng nhập: ${payload.username}\nMật khẩu tạm: ${payload.password}\nĐăng nhập: ${loginUrl}\nBạn phải đổi mật khẩu khi đăng nhập lần đầu.${delivery.channel === "EMAIL" && this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? `\nĐăng ký thiết bị nhận thông báo: ${payload.invitationUrl}` : ""}`;
@@ -215,7 +244,7 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
           user: { isActive: true, mustChangePassword: true, credentialVersion: dispatch.credentialVersion } } } });
       if (!current) return;
       result = hasRecipient
-        ? await provider.send({ userId: dispatch.userId, notificationId: dispatch.id, title: "Thông tin đăng nhập hệ thống đánh giá", body, refType: "CREDENTIAL", refId: null,
+        ? await provider.send({ userId: dispatch.userId, notificationId: delivery.id, title: "Thông tin đăng nhập hệ thống đánh giá", body, refType: "CREDENTIAL", refId: null,
           expiresAt: dispatch.expiresAt, credentialVersion: dispatch.credentialVersion, recipientEmail: prepared.email })
         : { kind: "skip", reasonCode: "RECIPIENT_MISSING", message: "Chưa có địa chỉ hoặc thiết bị nhận." };
     } catch { result = { kind: "retry", reasonCode: "PROVIDER_ERROR", message: "Không thể gửi thông tin đăng nhập, hệ thống sẽ thử lại." }; }
@@ -236,7 +265,7 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
   }
 
   /** Hoãn việc thiếu điều kiện nhận tới lượt sau mà không tiêu hao số lần gọi provider
-   * Khi thiết bị được gắn hoặc email được xác nhận, API đưa nextAttemptAt về null để worker lấy ngay
+   * Khi thiết bị được gắn, API đưa nextAttemptAt về null để worker lấy ngay
    */
   private async defer(tx: Prisma.TransactionClient, claim: Claim, code: string): Promise<void> {
     await tx.credentialDelivery.updateMany({ where: { id: claim.id, claimToken: claim.claim_token, status: "PENDING" }, data: { errorCode: code, nextAttemptAt: new Date(Date.now() + 5 * 60 * 1000), claimedAt: null, leaseUntil: null, claimToken: null, updatedAt: new Date() } });
@@ -246,7 +275,8 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
   private async finish(tx: Prisma.TransactionClient, claim: Claim, previous: number, result: NotificationSendResult): Promise<void> {
     const attempts = previous + 1;
     const retry = result.kind === "retry" && attempts < MAX_ATTEMPTS;
-    await tx.credentialDelivery.updateMany({ where: { id: claim.id, claimToken: claim.claim_token, status: "PENDING" }, data: { status: result.kind === "sent" ? "SENT" : result.kind === "skip" ? "SKIPPED" : retry ? "PENDING" : "FAILED", attemptCount: attempts, errorCode: result.kind === "sent" ? null : result.reasonCode, nextAttemptAt: retry ? new Date(Date.now() + Math.min(3600, 30 * 2 ** (attempts - 1)) * 1000) : null, claimedAt: null, leaseUntil: null, claimToken: null, messageId: result.kind === "sent" ? result.providerMessageId?.slice(0, 255) ?? null : null, sentAt: result.kind === "sent" ? new Date() : null, updatedAt: new Date() } });
+    const failed = result.kind === "skip" && ["PERMANENT_FAILURE", "PROVIDER_NOT_READY", "KEY_UNAVAILABLE", "INVALID_TEMPORARY_PASSWORD"].includes(result.reasonCode);
+    await tx.credentialDelivery.updateMany({ where: { id: claim.id, claimToken: claim.claim_token, status: "PENDING" }, data: { status: result.kind === "sent" ? "SENT" : result.kind === "skip" ? failed ? "FAILED" : "SKIPPED" : retry ? "PENDING" : "FAILED", attemptCount: attempts, errorCode: result.kind === "sent" ? null : result.reasonCode, nextAttemptAt: retry ? new Date(Date.now() + Math.min(3600, 30 * 2 ** (attempts - 1)) * 1000) : null, claimedAt: null, leaseUntil: null, claimToken: null, messageId: result.kind === "sent" ? result.providerMessageId?.slice(0, 255) ?? null : null, sentAt: result.kind === "sent" ? new Date() : null, updatedAt: new Date() } });
   }
 
   /** Dọn payload quá hạn và lấy một lô nhỏ để giới hạn thời gian worker chiếm kết nối */

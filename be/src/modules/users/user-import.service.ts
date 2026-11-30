@@ -304,9 +304,9 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
     const invalidPreviewRows = previewRows.filter((row) => row.errors.length > 0);
     if (invalidPreviewRows.length) throw importError(422, "IMPORT_VALIDATION_FAILED", "Tệp còn lỗi; hãy sửa các dòng được nêu trước khi xác nhận.", invalidPreviewRows.flatMap((row) => row.errors.map((item) => ({ field: `rows[${row.rowNumber}].${item.field}`, messages: [item.message] }))));
     if (this.config.get("NODE_ENV") === "production" && (!this.config.get("CREDENTIALS_ENCRYPTION_KEY") || !(this.config.get<boolean>("EMAIL_ENABLED") || this.config.get<boolean>("WEB_PUSH_ENABLED")))) {
-      throw importError(422, "CREDENTIAL_DELIVERY_REQUIRED", "Nhập tài khoản trên production cần cấu hình kênh cấp mật khẩu riêng và khóa mã hóa. Có thể tạo từng tài khoản để nhận mật khẩu một lần.");
+      throw importError(422, "CREDENTIAL_DELIVERY_REQUIRED", "Nhập tài khoản trên production cần cấu hình kênh gửi thông tin đăng nhập và khóa mã hóa trước khi tạo tài khoản.");
     }
-    const passwordsByRow = new Map(previewRows.map(row => [row.rowNumber, temporaryPassword(this.config)]));
+    const passwordsByRow = new Map(previewRows.map(row => [row.rowNumber, temporaryPassword()]));
     // Mỗi tài khoản nhận salt bcrypt riêng; băm ngoài transaction để không giữ khóa DB trong lúc CPU xử lý
     const passwordHashes = await Promise.all(previewRows.map(async (row) => [row.rowNumber, await bcrypt.hash(passwordsByRow.get(row.rowNumber)!, BCRYPT_ROUNDS)] as const));
     const passwordHashByRow = new Map(passwordHashes);
@@ -362,7 +362,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
           const queued = await this.credentials.enqueue(tx, { userId: user.id, version: 0, username: row.username, password: passwordsByRow.get(row.rowNumber)!, email: row.email });
           const credentialStatus = queued ? "QUEUED" : "NOT_CONFIGURED";
           await this.audit.record({ actorId: adminId, action: "USER_IMPORTED", entity: "User", entityId: user.id, after: { username: user.username, role: "UNIT", unitId: unit.id, importSessionId: session.id } }, tx);
-          accounts.push({ rowNumber: row.rowNumber, userId: user.id, username: user.username, email: row.email, unitCode: unit.code, credentialStatus, channels: queued ? await this.currentChannels(tx, user.id) : [] });
+          accounts.push({ rowNumber: row.rowNumber, userId: user.id, username: user.username, email: row.email, unitCode: unit.code, mustChangePassword: true, credentialStatus, channels: queued ? await this.currentChannels(tx, user.id) : [] });
         }
         if (unitsCreated) await this.audit.record({ actorId: adminId, action: "UNITS_IMPORTED", entity: "ImportSession", entityId: session.id, after: { count: unitsCreated } }, tx);
         const result = { importId: session.id, status: "CONFIRMED", createdCount: accounts.length, unitsCreated, accounts };

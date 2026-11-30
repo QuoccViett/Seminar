@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ConfigService } from "@nestjs/config";
-import { temporaryPassword } from "./temporary-password.js";
+import { INITIAL_ACCOUNT_PASSWORD, isEncodedPasswordHash, temporaryPassword } from "./temporary-password.js";
 
-test("mỗi tài khoản production có mật khẩu tạm riêng, không dùng mật khẩu chung", () => {
-  const config = new ConfigService({ NODE_ENV: "production", INITIAL_ACCOUNT_PASSWORD: "shared-test" });
-  const passwords = Array.from({ length: 100 }, () => temporaryPassword(config));
-  assert.equal(new Set(passwords).size, 100);
-  assert.ok(passwords.every(value => value.length === 36 && value !== "shared-test" && Buffer.byteLength(value) < 72));
-  assert.equal(temporaryPassword(new ConfigService({ NODE_ENV: "test", INITIAL_ACCOUNT_PASSWORD: "fixture-test" })), "fixture-test");
+test("tạo và đặt lại tài khoản luôn dùng mật khẩu ban đầu thống nhất", () => {
+  assert.equal(INITIAL_ACCOUNT_PASSWORD, "12345678");
+  assert.ok(Array.from({ length: 100 }, () => temporaryPassword()).every(value => value === INITIAL_ACCOUNT_PASSWORD));
+  assert.equal(isEncodedPasswordHash(temporaryPassword()), false);
+  assert.equal(isEncodedPasswordHash("$2b$12$encoded-hash"), true);
 });

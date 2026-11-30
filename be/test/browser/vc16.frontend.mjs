@@ -203,9 +203,10 @@ async function verify() {
     await importedRow.getByRole("cell", { name: "Tài khoản đã sửa VC16", exact: true }).waitFor();
     await importedRow.getByRole("button", { name: /Đặt lại mật khẩu$/u }).click();
     await admin.getByRole("dialog").getByRole("button", { name: "Đặt lại", exact: true }).click();
-    await admin.getByText("Mật khẩu tạm của tài khoản này:", { exact: true }).waitFor();
-    assert.equal(await admin.getByRole("dialog").locator("input").inputValue(), "123456");
-    await admin.getByRole("button", { name: "Đã ghi nhận", exact: true }).click();
+    await admin.getByRole("dialog").getByText(/Email chưa được gửi vì kênh gửi chưa sẵn sàng/u).waitFor();
+    assert.equal(await admin.getByRole("dialog").locator("input").count(), 0);
+    assert.doesNotMatch(await admin.getByRole("dialog").innerText(), /12345678|\$2[aby]\$/u);
+    await admin.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true }).click();
     for (const button of ["Khóa", "Mở"]) {
       await importedRow.getByRole("button", { name: new RegExp(`${button}$`, "u") }).click();
       await admin.getByRole("dialog").getByRole("button", { name: "Xác nhận", exact: true }).click();

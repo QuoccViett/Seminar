@@ -8,6 +8,7 @@ import { AuthController } from "./auth.controller.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { RefreshTokenDto } from "./dto/refresh-token.dto.js";
+import { LoginChallengeDto, LoginMfaDto } from "./dto/login-mfa.dto.js";
 
 const CURRENT_USER: CurrentUser = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -35,6 +36,9 @@ function makeController() {
   };
   const service = {
     login: record("login"),
+    startLogin: record("startLogin"),
+    verifyLoginMfa: record("verifyLoginMfa"),
+    cancelLoginMfa: record("cancelLoginMfa"),
     getMe: record("getMe"),
     refresh: record("refresh"),
     logout: record("logout"),
@@ -85,6 +89,35 @@ test("getMe passes the current user's id", async () => {
   assert.deepEqual(calls.getMe?.[0], [CURRENT_USER.id]);
 });
 
+test("hai bước đăng nhập chuyển đúng dữ liệu, IP và không đặt cookie khi mới có challenge", async () => {
+  const { controller, calls } = makeController();
+  const start = { username: "admin", password: "secret" };
+  await controller.startLogin(start, "127.0.0.1");
+  assert.deepEqual(calls.startLogin?.[0], [start, "127.0.0.1"]);
+  const verify = { challengeToken: "A".repeat(43), otp: "654321", force: true };
+  await controller.verifyLoginMfa(verify, "127.0.0.1");
+  assert.deepEqual(calls.verifyLoginMfa?.[0], [verify, "127.0.0.1"]);
+  await controller.cancelLoginMfa({ challengeToken: verify.challengeToken });
+  assert.deepEqual(calls.cancelLoginMfa?.[0], [{ challengeToken: verify.challengeToken }]);
+  let cookieSent = false;
+  const challenge = { mfaRequired: true, challengeToken: verify.challengeToken, expiresIn: 300 };
+  const browserController = new AuthController({ startLogin: async () => challenge } as never, {
+    isBrowser: () => true, assertTrusted: () => {}, send: () => { cookieSent = true; },
+  } as never);
+  assert.deepEqual(await browserController.startLogin(start), challenge);
+  assert.equal(cookieSent, false);
+});
+
+test("DTO bước hai chỉ nhận challenge hợp lệ và OTP hoặc mã khôi phục", async () => {
+  const challengeToken = "A".repeat(43);
+  const dto = await validate(LoginMfaDto, { challengeToken, otp: "654321", password: "not-retained" });
+  assert.equal(dto.challengeToken, challengeToken);
+  assert.equal("password" in dto, false);
+  await validate(LoginMfaDto, { challengeToken, otp: "A".repeat(22) });
+  await assert.rejects(validate(LoginMfaDto, { challengeToken, otp: "123" }), (error: unknown) => getStatus(error) === 400);
+  await assert.rejects(validate(LoginChallengeDto, { challengeToken: "access-token" }), (error: unknown) => getStatus(error) === 400);
+});
+
 test("refresh forwards the body to AuthService.refresh", async () => {
   const { controller, calls } = makeController();
   const body = { refreshToken: "abc" } as RefreshTokenDto;
@@ -120,6 +153,9 @@ test("changePassword passes the current user and the body", async () => {
 
 test("login, refresh and logout are public (no guard)", () => {
   assert.equal(guardsOf(AuthController.prototype.login).length, 0);
+  assert.equal(guardsOf(AuthController.prototype.startLogin).length, 0);
+  assert.equal(guardsOf(AuthController.prototype.verifyLoginMfa).length, 0);
+  assert.equal(guardsOf(AuthController.prototype.cancelLoginMfa).length, 0);
   assert.equal(guardsOf(AuthController.prototype.refresh).length, 0);
   assert.equal(guardsOf(AuthController.prototype.logout).length, 0);
 });
@@ -134,6 +170,9 @@ test("getMe and changePassword require JwtAuthGuard", () => {
 test("POST endpoints answer 200 instead of the default 201", () => {
   for (const handler of [
     AuthController.prototype.login,
+    AuthController.prototype.startLogin,
+    AuthController.prototype.verifyLoginMfa,
+    AuthController.prototype.cancelLoginMfa,
     AuthController.prototype.refresh,
     AuthController.prototype.logout,
     AuthController.prototype.changePassword,

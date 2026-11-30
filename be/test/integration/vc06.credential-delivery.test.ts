@@ -32,7 +32,7 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
   process.env.WEB_PUSH_VAPID_PUBLIC_KEY = vapid.publicKey;
   process.env.WEB_PUSH_VAPID_PRIVATE_KEY = vapid.privateKey;
   process.env.WEB_PUSH_SUBJECT = "mailto:vc06@example.invalid";
-  const initialPassword = ["123", "456"].join("");
+  const initialPassword = "12345678";
   const changedPassword = ["MatkhauMoiVC06", "-", "9"].join("");
   const buildRoot = "../../dist";
   const { AppModule } = await import(`${buildRoot}/app.module.js`);
@@ -71,9 +71,10 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
     const created = await request("POST", "users", adminToken, { username: `vc06-target-${suffix}`, fullName: "Người nhận kiểm thử VC06", role: "ADMIN", email: targetEmail });
     assert.equal(created.status, 201);
     const userId = created.body.id as string;
-    assert.equal(created.body.temporaryPassword, "123456");
+    assert.equal("temporaryPassword" in created.body, false);
+    assert.equal("passwordHash" in created.body, false);
     const dispatch = await prisma.credentialDispatch.findUniqueOrThrow({ where: { userId_credentialVersion: { userId, credentialVersion: 0 } }, include: { deliveries: true } });
-    assert.ok(dispatch.ciphertext && !dispatch.ciphertext.includes("123456"));
+    assert.ok(dispatch.ciphertext && !dispatch.ciphertext.includes(initialPassword));
     assert.equal(dispatch.deliveries.length, 2);
     assert.equal(dispatch.deliveries.find((item) => item.channel === "EMAIL")?.errorCode, null);
     assert.equal(dispatch.deliveries.find((item) => item.channel === "WEB_PUSH")?.errorCode, "NO_SUBSCRIPTION");
@@ -94,7 +95,7 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
     const mail = await fetch(`http://127.0.0.1:8025/view/latest.txt?query=${encodeURIComponent(`to:${targetEmail}`)}`);
     assert.equal(mail.status, 200);
     const body = await mail.text();
-    assert.match(body, /Mật khẩu tạm: 123456/);
+    assert.match(body, /Mật khẩu tạm: 12345678/);
     const invitationToken = body.match(/onboarding\/web-push#token=([A-Za-z0-9_-]{64})/)?.[1];
     assert.ok(invitationToken);
 

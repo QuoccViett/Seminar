@@ -36,6 +36,18 @@
   flex: 0 0 auto;
 }
 
+.bulkFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.bulkFields :global(.ant-input-number) { width: 100%; }
+
+@media (max-width: 640px) {
+  .bulkFields { grid-template-columns: 1fr; }
+}
+
 /* Làm đẹp bảng dữ liệu */
 .tableContainer {
   background-color: #fff;

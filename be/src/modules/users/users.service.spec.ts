@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import bcrypt from "bcrypt";
+import { ConfigService } from "@nestjs/config";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import { UsersService } from "./users.service.js";
 
@@ -76,6 +78,9 @@ function getStatus(error: unknown): number | undefined {
 }
 
 function makeService() {
+  const select = (user: Record<string, unknown>, fields?: Record<string, unknown>) => fields
+    ? Object.fromEntries(Object.entries(fields).filter(([, selected]) => selected === true).map(([key]) => [key, user[key]]))
+    : user;
   const calls = {
     findUnique: [] as MockArgs[],
     findFirst: [] as MockArgs[],
@@ -130,12 +135,12 @@ function makeService() {
 
     create: async (args: MockArgs) => {
       calls.create.push(args);
-      return { ...USER, ...args.data };
+      return select({ ...USER, ...args.data }, args.select);
     },
 
     update: async (args: MockArgs) => {
       calls.update.push(args);
-      return { ...USER, ...args.data };
+      return select({ ...USER, ...args.data }, args.select);
     },
   },
 
@@ -172,6 +177,7 @@ function makeService() {
   return {
     service: new UsersService(prismaMock as never),
     calls,
+    prismaMock,
   };
 }
 
@@ -406,7 +412,7 @@ test("creating a UNIT account without a unitId is rejected", async () => {
   assert.equal(calls.create.length, 0);
 });
 
-test("creating a user always sets mustChangePassword and returns a temporary password once", async () => {
+test("creating a user stores the initial password hash and never exposes a password", async () => {
   const { service, calls } = makeService();
 
   const result = await service.create({
@@ -418,10 +424,10 @@ test("creating a user always sets mustChangePassword and returns a temporary pas
 
   const data = calls.create[0]?.data ?? {};
   assert.equal(data.mustChangePassword, true);
-  assert.equal(typeof result.temporaryPassword, "string");
-  assert.equal(result.temporaryPassword, "123456");
-  // Cơ sở dữ liệu chỉ giữ bản băm và không lưu mật khẩu tạm dạng rõ
-  assert.notEqual(data.passwordHash, result.temporaryPassword);
+  assert.equal("temporaryPassword" in result, false);
+  assert.equal("passwordHash" in result, false);
+  assert.equal("password" in result, false);
+  assert.equal(await bcrypt.compare("12345678", String(data.passwordHash)), true);
   assert.match(String(data.passwordHash), /^\$2[aby]\$/);
 });
 
@@ -455,15 +461,32 @@ test("listing users rejects an unknown role filter", async () => {
   );
 });
 
-test("resetPassword returns the configured demo password and forces a password change", async () => {
+test("resetPassword forces a password change without exposing the initial password or hash", async () => {
   const { service, calls } = makeService();
 
   const result = await service.resetPassword(USER.id);
 
   assert.equal(result.mustChangePassword, true);
-  assert.equal(result.temporaryPassword, "123456");
+  assert.equal("temporaryPassword" in result, false);
+  assert.equal("passwordHash" in result, false);
+  assert.equal("password" in result, false);
   assert.equal(calls.update[0]?.data?.mustChangePassword, true);
   assert.match(String(calls.update[0]?.data?.passwordHash), /^\$2[aby]\$/);
+  assert.equal(await bcrypt.compare("12345678", String(calls.update[0]?.data?.passwordHash)), true);
+});
+
+test("create and admin reset enqueue the clear initial password for background delivery in production", async () => {
+  const { prismaMock } = makeService();
+  const queued: Array<{ password: string; username: string; email: string | null }> = [];
+  const credentials = { enqueue: async (_tx: unknown, input: typeof queued[number]) => { queued.push(input); return true; }, cancelForUser: async () => undefined };
+  const service = new UsersService(prismaMock as never, new ConfigService({ NODE_ENV: "production", INITIAL_ACCOUNT_PASSWORD: "stale-custom-password", EMAIL_ENABLED: true }), undefined, credentials as never);
+  const created = await service.create({ username: "admin-new", fullName: "Quản trị mới", email: "admin-new@example.invalid", role: "ADMIN" } as never);
+  assert.equal(created.credentialEmailStatus, "QUEUED");
+  const reset = await service.resetPassword(USER.id, ADMIN.id);
+  assert.equal(reset.credentialEmailStatus, "QUEUED");
+  assert.deepEqual(queued.map(item => item.password), ["12345678", "12345678"]);
+  assert.deepEqual(queued.map(item => item.email), ["admin-new@example.invalid", USER.email]);
+  for (const result of [created, reset]) assert.equal(/temporaryPassword|passwordHash|"password"/.test(JSON.stringify(result)), false);
 });
 
 test("resetPassword on a missing user returns 404", async () => {

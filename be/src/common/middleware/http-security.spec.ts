@@ -55,6 +55,21 @@ test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có 
   }
 });
 
+test("mỗi challenge đăng nhập có hạn mức riêng, mã sai không chặn challenge của tài khoản khác", async () => {
+  const app = express(); app.use(express.json());
+  installHttpSecurity(app, { trustProxy: false, rateLimit: true, loginLimit: 2 });
+  app.post("/api/v1/auth/login/verify", (_req, res) => res.sendStatus(200));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  const request = (challengeToken: string) => fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1/auth/login/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challengeToken, otp: "111111" }) });
+  try {
+    assert.equal((await request("challenge-a")).status, 200);
+    assert.equal((await request("challenge-a")).status, 200);
+    assert.equal((await request("challenge-a")).status, 429);
+    assert.equal((await request("challenge-b")).status, 200);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});
+
 test("store lỗi chặn đăng nhập bằng 503 và không phản chiếu lỗi nội bộ", async () => {
   const app = express(); app.use(express.json());
   const store: RateLimitStoreFactory = () => ({ increment: async () => { throw new Error("Kho thử không khả dụng."); }, decrement: async () => {}, resetKey: async () => {} });

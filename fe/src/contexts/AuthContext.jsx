@@ -95,8 +95,7 @@ export function AuthProvider({ children }) {
     return () => clearInterval(timer);
   }, [user, location.pathname]);
 
-  const login = useCallback(async (username, password, options) => {
-    const result = await authService.login(username, password, options);
+  const acceptLogin = useCallback((result) => {
     // contract login: { accessToken, refreshToken, tokenType, expiresIn, user }
     const { accessToken, refreshToken, refreshCookie, user: nextUser } = result ?? {};
 
@@ -111,6 +110,16 @@ export function AuthProvider({ children }) {
     setUser(nextUser);
     return nextUser;
   }, []);
+
+  const login = useCallback(async (username, password, options) => {
+    const result = await authService.login(username, password, options);
+    if (result?.mfaRequired === true && typeof result.challengeToken === "string") return result;
+    return acceptLogin(result);
+  }, [acceptLogin]);
+
+  const verifyLoginMfa = useCallback(async (challengeToken, otp, options) => {
+    return acceptLogin(await authService.verifyLoginMfa(challengeToken, otp, options));
+  }, [acceptLogin]);
 
   // ---------- Logout ----------
   /** Thu hồi phiên trên máy chủ khi có token và luôn xóa phiên cục bộ sau đó
@@ -151,6 +160,7 @@ export function AuthProvider({ children }) {
     retryRestore: () => setRetry((value) => value + 1),
     isAuthenticated: !!user,
     login,
+    verifyLoginMfa,
     logout,
     changePassword,
     role: user?.role ?? null,

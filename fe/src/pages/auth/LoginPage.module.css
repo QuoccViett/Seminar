@@ -27,3 +27,8 @@
 .submitBtn {
   width: 100%;
 }
+
+.securityIcon {
+  color: var(--ant-color-primary, #1677ff);
+  font-size: 36px;
+}

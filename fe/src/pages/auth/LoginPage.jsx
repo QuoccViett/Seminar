@@ -1,23 +1,24 @@
 import { useState } from "react";
 import { Form, Input, Button, Card, Typography, message, Alert, Modal } from "antd";
-import { UserOutlined, LockOutlined } from "@ant-design/icons";
+import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
+import { authService } from "../../services/authService";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import styles from "./LoginPage.module.css"; 
 import { applyFormError } from "../../services/formErrors";
 
 const { Title } = Typography;
 
-/** Đăng nhập bằng API thật, giữ lỗi trường và chỉ trở lại URL nội bộ đúng vai trò
- * Cờ buộc đổi mật khẩu từ backend luôn ưu tiên đường dẫn người dùng muốn mở
- */
+/** Mật khẩu chỉ gửi ở bước đầu; bước thứ hai giữ quyền xác thực hẹp trong bộ nhớ trang. */
 export default function LoginPage() {
-  const { login, user, sessionMessage } = useAuth();
+  const { login, verifyLoginMfa, user, sessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
-  const [mfaRequired, setMfaRequired] = useState(false);
+  const [challenge, setChallenge] = useState(null);
+  const [otpError, setOtpError] = useState("");
   const [form] = Form.useForm();
+  const [otpForm] = Form.useForm();
 
   /** Giữ cả query của direct URL sau đăng nhập, bỏ đường dẫn thuộc vai trò khác */
   const destination = (identity) => {
@@ -32,41 +33,75 @@ export default function LoginPage() {
     return <Navigate to={destination(user)} replace />;
   }
 
-  /** Gửi username/password, chờ danh tính server và hiển thị cả lỗi tổng lẫn lỗi trường */
+  const confirmSession = (retry) => Modal.confirm({
+    title: "Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?",
+    okText: "Đồng ý", cancelText: "Hủy", onOk: retry,
+  });
+
   const onFinish = async (values, force = false) => {
     setLoading(true);
     try {
-      const loggedUser = await login(values.username, values.password, { force, otp: values.otp });
-      if (loggedUser.mustChangePassword) {
-        navigate("/change-password", { replace: true });
-      } else {
-        navigate(destination(loggedUser), { replace: true });
-      }
+      const result = await login(values.username, values.password, { force });
+      if (result.mfaRequired) {
+        form.resetFields(["password"]);
+        setOtpError("");
+        setChallenge({ token: result.challengeToken, username: values.username });
+      } else navigate(destination(result), { replace: true });
     } catch (error) {
-      if (error.code === "MFA_REQUIRED" || error.code === "MFA_INVALID") {
-        setMfaRequired(true);
-        form.setFields([{ name: "otp", errors: [error.message] }]);
-      } else if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") {
-        Modal.confirm({ title: "Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?", okText: "Đồng ý", cancelText: "Hủy", onOk: () => onFinish(values, true) });
-      } else message.error(applyFormError(form, error, "Đăng nhập thất bại"));
+      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") confirmSession(() => onFinish(values, true));
+      else message.error(applyFormError(form, error, "Đăng nhập thất bại"));
     } finally {
       setLoading(false);
     }
+  };
+
+  const verifyCode = async (values, force = false) => {
+    setLoading(true);
+    setOtpError("");
+    try {
+      const identity = await verifyLoginMfa(challenge.token, values.otp.trim(), { force });
+      navigate(destination(identity), { replace: true });
+    } catch (error) {
+      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") confirmSession(() => verifyCode(values, true));
+      else {
+        const text = applyFormError(otpForm, error, "Không thể xác thực. Vui lòng thử lại.");
+        setOtpError(text);
+        if (error.code === "MFA_INVALID") otpForm.setFields([{ name: "otp", errors: [text] }]);
+      }
+    } finally { setLoading(false); }
+  };
+
+  const cancelVerification = () => {
+    authService.cancelLoginMfa(challenge.token).catch(() => {});
+    setChallenge(null);
+    setOtpError("");
+    otpForm.resetFields();
   };
 
   return (
     <div className={styles.container}>
       <Card className={styles.card}>
         <div className={styles.header}>
-          <Title level={3}>Đăng Nhập Hệ Thống</Title>
+          {challenge && <SafetyCertificateOutlined className={styles.securityIcon} />}
+          <Title level={3}>{challenge ? "Xác thực hai bước" : "Đăng Nhập Hệ Thống"}</Title>
+          {challenge && <Typography.Paragraph>Nhập mã từ ứng dụng xác thực hoặc mã khôi phục để đăng nhập tài khoản <strong>{challenge.username}</strong>.</Typography.Paragraph>}
         </div>
 
         {/* Thông báo trong Auth sống qua điều hướng guard, location chỉ bổ sung lời nhắc từ trang trước */}
-        {(sessionMessage || location.state?.message) && (
+        {!challenge && (sessionMessage || location.state?.message) && (
           <Alert title={sessionMessage || location.state.message} type="warning" showIcon className={styles.alert} />
         )}
 
-        <Form form={form} name="login" onFinish={onFinish} size="large">
+        {challenge ? <>
+          {otpError && <Alert title={otpError} type="error" showIcon className={styles.alert} />}
+          <Form form={otpForm} name="login-mfa" onFinish={verifyCode} size="large" layout="vertical">
+            <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true, message: "Nhập mã từ ứng dụng xác thực hoặc mã khôi phục." }]}>
+              <Input placeholder="Mã 6 chữ số hoặc mã khôi phục" autoComplete="one-time-code" maxLength={22} autoFocus />
+            </Form.Item>
+            <Form.Item><Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>Xác thực</Button></Form.Item>
+            <Button block onClick={cancelVerification} disabled={loading}>Hủy</Button>
+          </Form>
+        </> : <Form form={form} name="login" onFinish={onFinish} size="large">
           <Form.Item name="username" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
             <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" />
           </Form.Item>
@@ -75,16 +110,12 @@ export default function LoginPage() {
             <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" />
           </Form.Item>
 
-          {mfaRequired && <Form.Item name="otp" label="Mã xác thực hai bước" rules={[{ required: true, message: "Nhập mã từ ứng dụng xác thực hoặc mã khôi phục." }]}>
-            <Input placeholder="Mã 6 chữ số hoặc mã khôi phục" autoComplete="one-time-code" maxLength={22} />
-          </Form.Item>}
-
           <Form.Item>
             <Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>
               Đăng nhập
             </Button>
           </Form.Item>
-        </Form>
+        </Form>}
       </Card>
     </div>
   );
