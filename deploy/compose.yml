@@ -193,6 +193,7 @@ services:
     networks: [web]
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+      - /run:rw,noexec,nosuid,size=1m,uid=101,gid=101
       - /var/cache/nginx:rw,noexec,nosuid,size=32m,uid=101,gid=101
     image: seminar-frontend:${RELEASE_TAG:-local}
     build:
