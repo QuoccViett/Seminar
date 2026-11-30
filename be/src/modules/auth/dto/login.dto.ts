@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 
 /** Kiểm tra giới hạn tên đăng nhập và mật khẩu trước khi xử lý xác thực
  * Giới hạn giảm tải đầu vào bất thường nhưng vẫn nhận mật khẩu ban đầu của tài khoản demo
@@ -30,4 +30,9 @@ export class LoginDto {
   @IsOptional()
   @IsBoolean({ message: "Giá trị force phải là boolean." })
   force?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^(?:\d{6}|[A-Za-z0-9_-]{22})$/, { message: "Nhập mã xác thực hoặc mã khôi phục hợp lệ." })
+  otp?: string;
 }

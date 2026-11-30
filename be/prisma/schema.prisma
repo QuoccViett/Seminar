@@ -61,6 +61,7 @@ model User {
   notificationPreferences NotificationPreference[]
   telegramBinding       TelegramBinding?
   telegramLinkTokens    TelegramLinkToken[]
+  mfa                   UserMfa?
 
   @@map("users")
 }
@@ -78,6 +79,19 @@ model RefreshToken {
   @@index([userId, revokedAt])
   @@index([sessionId])
   @@map("refresh_tokens")
+}
+
+model UserMfa {
+  userId           String    @id @map("user_id") @db.Uuid
+  secretCiphertext String?   @map("secret_ciphertext") @db.Text
+  pendingSecret    String?   @map("pending_secret") @db.Text
+  pendingExpiresAt DateTime? @map("pending_expires_at") @db.Timestamp(6)
+  enabledAt        DateTime? @map("enabled_at") @db.Timestamp(6)
+  lastUsedStep     Int       @default(-1) @map("last_used_step")
+  recoveryHashes   String[]  @default([]) @map("recovery_hashes")
+  user             User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("user_mfa")
 }
 
 model EvaluationPeriod {

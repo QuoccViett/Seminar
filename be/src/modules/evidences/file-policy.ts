@@ -20,7 +20,7 @@ export function invalidFile(): UnprocessableEntityException {
  */
 export function checkMetadata(fileName: string, mimeType: string): string {
   const extension = fileName.split(".").at(-1)?.toLowerCase() ?? "";
-  if (!fileName.trim() || fileName.length > 180 || /[\\/]/u.test(fileName) || [...fileName].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || FILE_TYPES[extension] !== mimeType) throw invalidFile();
+  if (!fileName.trim() || fileName.length > 180 || /[\\/:<>|?*]/u.test(fileName) || /[. ]$/.test(fileName) || [...fileName].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || FILE_TYPES[extension] !== mimeType) throw invalidFile();
   return extension;
 }
 

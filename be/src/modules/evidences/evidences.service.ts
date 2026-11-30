@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, UnprocessableEntityException } from "@nestjs/common";
+import { ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
@@ -12,6 +12,7 @@ import { EvaluationStateService } from "../evaluations/evaluation-state.service.
 import type { EvidenceBatchDto, EvidenceItemDto, UploadBatchDto, UploadItemDto } from "./dto/evidence.dto.js";
 import { checkFile, checkMetadata, invalidFile, MAX_RECORD_BYTES, safeExternalUrl } from "./file-policy.js";
 import { StorageProvider } from "./storage.provider.js";
+import { MalwareScannerService } from "./malware-scanner.service.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 const include = { period: { include: { criteria: true } }, criterionScores: { include: { evidences: true } } } satisfies Prisma.EvaluationInclude;
@@ -35,6 +36,7 @@ export class EvidencesService implements OnModuleInit, OnModuleDestroy {
     @Inject(EvaluationStateService) private readonly state: EvaluationStateService,
     @Inject(StorageProvider) private readonly storage: StorageProvider,
     @Inject(ConfigService) private readonly config: ConfigService,
+    @Optional() @Inject(MalwareScannerService) private readonly scanner?: MalwareScannerService,
   ) {}
 
   /** Chỉ khởi động dọn object khi storage bật, không chạy job nghiệp vụ kỳ thuộc VC11
@@ -192,6 +194,7 @@ export class EvidencesService implements OnModuleInit, OnModuleDestroy {
       if (pending.state !== "PENDING" || now >= pending.expiresAt || pending.round !== round || !pending.uploader.isActive || pending.uploader.role !== "UNIT" || pending.uploader.mustChangePassword || pending.uploader.credentialVersion !== pending.credentialVersion) throw this.rule("Phiên tải đã hết hiệu lực hoặc tài khoản đã thay đổi", "UPLOAD_EXPIRED");
       if (mimeType !== pending.mimeType) throw invalidFile();
       await checkFile(bytes, pending.fileName, pending.mimeType, Number(pending.sizeBytes));
+      await this.scanner?.scan(bytes);
       await this.storage.put(pending.pendingPath, bytes, pending.mimeType);
       // I/O có thể vượt deadline, kiểm lại sau khi ghi vùng chờ trước khi báo upload thành công
       // Bytes chưa xác nhận không trở thành minh chứng và vẫn được cleanup bù khi request bị khóa
@@ -233,6 +236,7 @@ export class EvidencesService implements OnModuleInit, OnModuleDestroy {
         const bytes = await this.storage.get(pending.pendingPath);
         if (!bytes) throw this.rule("Tệp chưa có trong kho, vui lòng tải tệp trước khi xác nhận", "UPLOAD_NOT_FOUND");
         await checkFile(bytes, pending.fileName, pending.mimeType, Number(pending.sizeBytes));
+        await this.scanner?.scan(bytes);
         await this.storage.put(pending.finalPath, bytes, pending.mimeType);
       }
       const { now } = await this.writable(tx, context, item.criterionId, user);

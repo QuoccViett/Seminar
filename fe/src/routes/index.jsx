@@ -10,6 +10,7 @@ import StatusPage from "../pages/StatusPage";
 // Guard được dựng trước trang nghiệp vụ, tải module không đồng nghĩa có quyền truy vấn dữ liệu
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const ChangePasswordPage = lazy(() => import("../pages/auth/ChangePasswordPage"));
+const SecurityPage = lazy(() => import("../pages/auth/SecurityPage"));
 const AdminDashboard = lazy(() => import("../pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("../pages/admin/AdminUsers"));
 const AdminUnits = lazy(() => import("../pages/admin/AdminUnits"));
@@ -39,6 +40,7 @@ export default function AppRoutes() {
         
         {/* Bị ép đổi mật khẩu thì chỉ hiện trang này */}
         <Route path="/change-password" element={<ChangePasswordPage />} />
+        <Route path="/security" element={<SecurityPage />} />
 
         {/* Đã đổi mật khẩu rồi mới được vào các trang dưới */}
         <Route element={<RequirePasswordChanged />}>

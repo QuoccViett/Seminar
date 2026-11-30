@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import { authService } from "../services/authService";
 import { RequireAuth } from "../routes/guards";
 import LoginPage from "../pages/auth/LoginPage";
+import { setSession, clearSession, getAccessToken, getRefreshToken } from "../services/session";
 
 /** Hiển thị trạng thái khôi phục qua giao diện công khai của provider
  * Nhờ vậy phép thử phát hiện trạng thái tải kéo dài mà người dùng nhìn thấy
@@ -20,6 +21,7 @@ function SessionStatus() {
  */
 afterEach(() => {
   cleanup();
+  clearSession();
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
@@ -28,8 +30,7 @@ afterEach(() => {
  * Hồ sơ từ backend phải kết thúc trạng thái tải dù phản hồi đầu đã bị hủy
  */
 test("khôi phục phiên trong StrictMode không kẹt tải", async () => {
-  sessionStorage.setItem("accessToken", "access-thu");
-  sessionStorage.setItem("refreshToken", "refresh-thu");
+  setSession({ accessToken: "access-thu", refreshToken: "refresh-thu" });
   vi.spyOn(authService, "getMe").mockResolvedValue({ id: "1", fullName: "Người dùng thử" });
 
   render(<StrictMode><MemoryRouter><AuthProvider><SessionStatus /></AuthProvider></MemoryRouter></StrictMode>);
@@ -42,22 +43,20 @@ test("khôi phục phiên trong StrictMode không kẹt tải", async () => {
  * Mô phỏng thay đổi bộ nhớ phiên ngay trước khi phản hồi hồ sơ hoàn tất
  */
 test("khôi phục hồ sơ giữ access token vừa làm mới", async () => {
-  sessionStorage.setItem("accessToken", "access-cu");
-  sessionStorage.setItem("refreshToken", "refresh-cu");
+  setSession({ accessToken: "access-cu", refreshToken: "refresh-cu" });
   vi.spyOn(authService, "getMe").mockImplementation(async () => {
-    sessionStorage.setItem("accessToken", "access-moi");
-    sessionStorage.setItem("refreshToken", "refresh-moi");
+    setSession({ accessToken: "access-moi", refreshToken: "refresh-moi" });
     return { id: "1", fullName: "Phiên mới" };
   });
   render(<MemoryRouter><AuthProvider><SessionStatus /></AuthProvider></MemoryRouter>);
   expect(await screen.findByText("Phiên mới")).toBeInTheDocument();
-  expect(sessionStorage.getItem("accessToken")).toBe("access-moi");
-  expect(sessionStorage.getItem("refreshToken")).toBe("refresh-moi");
+  expect(getAccessToken()).toBe("access-moi");
+  expect(getRefreshToken()).toBe("refresh-moi");
 });
 
 /** Role cache không mở trang khi máy chủ không xác nhận phiên, người dùng có thể thử lại sau lỗi mạng */
 test("không dùng danh tính cache khi kiểm phiên thất bại", async () => {
-  sessionStorage.setItem("accessToken", "access-thu");
+  setSession({ accessToken: "access-thu" });
   sessionStorage.setItem("currentUser", JSON.stringify({ id: "cu", fullName: "Quyền cache cũ", role: "ADMIN" }));
   vi.spyOn(authService, "getMe").mockRejectedValue({ message: "Không thể kết nối máy chủ" });
   render(<MemoryRouter><AuthProvider><SessionStatus /></AuthProvider></MemoryRouter>);
@@ -70,7 +69,7 @@ test("không dùng danh tính cache khi kiểm phiên thất bại", async () =>
  * Hai sự kiện 401 cùng lúc mô phỏng các request nghiệp vụ đồng thời nhưng không giả backend cho nghiệm thu Chrome
  */
 test("thông báo hết phiên không mất khi guard đồng thời điều hướng", async () => {
-  sessionStorage.setItem("accessToken", "access-thu");
+  setSession({ accessToken: "access-thu" });
   vi.spyOn(authService, "getMe").mockResolvedValue({ id: "thu-het-phien", fullName: "Người đang thao tác", role: "UNIT" });
   render(<MemoryRouter initialEntries={["/unit/records"]}><AuthProvider><Routes>
     <Route element={<RequireAuth />}><Route path="/unit/records" element={<SessionStatus />} /></Route>
@@ -85,7 +84,7 @@ test("thông báo hết phiên không mất khi guard đồng thời điều hư
 
 
 test("phiên bị thay thế hiển thị đúng lý do trên trang đăng nhập", async () => {
-  sessionStorage.setItem("accessToken", "access-thu");
+  setSession({ accessToken: "access-thu" });
   vi.spyOn(authService, "getMe").mockResolvedValue({ id: "1", fullName: "Người dùng", role: "UNIT" });
   render(<MemoryRouter initialEntries={["/unit/records"]}><AuthProvider><Routes>
     <Route element={<RequireAuth />}><Route path="/unit/records" element={<SessionStatus />} /></Route>
@@ -97,8 +96,7 @@ test("phiên bị thay thế hiển thị đúng lý do trên trang đăng nhậ
 });
 
 test("heartbeat chạy mỗi phút và dừng sau đăng xuất", async () => {
-  sessionStorage.setItem("accessToken", "access-thu");
-  sessionStorage.setItem("refreshToken", "refresh-thu");
+  setSession({ accessToken: "access-thu", refreshToken: "refresh-thu" });
   vi.spyOn(authService, "getMe").mockResolvedValue({ id: "1", fullName: "Người dùng" });
   const heartbeat = vi.spyOn(authService, "heartbeat").mockResolvedValue(null);
   vi.spyOn(authService, "logout").mockResolvedValue({ success: true });

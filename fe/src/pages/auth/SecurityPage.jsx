@@ -1,0 +1,62 @@
+import { useState } from "react";
+import { Alert, Button, Card, Checkbox, Form, Input, QRCode, Space, Typography, message } from "antd";
+import { Navigate, useNavigate } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
+import { authService } from "../../services/authService";
+import styles from "./ChangePasswordPage.module.css";
+
+/** Seed và mã khôi phục chỉ ở bộ nhớ trang, không đưa vào Web Storage hoặc QR dịch vụ ngoài. */
+export default function SecurityPage() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [setup, setSetup] = useState(null);
+  const [codes, setCodes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
+
+  const perform = async action => {
+    setBusy(true);
+    try { await action(); } catch (error) { message.error(error.message || "Không thể cập nhật xác thực hai bước."); }
+    finally { setBusy(false); }
+  };
+  const enabled = user?.mfaEnabled && !codes && !setup;
+  return <div className={styles.container}><Card className={styles.card}>
+    <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
+    {codes ? <Space orientation="vertical" style={{ width: "100%" }}>
+      <Alert type="success" showIcon title="Đã bật xác thực hai bước" description="Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này." />
+      <pre aria-label="Mã khôi phục" style={{ userSelect: "all", overflowX: "auto" }}>{codes.join("\n")}</pre>
+      <Checkbox checked={saved} onChange={event => setSaved(event.target.checked)}>Tôi đã lưu mã khôi phục ở nơi an toàn</Checkbox>
+      <Button type="primary" disabled={!saved} onClick={() => { setCodes(null); setSetup(null); logout(); }}>Đăng nhập lại</Button>
+    </Space> : enabled ? <Space orientation="vertical">
+      <Alert type="success" title="Tài khoản đã bật xác thực hai bước" />
+      <Typography.Paragraph>Giữ ứng dụng xác thực và các mã khôi phục ở nơi riêng tư. Chính sách quản trị có thể yêu cầu luôn bật tính năng này.</Typography.Paragraph>
+      <Form onFinish={values => perform(async () => setSetup(await authService.mfaReplace(values.password, values.otp)))} layout="vertical">
+        <Form.Item name="password" label="Mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
+        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true }]}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
+        <Button htmlType="submit" type="primary" loading={busy}>Thiết lập thiết bị mới</Button>
+      </Form>
+      {!user?.mfaRequired && <Form onFinish={values => perform(async () => { await authService.mfaDisable(values.password, values.otp); await logout(); })} layout="vertical">
+        <Form.Item name="password" label="Mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
+        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true }]}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
+        <Button htmlType="submit" danger loading={busy}>Tắt xác thực hai bước</Button>
+      </Form>}
+      <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Quay lại</Button>
+    </Space> : <Space orientation="vertical" style={{ width: "100%" }}>
+      <Alert type="info" showIcon title={user?.mfaEnrollmentRequired ? "Tài khoản này cần bật xác thực hai bước để tiếp tục" : "Thêm lớp bảo vệ cho tài khoản"} description="Dùng ứng dụng xác thực hỗ trợ mã thay đổi mỗi 30 giây. Không chia sẻ mã QR hoặc khóa thiết lập với người khác." />
+      {!setup ? <Form layout="vertical" onFinish={values => perform(async () => setSetup(await authService.mfaSetup(values.password)))}>
+        <Form.Item name="password" label="Xác nhận mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
+        <Button htmlType="submit" type="primary" loading={busy}>Thiết lập xác thực hai bước</Button>
+      </Form> : <>
+        <QRCode value={setup.otpauthUrl} size={200} />
+        <Typography.Paragraph>Quét mã bằng ứng dụng xác thực hoặc nhập khóa thiết lập:</Typography.Paragraph>
+        <Typography.Text code style={{ overflowWrap: "anywhere" }}>{setup.secret}</Typography.Text>
+        <Form layout="vertical" onFinish={values => perform(async () => { const result = await authService.mfaEnable(values.otp); setSetup(null); setCodes(result.recoveryCodes); })}>
+          <Form.Item name="otp" label="Mã sáu chữ số trong ứng dụng" rules={[{ required: true }, { pattern: /^\d{6}$/, message: "Nhập đúng sáu chữ số." }]}><Input autoComplete="one-time-code" inputMode="numeric" maxLength={6} /></Form.Item>
+          <Button htmlType="submit" type="primary" loading={busy}>Xác nhận bật</Button>
+        </Form>
+      </>}
+      <Button onClick={logout}>Đăng xuất</Button>
+    </Space>}
+  </Card></div>;
+}

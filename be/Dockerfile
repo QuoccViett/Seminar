@@ -8,6 +8,8 @@ COPY be/ ./
 RUN DATABASE_URL=postgresql://build:build@127.0.0.1/build npx prisma generate && npm run build
 
 FROM build AS migrate
+ARG BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$BUILD_REVISION
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 FROM build AS production-dependencies
@@ -21,7 +23,10 @@ COPY be/package*.json ./
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/assets ./assets
+COPY be/scripts/migrate-private-storage.mjs ./scripts/migrate-private-storage.mjs
 RUN mkdir -p storage/report-exports .private-storage && chown node:node storage storage/report-exports .private-storage
+ARG BUILD_REVISION=unknown
+LABEL org.opencontainers.image.revision=$BUILD_REVISION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=5 CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

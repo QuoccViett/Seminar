@@ -6,6 +6,7 @@ on:
       - main
       - dev
       - fix/admin-unit-ui
+      - security/**
   workflow_dispatch:
     inputs:
       load_test:
@@ -159,6 +160,15 @@ jobs:
 
       - name: Lint backend
         run: npm run lint
+
+      - name: Verify production MFA with PostgreSQL and Redis
+        env:
+          SECURITY_TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/security_production_test
+          SECURITY_TEST_REDIS_URL: redis://127.0.0.1:6379
+        run: |
+          PGPASSWORD=ci createdb -h localhost -U ci security_production_test
+          DATABASE_URL="$SECURITY_TEST_DATABASE_URL" npx prisma migrate deploy
+          node --import tsx --test test/integration/security.production.test.ts
 
       # Kiểm VC13 trên database riêng, dùng HTTP và PostgreSQL thật với mọi provider ngoài tắt
       # Nâng cấp 10 → 11 không reset dữ liệu, xác nhận append-only và snapshot được giữ nguyên

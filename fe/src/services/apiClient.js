@@ -1,6 +1,6 @@
 import axios from "axios";
 import { systemMessage } from "./displayLabels";
-import { getAccessToken, getRefreshToken, setSession, clearSession } from "./session";
+import { getAccessToken, getRefreshToken, getSessionKey, setSession, clearSession } from "./session";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 // Cho phép kết nối chậm tối đa 30 giây, backend vẫn kiểm quyền tại thời điểm ghi sau khi lấy khóa
@@ -14,8 +14,13 @@ const refreshFlights = new Map();
  */
 apiClient.interceptors.request.use((config) => {
   if (config.authMode === "public") {
+    config.withCredentials = false;
     for (const key of Object.keys(config.headers ?? {})) if (key.toLowerCase() === "authorization") delete config.headers[key];
     return config;
+  }
+  if (/^\/auth\/(login|refresh|logout|change-password)$/.test(config.url ?? "")) {
+    config.withCredentials = true;
+    config.headers["X-Browser-Session"] = "1";
   }
   const token = getAccessToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -26,23 +31,26 @@ apiClient.interceptors.request.use((config) => {
  * Gọi Axios riêng để lỗi làm mới không chạy lại interceptor và không tạo vòng lặp
  * Chỉ lưu phiên khi phản hồi đầy đủ, mọi lỗi đều chuyển về nhánh xóa phiên của bên gọi
  */
-function refreshSession() {
+export function refreshSession() {
   const token = getRefreshToken();
+  const sessionKey = getSessionKey();
   // Chỉ gom request của cùng một phiên, phiên đăng nhập mới không được chờ chuyến refresh cũ
   // Map chỉ giữ promise đang chạy, xóa khi xong và không lưu credential ngoài bộ nhớ của phiên
-  if (!refreshFlights.has(token)) {
+  if (!refreshFlights.has(sessionKey)) {
     const pending = (async () => {
-      if (!token) throw new Error("Không có phiên làm mới.");
-      const response = await axios.post(`${API_BASE}/api/v1/auth/refresh`, { refreshToken: token }, { timeout: REQUEST_TIMEOUT });
+      if (!sessionKey) throw new Error("Không có phiên làm mới.");
+      const refresh = () => axios.post(`${API_BASE}/api/v1/auth/refresh`, token ? { refreshToken: token } : {}, { timeout: REQUEST_TIMEOUT, withCredentials: true, headers: { "X-Browser-Session": "1" } });
+      // Cookie dùng chung giữa các tab: tuần tự hóa rotation để tránh tái dùng token cũ.
+      const response = navigator.locks ? await navigator.locks.request("seminar-refresh", refresh) : await refresh();
       const result = response.data?.data ?? response.data;
-      if (!result?.accessToken || !result?.refreshToken || !result?.user) throw new Error("Phản hồi làm mới phiên không hợp lệ.");
+      if (!result?.accessToken || (!result?.refreshToken && !result?.refreshCookie) || !result?.user) throw new Error("Phản hồi làm mới phiên không hợp lệ.");
       // Không phục hồi lại phiên nếu người dùng đã đăng xuất hoặc thay phiên trong lúc chờ
-      if (getRefreshToken() !== token) throw new Error("Phiên đăng nhập đã thay đổi.");
+      if (getSessionKey() !== sessionKey) throw new Error("Phiên đăng nhập đã thay đổi.");
       setSession(result);
-    })().finally(() => { refreshFlights.delete(token); });
-    refreshFlights.set(token, pending);
+    })().finally(() => { refreshFlights.delete(sessionKey); });
+    refreshFlights.set(sessionKey, pending);
   }
-  return refreshFlights.get(token);
+  return refreshFlights.get(sessionKey);
 }
 
 /** Chuẩn hóa lỗi để giao diện không nhận đối tượng Axios có thể chứa token hoặc mật khẩu
@@ -77,6 +85,9 @@ apiClient.interceptors.response.use(
    * Khi làm mới thất bại thì xóa phiên và phát sự kiện để giao diện chuyển về đăng nhập
    */
   async (error) => {
+    if (error.response?.status === 403 && error.response?.data?.code === "MFA_ENROLLMENT_REQUIRED") {
+      window.dispatchEvent(new CustomEvent("auth:mfa-required"));
+    }
     if (configPublic(error.config) === false && error.response?.status === 403 && error.response?.data?.code === "PASSWORD_CHANGE_REQUIRED") {
       window.dispatchEvent(new CustomEvent("auth:password-required"));
     }
@@ -93,7 +104,7 @@ apiClient.interceptors.response.use(
     }
     if (error.response?.status === 401 && config && !publicAuth && !config._authRetried) {
       config._authRetried = true;
-      const refreshTokenAtStart = getRefreshToken();
+      const sessionKeyAtStart = getSessionKey();
       try {
         // Nếu yêu cầu cũ nhận 401 trễ sau khi phiên đã xoay vòng, dùng token mới thay vì xoay vòng lần nữa
         const sentToken = config.headers?.Authorization?.replace(/^Bearer\s+/i, "");
@@ -102,7 +113,7 @@ apiClient.interceptors.response.use(
       } catch (refreshError) {
         // Refresh của phiên đã đăng xuất không được xóa danh tính vừa đăng nhập trong lúc chờ mạng
         // Chỉ phiên vẫn trùng mốc bắt đầu mới nhận thông báo hết hạn và lệnh xóa kho nháp
-        if (getRefreshToken() === refreshTokenAtStart) {
+        if (getSessionKey() === sessionKeyAtStart) {
           clearSession();
           const reason = refreshError.response?.data?.code === "SESSION_REPLACED" ? "replaced" : undefined;
           window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason } }));

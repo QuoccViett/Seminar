@@ -74,7 +74,7 @@ export class SessionService {
   constructor(@Inject(REDIS) redis: Redis | null, @Inject(ConfigService) config: ConfigService, @Inject(MetricsService) private readonly metrics: MetricsService) {
     this.store = redis ? new RedisSessionStore(redis) : new MemorySessionStore();
     this.enabled = config.get<boolean>("SINGLE_SESSION_ENABLED") !== false;
-    this.failOpen = config.get<boolean>("SESSION_FAIL_OPEN") !== false;
+    this.failOpen = config.get<boolean>("SESSION_FAIL_OPEN") === true;
     this.ttlMs = Number(config.get("SESSION_TTL_SECONDS") ?? 300) * 1000;
   }
   private async execute(action: () => Promise<boolean>): Promise<boolean> {

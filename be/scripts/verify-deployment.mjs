@@ -25,6 +25,8 @@ try {
 } catch (error) { if (error.code !== "ENOENT") throw error; }
 
 async function login(page, account, role) {
+  const { watchBrowserSession, browserAccessToken } = await import("../test/helpers/browser-session.mjs");
+  watchBrowserSession(page);
   await page.goto(`${origin}/login`);
   await page.locator('form input[type="text"]').fill(account.username);
   await page.locator('form input[type="password"]').fill(account.password);
@@ -40,7 +42,7 @@ async function login(page, account, role) {
     account.password = next;
     await writeFile(privatePath, JSON.stringify(accounts, null, 2), { mode: 0o600 });
   }
-  return page.evaluate(() => globalThis.sessionStorage.getItem("accessToken"));
+  return browserAccessToken(page);
 }
 
 async function api(method, path, body, token = adminToken, expected) {

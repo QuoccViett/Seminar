@@ -46,7 +46,7 @@ test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có 
     assert.equal((await request(1)).status, 200);
     assert.equal((await request(0)).status, 429);
     assert.equal((await request(1, "refresh")).status, 200);
-    assert.equal(new Set(prefixes).size, 7);
+    assert.equal(new Set(prefixes).size, 10);
     for (const key of [`${prefix}rl:login-user:${createHash("sha256").update("shared").digest("hex")}`, `${prefix}rl:login-ip:127.0.0.1`, `${prefix}rl:refresh:127.0.0.1`]) assert.ok(await redis.pttl(key) > 0);
   } finally {
     await Promise.all(servers.map(server => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))));
@@ -55,7 +55,7 @@ test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có 
   }
 });
 
-test("store lỗi cho qua nhờ passOnStoreError", async () => {
+test("store lỗi chặn đăng nhập bằng 503 và không phản chiếu lỗi nội bộ", async () => {
   const app = express(); app.use(express.json());
   const store: RateLimitStoreFactory = () => ({ increment: async () => { throw new Error("Kho thử không khả dụng."); }, decrement: async () => {}, resetKey: async () => {} });
   installHttpSecurity(app, { trustProxy: false, rateLimit: true, loginLimit: 1 }, store);
@@ -63,7 +63,11 @@ test("store lỗi cho qua nhờ passOnStoreError", async () => {
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   try {
-    for (let i = 0; i < 3; i++) assert.equal((await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 200);
+    const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assert.equal(response.status, 503);
+    const payload = await response.json() as { code: string };
+    assert.equal(payload.code, "RATE_LIMIT_STORE_UNAVAILABLE");
+    assert.ok(!JSON.stringify(payload).includes("Kho thử"));
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 

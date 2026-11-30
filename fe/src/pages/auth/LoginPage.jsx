@@ -16,11 +16,13 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [form] = Form.useForm();
 
   /** Giữ cả query của direct URL sau đăng nhập, bỏ đường dẫn thuộc vai trò khác */
   const destination = (identity) => {
     if (identity.mustChangePassword) return "/change-password";
+    if (identity.mfaEnrollmentRequired) return "/security";
     const prefix = identity.role === "ADMIN" ? "/admin/" : "/unit/";
     const from = location.state?.from;
     return from?.pathname?.startsWith(prefix) ? `${from.pathname}${from.search ?? ""}` : identity.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard";
@@ -34,14 +36,17 @@ export default function LoginPage() {
   const onFinish = async (values, force = false) => {
     setLoading(true);
     try {
-      const loggedUser = await login(values.username, values.password, { force });
+      const loggedUser = await login(values.username, values.password, { force, otp: values.otp });
       if (loggedUser.mustChangePassword) {
         navigate("/change-password", { replace: true });
       } else {
         navigate(destination(loggedUser), { replace: true });
       }
     } catch (error) {
-      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") {
+      if (error.code === "MFA_REQUIRED" || error.code === "MFA_INVALID") {
+        setMfaRequired(true);
+        form.setFields([{ name: "otp", errors: [error.message] }]);
+      } else if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") {
         Modal.confirm({ title: "Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?", okText: "Đồng ý", cancelText: "Hủy", onOk: () => onFinish(values, true) });
       } else message.error(applyFormError(form, error, "Đăng nhập thất bại"));
     } finally {
@@ -69,6 +74,10 @@ export default function LoginPage() {
           <Form.Item name="password" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}>
             <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" />
           </Form.Item>
+
+          {mfaRequired && <Form.Item name="otp" label="Mã xác thực hai bước" rules={[{ required: true, message: "Nhập mã từ ứng dụng xác thực hoặc mã khôi phục." }]}>
+            <Input placeholder="Mã 6 chữ số hoặc mã khôi phục" autoComplete="one-time-code" maxLength={22} />
+          </Form.Item>}
 
           <Form.Item>
             <Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>

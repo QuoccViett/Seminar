@@ -29,6 +29,7 @@ export function RequirePasswordChanged() {
   if (user?.mustChangePassword) {
     return <Navigate to="/change-password" replace />;
   }
+  if (user?.mfaEnrollmentRequired) return <Navigate to="/security" replace />;
   return <Outlet />;
 }
 

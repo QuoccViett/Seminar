@@ -6,6 +6,19 @@ Tài liệu này chuyển đặc tả ở [danh sách api.md](./danh%20s%C3%A1ch
 
 ## 1. Quy ước chung
 
+### Xác thực hai bước
+
+Production yêu cầu MFA cho ADMIN. `user` trong login/refresh/me có `mfaEnabled`, `mfaRequired`, `mfaEnrollmentRequired`. Khi chưa đăng ký, Bearer chỉ truy cập me, heartbeat, đổi mật khẩu và thiết lập MFA; API nghiệp vụ trả `403 MFA_ENROLLMENT_REQUIRED`. Frontend chuyển tới `/security` sau khi đã đổi mật khẩu.
+
+- `POST /api/v1/auth/login`: thêm `otp` tùy chọn (sáu chữ số hoặc mã khôi phục 22 ký tự). Tài khoản đã bật MFA thiếu mã nhận `401 MFA_REQUIRED`; mã sai/hết hạn/đã dùng nhận `401 MFA_INVALID`. Không cấp token hoặc giành phiên trước khi qua MFA. Xung đột phiên 409 không tiêu thụ mã hợp lệ.
+- `GET /api/v1/auth/mfa`: trạng thái của chính người đăng nhập.
+- `POST /api/v1/auth/mfa/setup` với `{ password }`: trả seed và `otpauthUrl`, hiệu lực thiết lập mười phút. Không ghi seed vào log/Web Storage.
+- `POST /api/v1/auth/mfa/enable` với `{ otp }`: xác nhận seed chờ, trả mười `recoveryCodes` đúng một lần và thu hồi các phiên cũ. Lưu mã riêng rồi đăng nhập lại.
+- `POST /api/v1/auth/mfa/replace` với `{ password, otp }`: yêu cầu yếu tố hiện hữu, tạo seed chờ mới; yếu tố cũ vẫn giữ cho đến khi xác nhận qua enable. Enable phát hành bộ recovery mới và thu hồi bộ cũ.
+- `POST /api/v1/auth/mfa/disable` với `{ password, otp }`: chỉ khi vai trò không bị chính sách bắt buộc, thu hồi phiên sau khi tắt. Vai trò bắt buộc nhận `403 MFA_REQUIRED_BY_POLICY`.
+
+MFA endpoint giới hạn 10 yêu cầu/phút/IP; login giữ giới hạn username/IP riêng. Mã OTP và recovery được tiêu thụ nguyên tử dưới khóa người dùng. Tệp upload production phải qua ClamAV: mã độc trả `422 MALWARE_DETECTED`, scanner lỗi/timeout trả `503 MALWARE_SCANNER_UNAVAILABLE` và không xác nhận minh chứng.
+
 - Request có body gửi `Content-Type: application/json`; upload trực tiếp dùng HTTP method và headers do signed URL trả về.
 - Endpoint cần đăng nhập gửi `Authorization: Bearer <accessToken>`.
 - Không nhận identity/phân quyền do client tự khai báo. Không trả `passwordHash`, `tokenHash`, access token của người khác, private key hoặc storage credentials.
@@ -84,6 +97,12 @@ Giá trị Decimal trong JSON được làm tròn hai chữ số thập phân; B
 | `500` | Lỗi không dự kiến; không trả stack trace/secret. |
 
 ## 2. Xác thực, tài khoản và đơn vị
+
+### Phiên trình duyệt
+
+Các ví dụ token JSON bên dưới dành cho API client. Frontend gửi `X-Browser-Session: 1` và credentials trên login/refresh/logout/change-password; backend kiểm Origin đúng allowlist và trả `refreshCookie: true` thay trường `refreshToken`. Token làm mới nằm trong cookie HttpOnly, Secure trên production, tên `__Host-seminar-refresh`, Path=/, không Domain. Browser refresh/logout gửi body `{}` và cookie; token body không thay thế cookie trong chế độ này. Access token vẫn gửi Bearer và chỉ giữ trong bộ nhớ trình duyệt. Reload khôi phục qua refresh; có thể khôi phục trạng thái bắt buộc đổi mật khẩu nhưng guard vẫn chặn toàn bộ nghiệp vụ.
+
+Browser logout thu hồi tất cả refresh token theo SID và giải phóng SID, kể cả cookie vừa bị rotation. API client không dùng header browser tiếp tục gửi refresh token trong body và giữ logout theo token như trước. Không được cấu hình CORS wildcard/Origin tùy ý cho các endpoint này. Với FE/API khác site, SameSite=None chỉ hợp lệ trên production HTTPS và còn phụ thuộc chính sách cookie bên thứ ba của trình duyệt; ưu tiên cùng origin/site.
 
 ### Đăng nhập
 

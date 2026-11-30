@@ -19,6 +19,7 @@ import type { CreateUserDto } from "./dto/create-user.dto.js";
 import type { UpdateUserDto } from "./dto/update-user.dto.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { temporaryPassword as createTemporaryPassword } from "../../common/security/temporary-password.js";
 
 const BCRYPT_ROUNDS = 12;
 const UUID_PATTERN =
@@ -305,8 +306,7 @@ export class UsersService {
       if (legacyEmail) throw emailTaken();
     }
 
-    // Dùng mật khẩu ban đầu được cấu hình để luồng cấp và đặt lại thống nhất với demo
-    const temporaryPassword = this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456";
+    const temporaryPassword = createTemporaryPassword(this.config);
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
 
@@ -519,8 +519,7 @@ export class UsersService {
 
     if (!user) throw userNotFound();
 
-    // Dùng mật khẩu ban đầu được cấu hình để luồng cấp và đặt lại thống nhất với demo
-    const temporaryPassword = this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456";
+    const temporaryPassword = createTemporaryPassword(this.config);
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
 
