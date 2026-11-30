@@ -67,13 +67,17 @@ export class AuthService {
   /** Trả thời hạn refresh theo cấu hình, mặc định bảy ngày khi kiểm thử service độc lập */
   private get refreshTtl(): number { return Number(this.config?.get("JWT_REFRESH_TTL_SECONDS") ?? 604800); }
 
+  /** Giữ dấu chính sách qua login, refresh và đổi mật khẩu; hash DB bao gồm cả dấu này. */
+  private createRefreshToken(): string {
+    return `${this.config?.get<boolean>("MFA_ENABLED") === false ? "mfa-off." : ""}${randomBytes(48).toString("base64url")}`;
+  }
+
   /** Cấp phiên đăng nhập mới và cập nhật lần đăng nhập trong cùng giao dịch
    * Token ngẫu nhiên 48 byte chỉ trả một lần, cơ sở dữ liệu chỉ lưu bản băm SHA-256
    */
   private async createTokenPair(user: SafeUser & { passwordHash: string }, sid: string, force: boolean, ip?: string) {
     const now = new Date();
-    // Ràng buộc phiên cấp khi tắt MFA vào hash token để bật lại không tự nâng quyền xác minh.
-    const refreshToken = `${this.config?.get<boolean>("MFA_ENABLED") === false ? "mfa-off." : ""}${randomBytes(48).toString("base64url")}`;
+    const refreshToken = this.createRefreshToken();
     const accessToken = await this.signAccessToken(user, sid);
     await this.prisma.$transaction(async (tx) => {
       // Khóa và kiểm tra phiên bản cùng hash để không cấp phiên theo mật khẩu vừa bị đặt lại
@@ -139,7 +143,7 @@ export class AuthService {
       throw new UnauthorizedException({ statusCode: 401, code: "SESSION_REPLACED", message: "Tài khoản vừa đăng nhập ở nơi khác.", details: [] });
     }
     // Cho phép khôi phục trang đổi mật khẩu sau reload; JwtAuthGuard vẫn chặn mọi API nghiệp vụ.
-    const next = randomBytes(48).toString("base64url");
+    const next = this.createRefreshToken();
     const accessToken = await this.signAccessToken(user, sid);
     const rotated = await this.prisma.$transaction(async (tx) => {
       // Serialize với đổi/reset mật khẩu và logout, rồi xác minh lại phiên bản sau khi giữ khóa.
@@ -192,7 +196,7 @@ export class AuthService {
     if (password.toLocaleLowerCase() === user.username.toLocaleLowerCase() || COMMON_PASSWORDS.has(password.toLocaleLowerCase()) || password === (this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456") || await bcrypt.compare(password, user.passwordHash)) throw validationError("newPassword", "Mật khẩu mới phải khác tên đăng nhập, mật khẩu cũ và mật khẩu phổ biến.");
     const now = new Date();
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const refreshToken = randomBytes(48).toString("base64url");
+    const refreshToken = this.createRefreshToken();
     const nextUser = { ...user, mustChangePassword: false, credentialVersion: user.credentialVersion + 1 };
     const accessToken = await this.signAccessToken(nextUser, currentUser.sid);
     const updated = await this.prisma.$transaction(async (tx) => {
