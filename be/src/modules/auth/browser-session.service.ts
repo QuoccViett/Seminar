@@ -30,7 +30,7 @@ export class BrowserSessionService {
     this.assertTrusted(request!);
     const cookies = (request!.headers.cookie ?? "").split(";").map(value => value.trim()).filter(value => value.startsWith(`${this.name}=`));
     const token = cookies.length === 1 ? cookies[0]!.slice(this.name.length + 1) : "";
-    if (!/^[A-Za-z0-9_-]{64}$/.test(token)) throw new UnauthorizedException({ code: "INVALID_REFRESH_TOKEN", message: "Phiên làm mới không hợp lệ hoặc đã hết hạn.", details: [] });
+    if (!/^(?:mfa-off\.)?[A-Za-z0-9_-]{64}$/.test(token)) throw new UnauthorizedException({ code: "INVALID_REFRESH_TOKEN", message: "Phiên làm mới không hợp lệ hoặc đã hết hạn.", details: [] });
     return { refreshToken: token };
   }
 
