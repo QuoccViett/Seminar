@@ -50,7 +50,8 @@ services:
     networks: [data, scanner-egress]
     volumes:
       - clamav-signatures:/var/lib/clamav
-    mem_limit: 2g
+    # ClamAV cần tối thiểu 3 GiB; chừa bộ nhớ cho lúc nạp lại signatures.
+    mem_limit: 4g
     pids_limit: 128
     healthcheck:
       test: [CMD, clamdcheck.sh]
