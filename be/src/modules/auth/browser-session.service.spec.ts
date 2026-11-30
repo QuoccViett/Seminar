@@ -59,7 +59,7 @@ test("HTTP browser session: HttpOnly, CSRF, rotation, logout và API client", as
     const refreshed = await post("refresh", { Cookie });
     assert.equal(refreshed.status, 200);
     assert.notEqual(refreshed.headers.get("set-cookie")!.split(";")[0], Cookie);
-    assert.ok(!("refreshToken" in await refreshed.json() as object));
+    assert.ok(!("refreshToken" in (await refreshed.json() as object)));
     const logout = await post("logout", { Cookie: refreshed.headers.get("set-cookie")!.split(";")[0]! });
     assert.equal(logout.status, 200); assert.match(logout.headers.get("set-cookie")!, /Expires=Thu, 01 Jan 1970/);
     const api = await fetch(`${base}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });

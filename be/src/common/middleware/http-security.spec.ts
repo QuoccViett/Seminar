@@ -46,7 +46,7 @@ test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có 
     assert.equal((await request(1)).status, 200);
     assert.equal((await request(0)).status, 429);
     assert.equal((await request(1, "refresh")).status, 200);
-    assert.equal(new Set(prefixes).size, 9);
+    assert.equal(new Set(prefixes).size, 10);
     for (const key of [`${prefix}rl:login-user:${createHash("sha256").update("shared").digest("hex")}`, `${prefix}rl:login-ip:127.0.0.1`, `${prefix}rl:refresh:127.0.0.1`]) assert.ok(await redis.pttl(key) > 0);
   } finally {
     await Promise.all(servers.map(server => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))));
