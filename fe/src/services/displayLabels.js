@@ -8,6 +8,7 @@ export const FEEDBACK_TYPE_LABELS = { GENERAL: "Nhận xét chung", EXPLANATION_
 export const DELIVERY_STATUS_LABELS = { PENDING: "Đang chờ xử lý", QUEUED: "Đã xếp hàng", SENT: "Nhà cung cấp đã tiếp nhận", FAILED: "Gửi thất bại", SKIPPED: "Đã bỏ qua", NOT_CONFIGURED: "Chưa cấu hình" };
 export const DELIVERY_REASON_LABELS = {
   EMAIL_UNCONFIRMED: "Chưa xác nhận địa chỉ email nhận thông tin đăng nhập",
+  INVALID_TEMPORARY_PASSWORD: "Mật khẩu tạm không hợp lệ; hãy đặt lại mật khẩu tài khoản",
   NO_SUBSCRIPTION: "Chưa đăng ký thiết bị nhận thông báo",
   CREDENTIAL_CHANGED: "Thông tin đăng nhập đã thay đổi; lượt gửi cũ đã bị hủy",
   EXPIRED: "Đã hết thời hạn gửi", KEY_UNAVAILABLE: "Không thể giải mã thông tin cấp tài khoản; cần kiểm tra cấu hình",

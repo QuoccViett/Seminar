@@ -75,10 +75,9 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
     const dispatch = await prisma.credentialDispatch.findUniqueOrThrow({ where: { userId_credentialVersion: { userId, credentialVersion: 0 } }, include: { deliveries: true } });
     assert.ok(dispatch.ciphertext && !dispatch.ciphertext.includes("123456"));
     assert.equal(dispatch.deliveries.length, 2);
-    assert.equal(dispatch.deliveries.find((item) => item.channel === "EMAIL")?.errorCode, "EMAIL_UNCONFIRMED");
+    assert.equal(dispatch.deliveries.find((item) => item.channel === "EMAIL")?.errorCode, null);
     assert.equal(dispatch.deliveries.find((item) => item.channel === "WEB_PUSH")?.errorCode, "NO_SUBSCRIPTION");
     assert.equal((await request("POST", `users/${userId}/credential-deliveries/confirm-email`, adminToken, { email: "wrong@example.invalid" })).status, 400);
-    assert.equal((await request("POST", `users/${userId}/credential-deliveries/confirm-email`, adminToken, { email: targetEmail })).status, 200);
     const initialStatus = await request("GET", `users/${userId}/credential-deliveries`, adminToken);
     assert.equal(initialStatus.status, 200);
     assert.equal(initialStatus.body.allRequiredChannelsSent, false);
@@ -95,7 +94,7 @@ test("VC06 cấp credential mã hóa, SMTP cục bộ và mời Web Push một l
     const mail = await fetch(`http://127.0.0.1:8025/view/latest.txt?query=${encodeURIComponent(`to:${targetEmail}`)}`);
     assert.equal(mail.status, 200);
     const body = await mail.text();
-    assert.match(body, /Mật khẩu ban đầu: 123456/);
+    assert.match(body, /Mật khẩu tạm: 123456/);
     const invitationToken = body.match(/onboarding\/web-push#token=([A-Za-z0-9_-]{64})/)?.[1];
     assert.ok(invitationToken);
 

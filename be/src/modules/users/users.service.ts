@@ -41,6 +41,12 @@ const USER_SELECT = {
   updatedAt: true,
 } as const;
 
+/** Chỉ báo email đã xếp hàng khi có địa chỉ, kênh bật và payload đã được lưu. */
+function credentialEmailStatus(email: string | null | undefined, queued: boolean, config?: ConfigService) {
+  if (!email) return "NOT_REQUESTED" as const;
+  return queued && config?.get<boolean>("EMAIL_ENABLED") === true ? "QUEUED" as const : "NOT_CONFIGURED" as const;
+}
+
 function badRequest(field: string, message: string) {
   return new BadRequestException({
     statusCode: 400,
@@ -311,7 +317,7 @@ export class UsersService {
     const now = new Date();
 
     try {
-      const user = await this.prisma.$transaction(async (tx) => {
+      const { user, credentialQueued } = await this.prisma.$transaction(async (tx) => {
         if (unitId) {
           // Khóa dòng đơn vị rồi kiểm lại trạng thái để không cấp tài khoản vào đơn vị vừa bị khóa
           await tx.$executeRaw`SELECT 1 FROM "units" WHERE "id" = ${unitId}::uuid FOR UPDATE`;
@@ -336,14 +342,14 @@ export class UsersService {
         select: USER_SELECT,
         });
         // Tạo payload mã hóa và hàng đợi cùng giao dịch user; lỗi DB phải hoàn tác cả hai phía
-        await this.credentials?.enqueue(tx, { userId: created.id, version: 0, username, password: temporaryPassword, email });
+        const credentialQueued = await this.credentials?.enqueue(tx, { userId: created.id, version: 0, username, password: temporaryPassword, email });
         await this.audit?.record({ actorId: actorId ?? null, action: "USER_CREATED", entity: "User", entityId: created.id, after: created }, tx);
-        return created;
+        return { user: created, credentialQueued: !!credentialQueued };
       });
 
       // Mật khẩu tạm chỉ hiển thị đúng một lần, không lưu dạng rõ
       await this.cache?.invalidateUser(user.id);
-      return { ...user, credentialsSentAt: null, temporaryPassword };
+      return { ...user, credentialsSentAt: null, temporaryPassword, credentialEmailStatus: credentialEmailStatus(email, credentialQueued, this.config) };
     } catch (error) {
       if (isUniqueError(error)) throw userAlreadyExists();
       throw error;
@@ -523,7 +529,7 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
 
-    await this.prisma.$transaction(async (tx) => {
+    const delivery = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const before = await tx.user.findUnique({ where: { id }, select: USER_SELECT });
       if (!before) throw userNotFound();
@@ -548,12 +554,14 @@ export class UsersService {
         data: { revokedAt: now },
       });
       await tx.webPushSubscription.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: now } });
-      await this.credentials?.enqueue(tx, { userId: id, version: (versionRow?.credentialVersion ?? 0) + 1, username: before.username, password: temporaryPassword, email: before.email });
+      const credentialQueued = await this.credentials?.enqueue(tx, { userId: id, version: (versionRow?.credentialVersion ?? 0) + 1, username: before.username, password: temporaryPassword, email: before.email });
       await this.audit?.record({ actorId: actorId ?? null, action: "USER_PASSWORD_RESET", entity: "User", entityId: id, before, after: updated }, tx);
+      return { username: before.username, email: before.email, credentialQueued: !!credentialQueued };
     }, { timeout: 30_000, maxWait: 10_000 });
 
     await this.cache?.invalidateUser(id);
-    return { userId: id, temporaryPassword, mustChangePassword: true, credentialsSentAt: null };
+    return { userId: id, username: delivery.username, email: delivery.email, temporaryPassword, mustChangePassword: true, credentialsSentAt: null,
+      credentialEmailStatus: credentialEmailStatus(delivery.email, delivery.credentialQueued, this.config) };
   }
 
   /** Đổi trạng thái tài khoản dưới khóa chung cho ADMIN và thu hồi toàn bộ phiên khi khóa

@@ -198,8 +198,8 @@ test("VC07 import qua backend thật và PostgreSQL riêng", async () => {
     assert.equal((await preview(wrongFile, adminToken, `bad-${suffix}`)).status, 422);
     const dispatch = await prisma.credentialDispatch.findUniqueOrThrow({ where: { userId_credentialVersion: { userId: firstAccount.userId as string, credentialVersion: 0 } }, include: { deliveries: true } });
     assert.ok(dispatch.ciphertext && !dispatch.ciphertext.includes(initialPassword));
-    assert.equal(dispatch.emailConfirmedAt, null);
-    assert.equal(dispatch.deliveries.find((delivery) => delivery.channel === "EMAIL")?.errorCode, "EMAIL_UNCONFIRMED");
+    assert.ok(dispatch.emailConfirmedAt);
+    assert.equal(dispatch.deliveries.find((delivery) => delivery.channel === "EMAIL")?.errorCode, null);
     assert.equal(await prisma.auditLog.count({ where: { entity: "User", action: "USER_IMPORTED", entityId: { in: accounts.map((account) => account.userId as string) } } }), 34);
 
     const firstEmail = firstAccount.email as string;

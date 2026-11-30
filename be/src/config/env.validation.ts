@@ -1,4 +1,5 @@
 import Joi from "joi";
+import { isEncodedPasswordHash } from "../common/security/temporary-password.js";
 
 /** Các nhóm tích hợp chỉ bắt buộc thông tin xác thực khi được bật rõ ràng
  * Giá trị mặc định demo áp dụng ngoài production, ZNS luôn mặc định tắt
@@ -120,6 +121,7 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
     } catch { return true; }
   })) throw new Error("Cấu hình CORS_ORIGINS hoặc WEB_ORIGINS phải là origin HTTP hoặc HTTPS cụ thể");
   const normalized = result.value as Record<string, unknown>;
+  if (isEncodedPasswordHash(String(normalized.INITIAL_ACCOUNT_PASSWORD ?? ""))) throw new Error("INITIAL_ACCOUNT_PASSWORD phải là mật khẩu đăng nhập dạng rõ, không phải bản băm");
   if (normalized.BROWSER_COOKIE_SAME_SITE === "none" && normalized.NODE_ENV !== "production") throw new Error("Cookie SameSite=None yêu cầu production với HTTPS");
   if (normalized.TRUST_PROXY && /^(?:true|\d+|\*|0\.0\.0\.0\/0|::\/0)$/i.test(String(normalized.TRUST_PROXY))) throw new Error("TRUST_PROXY phải là mạng proxy tin cậy cụ thể");
   if (normalized.NODE_ENV === "production") {
