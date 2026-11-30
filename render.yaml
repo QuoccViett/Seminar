@@ -1,9 +1,23 @@
-# Blueprint chỉ tạo tài nguyên khi triển khai từ Render; API/worker chia sẻ Supabase private.
-envVarGroups:
-  - name: seminar-runtime
+# Demo miễn phí: một Web Service chạy HTTP + BullMQ consumer, một Key Value.
+# Service đã tồn tại: cập nhật Environment, không tạo Blueprint trùng tài nguyên.
+services:
+  - type: keyvalue
+    name: seminar-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+  - type: web
+    name: seminar-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./be/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
     envVars:
-      - key: NODE_VERSION
-        value: "22"
       - key: NODE_ENV
         value: production
       - key: TZ
@@ -18,10 +32,6 @@ envVarGroups:
         value: ADMIN
       - key: MFA_ENCRYPTION_KEY
         sync: false
-      - key: MALWARE_SCAN_ENABLED
-        value: "true"
-      - key: CLAMAV_PORT
-        value: "3310"
       - key: WEB_ORIGINS
         sync: false
       - key: PUBLIC_APP_URL
@@ -38,25 +48,31 @@ envVarGroups:
         value: evidences
       - key: REPORT_EXPORT_PROVIDER
         value: supabase
-      - key: REPORT_EXPORT_AUTHORITY
-        value: BAN THANH NIÊN CATP
-      - key: REPORT_EXPORT_LOCATION
-        value: ""
+      - key: MALWARE_SCAN_ENABLED
+        value: "false"
       - key: BACKGROUND_JOBS_ENABLED
         value: "false"
       - key: BACKGROUND_QUEUE_ENABLED
         value: "true"
+      - key: BACKGROUND_WORKER_MODE
+        value: embedded
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: seminar-redis
+          property: connectionString
       - key: QUEUE_PREFIX
         value: seminar
       - key: REPORT_EXPORT_CONCURRENCY
-        value: "2"
-      - key: REPORT_EXPORT_WAIT_MS
-        value: "110000"
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "5"
       - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: SINGLE_SESSION_ENABLED
         value: "true"
       - key: SESSION_FAIL_OPEN
         value: "false"
-      # Vercel/Render dùng chung site hoặc reverse proxy được ưu tiên; none cần cookie bên thứ ba.
       - key: BROWSER_COOKIE_SAME_SITE
         value: "none"
       - key: TRUST_PROXY
@@ -71,70 +87,3 @@ envVarGroups:
         value: "false"
       - key: ZALO_ZNS_ENABLED
         value: "false"
-
-services:
-  # Dịch vụ private có phí; 4 GB đáp ứng yêu cầu bộ nhớ của ClamAV.
-  # Không có public URL; API/worker chỉ kết nối qua private hostname.
-  - type: pserv
-    name: seminar-clamav
-    runtime: image
-    image:
-      url: docker.io/clamav/clamav:stable
-    plan: 2c-4g
-    region: singapore
-  - type: keyvalue
-    name: seminar-redis
-    plan: starter
-    region: singapore
-    maxmemoryPolicy: noeviction
-    persistenceMode: journal-snapshot
-    ipAllowList: []
-  - type: web
-    name: seminar-api
-    runtime: node
-    plan: starter
-    region: singapore
-    branch: main
-    rootDir: be
-    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
-    startCommand: npm start
-    healthCheckPath: /api/v1/health
-    autoDeployTrigger: checksPass
-    envVars:
-      - fromGroup: seminar-runtime
-      - key: CLAMAV_HOST
-        fromService:
-          type: pserv
-          name: seminar-clamav
-          property: host
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: seminar-redis
-          property: connectionString
-      - key: DB_POOL_MAX
-        value: "20"
-  - type: worker
-    name: seminar-worker
-    runtime: node
-    plan: starter
-    region: singapore
-    branch: main
-    rootDir: be
-    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
-    startCommand: node dist/worker.js
-    autoDeployTrigger: checksPass
-    envVars:
-      - fromGroup: seminar-runtime
-      - key: CLAMAV_HOST
-        fromService:
-          type: pserv
-          name: seminar-clamav
-          property: host
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: seminar-redis
-          property: connectionString
-      - key: DB_POOL_MAX
-        value: "5"

@@ -28,6 +28,7 @@ RUN mkdir -p storage/report-exports .private-storage && chown node:node storage 
 ARG BUILD_REVISION=unknown
 LABEL org.opencontainers.image.revision=$BUILD_REVISION
 USER node
+ENV BUILD_REVISION=${BUILD_REVISION}
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=5 CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/main.js"]

@@ -9,6 +9,8 @@
     "lint": "eslint .",
     "start": "node dist/main.js",
     "start:dev": "node scripts/watch-dev.mjs",
+    "start:worker": "node dist/worker.js",
+    "start:worker:dev": "tsx src/worker.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate:dev": "prisma migrate dev",

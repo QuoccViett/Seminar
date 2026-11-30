@@ -11,9 +11,11 @@ services:
   backend:
     ports: ["127.0.0.1:53103:3000", "127.0.0.1:58025:8025"]
     environment:
+      BACKGROUND_WORKER_MODE: external
       SMTP_AUTH_REQUIRED: false
       SMTP_ALLOW_INSECURE_LOCAL: true
   worker:
+    networks: !reset []
     network_mode: service:backend
     environment:
       SMTP_AUTH_REQUIRED: false

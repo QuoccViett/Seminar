@@ -26,7 +26,7 @@ if (process.argv[2] === "--prepare") {
     HTTP_BIND: "127.0.0.1:58080", HTTPS_BIND: "127.0.0.1:58443", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local",
     EMAIL_ENABLED: "true", EMAIL_PROVIDER: "smtp", SMTP_HOST: "127.0.0.1", SMTP_PORT: "1025", MAIL_FROM: "seminar@example.com",
     CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("base64"), SEED_ADMIN_PASSWORD: secret(), METRICS_ENABLED: "true", METRICS_TOKEN: secret(),
-    REPORT_EXPORT_WAIT_MS: "30000", QUEUE_PREFIX: "phase3-acceptance" };
+    REPORT_EXPORT_WAIT_MS: "30000", QUEUE_PREFIX: "phase3-acceptance", COMPOSE_PROFILES: "external-worker", BACKGROUND_WORKER_MODE: "external" };
   await mkdir(resolve(root, ".tmp"), { recursive: true });
   await writeFile(resolve(root, ".tmp/phase3-compose.env"), Object.entries(settings).map(([key, value]) => `${key}=${value}`).join("\n"), { flag: "wx", mode: 0o600 });
   console.log("Đã tạo .tmp/phase3-compose.env riêng; không ghi đè cấu hình đã tồn tại.");

@@ -19,14 +19,21 @@ test("production bắt buộc kiểm phiên và từ chối fail-open", () => {
   assert.throws(() => validateEnvironment({ ...production, SINGLE_SESSION_ENABLED: false }), /SINGLE_SESSION_ENABLED/);
 });
 
-test("production chặn thiếu Redis/MFA, kho plaintext và upload chưa quét mã độc", () => {
+test("production chặn thiếu Redis/MFA, kho plaintext; scanner tùy chọn nhưng bật phải đủ cấu hình", () => {
   assert.throws(() => validateEnvironment({ ...production, REDIS_URL: "" }), /REDIS_URL/);
   assert.throws(() => validateEnvironment({ ...production, MFA_ENCRYPTION_KEY: "" }), /MFA_ENCRYPTION_KEY/);
   assert.throws(() => validateEnvironment({ ...production, MFA_REQUIRED_ROLES: "" }), /MFA_REQUIRED_ROLES/);
   assert.throws(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "local" }), /plaintext/);
-  assert.throws(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "encrypted-local" }), /MALWARE_SCAN_ENABLED/);
+  assert.doesNotThrow(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "encrypted-local", MALWARE_SCAN_ENABLED: false }));
+  assert.throws(() => validateEnvironment({ ...production, MALWARE_SCAN_ENABLED: true }), /CLAMAV_HOST/);
   assert.doesNotThrow(() => validateEnvironment({ ...production, STORAGE_ENABLED: true, STORAGE_PROVIDER: "encrypted-local", MALWARE_SCAN_ENABLED: true, CLAMAV_HOST: "clamav" }));
   assert.throws(() => validateEnvironment({ ...production, STORAGE_ENCRYPTION_KEY: production.MFA_ENCRYPTION_KEY }), /độc lập/);
+});
+
+test("consumer mặc định chạy cùng API, chỉ chấp nhận hai chế độ đã hỗ trợ", () => {
+  assert.equal(validateEnvironment(production).BACKGROUND_WORKER_MODE, "embedded");
+  assert.equal(validateEnvironment({ ...production, BACKGROUND_WORKER_MODE: "external" }).BACKGROUND_WORKER_MODE, "external");
+  assert.throws(() => validateEnvironment({ ...production, BACKGROUND_WORKER_MODE: "invalid" }), /BACKGROUND_WORKER_MODE/);
 });
 
 test("SameSite None chỉ hợp lệ với cấu hình HTTPS production", () => {
