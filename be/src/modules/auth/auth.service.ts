@@ -9,6 +9,7 @@ import { SessionService } from "../../common/session/session.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { MfaService } from "./mfa.service.js";
+import { invalidLoginChallenge, LoginChallengeService } from "./login-challenge.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
@@ -44,7 +45,7 @@ function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService, @Optional() @Inject(LoginChallengeService) private readonly challenges?: LoginChallengeService) {}
 
   private async safeUser(user: SafeUser) { return { ...toSafeUser(user), ...(this.mfa ? await this.mfa.status(user) : {}) }; }
 
@@ -94,7 +95,7 @@ export class AuthService {
   /** Xác minh thông tin đăng nhập và cấp phiên, kể cả tài khoản lạ vẫn so bcrypt giả
    * Không phân biệt tài khoản khóa, đơn vị khóa hoặc sai mật khẩu trong phản hồi lỗi
    */
-  async login(body: { username?: unknown; password?: unknown; force?: unknown; otp?: unknown } | null | undefined, ip?: string) {
+  private async validateLogin(body: { username?: unknown; password?: unknown; force?: unknown } | null | undefined, ip?: string) {
     if (typeof body?.username !== "string" || body.username.trim().length < 3 || body.username.trim().length > 64) throw validationError("username", "Tên đăng nhập phải có từ 3 đến 64 ký tự.");
     if (typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) throw validationError("password", "Mật khẩu phải có từ 1 đến 128 ký tự.");
     if (body.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
@@ -104,13 +105,47 @@ export class AuthService {
       await this.audit?.record({ actorId: user?.id ?? null, action: "LOGIN_FAILED", entity: "User", entityId: user?.id ?? "unknown", ip });
       throw invalidCredentials();
     }
+    return user;
+  }
+
+  async login(body: { username?: unknown; password?: unknown; force?: unknown; otp?: unknown } | null | undefined, ip?: string) {
+    const user = await this.validateLogin(body, ip);
+    return this.completeLogin(user, body?.otp, body?.force === true, ip);
+  }
+
+  /** Trình duyệt chuyển sang màn OTP sau khi mật khẩu đúng, chỉ giữ challenge có thời hạn. */
+  async startLogin(body: { username?: unknown; password?: unknown; force?: unknown } | null | undefined, ip?: string) {
+    const user = await this.validateLogin(body, ip);
+    try { return await this.completeLogin(user, undefined, body?.force === true, ip); }
+    catch (error) {
+      if (error instanceof UnauthorizedException && (error.getResponse() as { code?: string }).code === "MFA_REQUIRED" && this.challenges) return this.challenges.issue(user);
+      throw error;
+    }
+  }
+
+  async verifyLoginMfa(body: { challengeToken?: unknown; otp?: unknown; force?: unknown } | null | undefined, ip?: string) {
+    if (!this.challenges || !this.mfa) throw invalidLoginChallenge();
+    if (body?.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
+    const challenge = await this.challenges.attempt(body?.challengeToken);
+    const user = await this.prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, unit: { select: { isActive: true } } } });
+    if (!user || !this.isUsable(user) || user.credentialVersion !== challenge.credentialVersion) { await this.challenges.cancel(body?.challengeToken); throw invalidLoginChallenge(); }
+    return this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim));
+  }
+
+  cancelLoginMfa(body: { challengeToken?: unknown }) {
+    if (!this.challenges) throw invalidLoginChallenge();
+    return this.challenges.cancel(body.challengeToken);
+  }
+
+  private async completeLogin(user: SafeUser & { passwordHash: string }, otp: unknown, force: boolean, ip?: string, finishChallenge?: (claim: () => Promise<void>) => Promise<void>) {
     const sid = randomUUID();
-    const claim = async () => {
-      if (this.sessions && !await this.sessions.claim(user.id, sid, body.force === true)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản đang đăng nhập ở nơi khác.", details: [] });
+    const claimSession = async () => {
+      if (this.sessions && !await this.sessions.claim(user.id, sid, force)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản đang đăng nhập ở nơi khác.", details: [] });
     };
+    const claim = () => finishChallenge ? finishChallenge(claimSession) : claimSession();
     try {
-      if (this.mfa) await this.mfa.verifyLogin(user, body.otp, claim); else await claim();
-      return await this.createTokenPair(user, sid, body.force === true, ip);
+      if (this.mfa) await this.mfa.verifyLogin(user, otp, claim); else await claim();
+      return await this.createTokenPair(user, sid, force, ip);
     }
     catch (error) { await this.sessions?.release(user.id, sid); throw error; }
   }

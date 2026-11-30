@@ -28,6 +28,7 @@ import { RefreshTokenDto } from "./dto/refresh-token.dto.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import type { Request, Response } from "express";
 import { BrowserSessionService } from "./browser-session.service.js";
+import { LoginChallengeDto, LoginMfaDto } from "./dto/login-mfa.dto.js";
 
 @ApiTags("Auth")
 @Controller("api/v1/auth")
@@ -47,6 +48,33 @@ export class AuthController {
     if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
     const pair = await this.authService.login(body, ip);
     return this.browser ? this.browser.send(pair, request, response) : pair;
+  }
+
+  @Post("login/start")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Kiểm tra tên đăng nhập và mật khẩu, bắt đầu xác thực hai bước khi cần" })
+  async startLogin(@Body() body: LoginDto, @Ip() ip?: string, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    const result = await this.authService.startLogin(body, ip);
+    if ("mfaRequired" in result) return result;
+    return this.browser ? this.browser.send(result, request, response) : result;
+  }
+
+  @Post("login/verify")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Hoàn tất đăng nhập bằng mã xác thực hoặc mã khôi phục" })
+  async verifyLoginMfa(@Body() body: LoginMfaDto, @Ip() ip?: string, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    const pair = await this.authService.verifyLoginMfa(body, ip);
+    return this.browser ? this.browser.send(pair, request, response) : pair;
+  }
+
+  @Post("login/cancel")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Hủy bước xác thực đăng nhập đang chờ" })
+  cancelLoginMfa(@Body() body: LoginChallengeDto, @Req() request?: Request) {
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    return this.authService.cancelLoginMfa(body);
   }
 
   // Cho phép xem hồ sơ khi phiên vẫn đang yêu cầu đổi mật khẩu

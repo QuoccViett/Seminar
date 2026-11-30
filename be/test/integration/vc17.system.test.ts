@@ -93,10 +93,10 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
   // Chỉ giữ trong bộ nhớ để gửi yêu cầu đổi mật khẩu và đối chiếu hash sau đó, không ghi vào báo cáo hoặc log
   const fixturePassword = `Vc17-${randomBytes(18).toString("hex")}9`;
   for (const account of imported.body.accounts) {
-    const login = await request("POST", "auth/login", "", { username: account.username, password: "123456" });
+    const login = await request("POST", "auth/login", "", { username: account.username, password: "12345678" });
     assert.equal(login.status, 200);
     assert.equal((await request("GET", "evaluations", login.body.accessToken)).status, 403);
-    const changed = await request("POST", "auth/change-password", login.body.accessToken, { currentPassword: "123456", newPassword: fixturePassword });
+    const changed = await request("POST", "auth/change-password", login.body.accessToken, { currentPassword: "12345678", newPassword: fixturePassword });
     assert.equal(changed.status, 200); assertProjection(changed.body, false, true);
     const user = await h.prisma.user.findUniqueOrThrow({ where: { id: account.userId } });
     assert.equal(await bcrypt.compare(fixturePassword, user.passwordHash), true);

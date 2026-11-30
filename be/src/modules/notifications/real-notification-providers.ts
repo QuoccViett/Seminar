@@ -37,10 +37,13 @@ export class EmailNotificationProvider implements NotificationProvider {
       const local = ["localhost", "127.0.0.1", "::1"].includes(host) && this.config.get<boolean>("SMTP_ALLOW_INSECURE_LOCAL") === true;
       const transport = nodemailer.createTransport({ host, port, secure: port === 465, requireTLS: port !== 465 && !local, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 8000, ...(this.config.get<boolean>("SMTP_AUTH_REQUIRED") === false ? {} : { auth: { user: this.config.getOrThrow("SMTP_USER"), pass: this.config.getOrThrow("SMTP_PASSWORD") } }) });
       const result = await transport.sendMail(message);
+      // SMTP có thể trả kết quả mà không có người nhận được chấp nhận; không báo SENT trong trường hợp đó.
+      if (Array.isArray(result.accepted) && result.accepted.length === 0) return { kind: "skip", reasonCode: "PERMANENT_FAILURE", message: "Máy chủ email không chấp nhận địa chỉ người nhận." };
       return { kind: "sent", providerMessageId: result.messageId };
     } catch (error) {
       // SMTP 5xx là lỗi vĩnh viễn của địa chỉ/cấu hình, 4xx và timeout có thể thử lại
       const responseCode = typeof error === "object" && error !== null && "responseCode" in error ? Number(error.responseCode) : 0;
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "EAUTH") return { kind: "retry", reasonCode: "PROVIDER_AUTH_FAILED", message: "Dịch vụ email chưa cấp quyền cho máy chủ; hãy kiểm tra tài khoản SMTP và mật khẩu ứng dụng." };
       // SMTP 452 thường báo tài nguyên hoặc hạn mức tạm hết, không lưu phản hồi thô của server
       if (responseCode === 452) return { kind: "retry", reasonCode: "RATE_LIMIT", message: "Kênh gửi đang giới hạn lượt gửi, hệ thống sẽ thử lại." };
       return responseCode >= 500 ? { kind: "skip", reasonCode: "PERMANENT_FAILURE", message: "Không thể gửi thông báo qua kênh này." } : { kind: "retry", reasonCode: "TEMPORARY_FAILURE", message: "Kênh gửi tạm thời gián đoạn, hệ thống sẽ thử lại." };

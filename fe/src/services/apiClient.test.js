@@ -60,6 +60,33 @@ test("401 của public onboarding giữ phiên đang mở", async () => {
   } finally { clearSession(); }
 });
 
+test.each([
+  ["/auth/mfa/setup", "INVALID_CREDENTIALS"],
+  ["/auth/mfa/enable", "MFA_INVALID"],
+  ["/auth/mfa/replace", "MFA_INVALID"],
+  ["/auth/mfa/disable", "MFA_INVALID"],
+])("401 thao tác %s không làm mới hoặc xóa phiên đang mở", async (url, code) => {
+  const { default: axios } = await import("axios");
+  const refresh = vi.spyOn(axios, "post");
+  const unauthorized = vi.fn();
+  window.addEventListener("auth:unauthorized", unauthorized);
+  setSession({ accessToken: "access-current", refreshToken: "refresh-current" });
+  try {
+    const reject = apiClient.interceptors.response.handlers[0].rejected;
+    await expect(reject({ config: { url, headers: { Authorization: "Bearer access-current" } }, response: { status: 401, data: { code, message: "Mã xác thực hoặc mật khẩu không chính xác." } } })).rejects.toMatchObject({ code });
+    expect(getAccessToken()).toBe("access-current");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(unauthorized).not.toHaveBeenCalled();
+  } finally { window.removeEventListener("auth:unauthorized", unauthorized); refresh.mockRestore(); clearSession(); }
+});
+
+test.each(["/auth/login/start", "/auth/login/verify", "/auth/login/cancel"])("%s gửi header bảo vệ và cookie trình duyệt", (url) => {
+  const attach = apiClient.interceptors.request.handlers[0].fulfilled;
+  const config = attach({ url, headers: {} });
+  expect(config.withCredentials).toBe(true);
+  expect(config.headers["X-Browser-Session"]).toBe("1");
+});
+
 /** Provider ngoài có thể trả tiếng Việt kèm thông tin nội bộ, giao diện chỉ được nhận lỗi cố định
  * Spy chỉ mô phỏng biên provider trong unit test, không được coi là nghiệm thu bucket thật
  */

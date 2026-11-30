@@ -70,7 +70,7 @@ function unauthorized(code = "UNAUTHORIZED", message = "Token không hợp lệ"
 export const handlers = [
   // ---------- AUTH ----------
 
-  http.post("*/api/v1/auth/login", async ({ request }) => {
+  http.post("*/api/v1/auth/login/start", async ({ request }) => {
     const body = await request.json();
     const record = USERS[body?.username];
     if (!record || record.password !== body?.password) {

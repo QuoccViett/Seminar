@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { isEncodedPasswordHash } from "../common/security/temporary-password.js";
+import { INITIAL_ACCOUNT_PASSWORD, isEncodedPasswordHash } from "../common/security/temporary-password.js";
 
 /** Các nhóm tích hợp chỉ bắt buộc thông tin xác thực khi được bật rõ ràng
  * Giá trị mặc định demo áp dụng ngoài production, ZNS luôn mặc định tắt
@@ -40,9 +40,8 @@ export const envValidationSchema = Joi.object({
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().min(1).default(604800),
   JWT_ISSUER: Joi.string().default("seminar"),
   JWT_AUDIENCE: Joi.string().default("seminar-client"),
-  INITIAL_ACCOUNT_PASSWORD: Joi.when("NODE_ENV", {
-    is: "production", then: Joi.string().min(6).required(), otherwise: Joi.string().min(6).default("123456"),
-  }),
+  // Giữ tên biến cũ để tương thích triển khai; cấp tài khoản luôn dùng mặc định thống nhất.
+  INITIAL_ACCOUNT_PASSWORD: Joi.string().min(6).default(INITIAL_ACCOUNT_PASSWORD),
   CREDENTIALS_ENCRYPTION_KEY: Joi.string().allow("").optional(),
   MFA_ENABLED: Joi.boolean().default(true),
   MFA_REQUIRED_ROLES: Joi.when("NODE_ENV", { is: "production", then: Joi.string().valid("ADMIN", "ADMIN,UNIT").default("ADMIN"), otherwise: Joi.string().pattern(/^(?:ADMIN|UNIT|ADMIN,UNIT)?$/).allow("").default("") }),
@@ -122,6 +121,7 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
   })) throw new Error("Cấu hình CORS_ORIGINS hoặc WEB_ORIGINS phải là origin HTTP hoặc HTTPS cụ thể");
   const normalized = result.value as Record<string, unknown>;
   if (isEncodedPasswordHash(String(normalized.INITIAL_ACCOUNT_PASSWORD ?? ""))) throw new Error("INITIAL_ACCOUNT_PASSWORD phải là mật khẩu đăng nhập dạng rõ, không phải bản băm");
+  normalized.INITIAL_ACCOUNT_PASSWORD = INITIAL_ACCOUNT_PASSWORD;
   if (normalized.BROWSER_COOKIE_SAME_SITE === "none" && normalized.NODE_ENV !== "production") throw new Error("Cookie SameSite=None yêu cầu production với HTTPS");
   if (normalized.TRUST_PROXY && /^(?:true|\d+|\*|0\.0\.0\.0\/0|::\/0)$/i.test(String(normalized.TRUST_PROXY))) throw new Error("TRUST_PROXY phải là mạng proxy tin cậy cụ thể");
   if (normalized.NODE_ENV === "production") {

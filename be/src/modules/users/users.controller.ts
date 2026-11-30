@@ -132,10 +132,10 @@ export class UsersController {
 
   @Post()
   @Roles("ADMIN")
-  @ApiOperation({ summary: "[ADMIN] Tạo tài khoản ADMIN hoặc UNIT (trả mật khẩu tạm một lần)" })
+  @ApiOperation({ summary: "[ADMIN] Tạo tài khoản ADMIN hoặc UNIT và tự động xếp email đăng nhập" })
   @ApiBody({ type: CreateUserDto })
-  /** Tạo tài khoản bằng mật khẩu cấu hình và gắn ADMIN hiện tại vào audit
-   * Mật khẩu tạm chỉ xuất hiện trong phản hồi cấp mới, chưa xác nhận đã gửi
+  /** Tạo tài khoản và gắn ADMIN hiện tại vào audit
+   * Thông tin đăng nhập chỉ được gửi nền tới người nhận; phản hồi không có mật khẩu
    */
   create(@Body() dto: CreateUserDto, @GetCurrentUser() currentUser: CurrentUser) {
     return this.usersService.create(dto, currentUser.id);
@@ -169,8 +169,8 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   @Roles("ADMIN")
   @ApiParam({ name: "id", format: "uuid", description: "UUID của TÀI KHOẢN: lấy từ GET /users, ở trường id của từng dòng (không phải unitId" })
-  @ApiOperation({ summary: "[ADMIN] Đặt lại mật khẩu cho UNIT nếu quên mật khẩu và thu hồi phiên cũ" })
-  /** Đặt lại mật khẩu bằng giá trị cấu hình và ghi người thao tác vào audit
+  @ApiOperation({ summary: "[ADMIN] Đặt lại mật khẩu ADMIN hoặc UNIT, thu hồi phiên cũ và xếp email đăng nhập" })
+  /** Đặt lại mật khẩu ban đầu và ghi người thao tác vào audit
    * Service tăng phiên bản để token trước đó mất hiệu lực
    */
   resetPassword(@Param("id", ParseUUIDPipe) id: string, @GetCurrentUser() currentUser: CurrentUser) {
@@ -183,16 +183,16 @@ export class UsersController {
   @ApiOperation({ summary: "[ADMIN] Trạng thái cấp thông tin đăng nhập theo kênh" })
   credentialStatus(@Param("id", credentialUserIdPipe) id: string) { return this.credentials!.status(id); }
 
-  /** Ghi xác nhận email của Admin trước khi worker được gửi mật khẩu ban đầu tới địa chỉ này */
+  /** Gửi lại email khi tài khoản vẫn cần đổi mật khẩu ban đầu hoặc vừa được Admin đặt lại */
   @Post(":id/credential-deliveries/confirm-email")
   @HttpCode(HttpStatus.OK)
   @Roles("ADMIN")
-  @ApiOperation({ summary: "[ADMIN] Xác nhận email nhận thông tin đăng nhập" })
+  @ApiOperation({ summary: "[ADMIN] Gửi lại email thông tin đăng nhập" })
   confirmCredentialEmail(@Param("id", credentialUserIdPipe) id: string, @Body() body: ConfirmCredentialEmailDto, @GetCurrentUser() user: CurrentUser) { return this.credentials!.confirmEmail(id, body.email, user.id); }
 
   /** Đặt một delivery lỗi về trạng thái chờ để worker xử lý lại
    * Đầu vào gồm userId, channel đã allowlist và actor Admin; đầu ra chỉ xác nhận PENDING
-   * Service cần payload còn mã hóa, session còn TTL, Email đã được xác nhận hoặc Web Push có subscription
+   * Service cần payload còn mã hóa, session còn TTL hoặc Web Push có subscription
    * Request không gọi mạng, không tạo lại password và không nhận channel ZNS
    */
   @Post(":id/credential-deliveries/retry")

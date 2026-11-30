@@ -1,45 +1,34 @@
 import { PAGE_SIZE } from "../../services/pagination";
 import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
-import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
-import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Upload, message } from "antd";
-import { CopyOutlined, EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
+import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, UNIT_TYPE_LABELS, DELIVERY_STATUS_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
+import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, Upload, message } from "antd";
+import { DownloadOutlined, EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
 import PageHeader from "../../components/common/PageHeader";
 import styles from "./AdminUsers.module.css";
 import { applyFormError } from "../../services/formErrors";
+import { generateAccountRows, fillAccountImportTemplate } from "../../services/accountImportWorkbook";
 
-/** Hiển thị mật khẩu tạm đúng một lần và nêu rõ trạng thái chờ worker của VC06
- * Giá trị chỉ lấy từ phản hồi vừa tạo hoặc đặt lại, không được lưu vào state danh sách
- */
-function showTemporaryPassword(result) {
-  if (typeof result.temporaryPassword !== "string" || !result.temporaryPassword || /^\$(?:2[abxy]\$|argon2(?:id|i|d)\$|scrypt\$|pbkdf2[^$]*\$)/i.test(result.temporaryPassword)) {
-    Modal.error({ title: "Không thể cấp mật khẩu tạm", content: "Mật khẩu tạm không hợp lệ. Hãy đặt lại mật khẩu tài khoản sau khi quản trị hệ thống kiểm tra cấu hình." });
-    return;
-  }
+/** Chỉ hiển thị kết quả cấp tài khoản và gửi nền, không đọc hoặc phản chiếu mật khẩu từ API. */
+function showProvisioningResult(result, title) {
   const emailQueued = result.credentialEmailStatus === "QUEUED";
   const emailMessage = emailQueued
-    ? `Email chứa tên đăng nhập và mật khẩu tạm đã được xếp gửi tự động đến ${result.email}. Xem “Trạng thái gửi” để theo dõi kết quả.`
+    ? `Email chứa tên đăng nhập, mật khẩu và liên kết đăng nhập đã được xếp gửi tự động${result.email ? ` đến ${result.email}` : ""}. Xem “Trạng thái gửi” để theo dõi kết quả.`
     : result.credentialEmailStatus === "NOT_REQUESTED"
-      ? "Tài khoản chưa có email để nhận thông tin đăng nhập. Hãy lưu mật khẩu tạm để bàn giao."
+      ? "Tài khoản chưa có email để nhận thông tin đăng nhập. Hãy bổ sung email rồi dùng “Gửi lại email đăng nhập”."
       : result.credentialEmailStatus === "NOT_CONFIGURED"
-        ? "Email chưa được gửi vì kênh gửi chưa sẵn sàng. Hãy lưu mật khẩu tạm và liên hệ quản trị hệ thống."
+        ? "Email chưa được gửi vì kênh gửi chưa sẵn sàng. Kiểm tra cấu hình gửi thư rồi dùng “Gửi lại email đăng nhập”."
         : "Xem “Trạng thái gửi” để kiểm tra email cấp tài khoản.";
   Modal.info({
-    title: "Thông tin đăng nhập tạm",
+    title,
     content: <Space orientation="vertical">
       {result.username && <span>Tên đăng nhập: <strong>{result.username}</strong></span>}
-      <span>Mật khẩu tạm dùng để đăng nhập:</span>
-      <Input.Password aria-label="Mật khẩu tạm dùng để đăng nhập" autoComplete="off" readOnly value={result.temporaryPassword} />
-      <Button icon={<CopyOutlined />} onClick={async () => {
-        try { await navigator.clipboard.writeText(result.temporaryPassword); message.success("Đã sao chép mật khẩu tạm."); }
-        catch { message.error("Không thể sao chép. Hãy dùng nút hiện mật khẩu để ghi nhận."); }
-      }}>Sao chép mật khẩu</Button>
       <Alert type={emailQueued ? "info" : "warning"} title={emailMessage} showIcon />
-      <span>Dùng nguyên mật khẩu này để đăng nhập và đổi mật khẩu khi đăng nhập lần đầu.</span>
+      <span>Người dùng phải đổi mật khẩu khi đăng nhập. Email được gửi nền, không cần xác nhận email trước.</span>
     </Space>,
-    okText: "Đã ghi nhận",
+    okText: "Đóng",
   });
 }
 
@@ -55,6 +44,7 @@ function showFormError(error, form) {
  */
 export default function AdminUsers() {
   const [form] = Form.useForm();
+  const [bulkForm] = Form.useForm();
   const role = Form.useWatch("role", form);
   const [users, setUsers] = useState([]);
   const [units, setUnits] = useState([]);
@@ -75,6 +65,10 @@ export default function AdminUsers() {
   const [importResult, setImportResult] = useState(null);
   const [importLoading, setImportLoading] = useState(false);
   const [importConfirming, setImportConfirming] = useState(false);
+  const [generatedRows, setGeneratedRows] = useState([]);
+  const [downloadLoading, setDownloadLoading] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState({});
+  const importVersion = useRef(0);
 
   /** Tải tài khoản từ backend theo trang và từ khóa, không lọc cục bộ trên một trang
    * Khi lỗi, giữ bảng cũ cùng cảnh báo cố định và nút thử lại để không nhầm lỗi mạng với danh sách rỗng
@@ -131,7 +125,7 @@ export default function AdminUsers() {
     setOpen(true);
   }
 
-  /** Lưu form qua POST hoặc PATCH, sau đó tải lại bảng và hiển thị mật khẩu tạm khi cấp mới
+  /** Lưu form qua POST hoặc PATCH, sau đó tải lại bảng và thông báo trạng thái gửi nền
    * Nếu backend từ chối thì giữ modal mở và gắn lỗi trường lên form
    */
   async function save(values) {
@@ -152,7 +146,7 @@ export default function AdminUsers() {
       await load(editing ? page : 1, pageSize, q);
       if (!editing) {
         setPage(1);
-        showTemporaryPassword(result);
+        showProvisioningResult(result, "Đã tạo tài khoản");
       }
     } catch (error) {
       showFormError(error, form);
@@ -181,9 +175,7 @@ export default function AdminUsers() {
     });
   }
 
-  /** Xác nhận đặt lại mật khẩu vì thao tác vô hiệu hóa mọi phiên đang dùng
-   * Chỉ phản hồi thành công mới hiển thị mật khẩu tạm một lần và trạng thái chưa gửi
-   */
+  /** Đặt lại mật khẩu, thu hồi phiên và chỉ thông báo trạng thái gửi email. */
   function resetPassword(user) {
     Modal.confirm({
       title: "Đặt lại mật khẩu",
@@ -192,7 +184,7 @@ export default function AdminUsers() {
       onOk: async () => {
         try {
           const result = await userService.resetPassword(user.id);
-          showTemporaryPassword(result);
+          showProvisioningResult(result, "Đã đặt lại mật khẩu");
           await load();
         } catch (error) {
           message.error(error.message || "Không thể đặt lại mật khẩu.");
@@ -206,7 +198,7 @@ export default function AdminUsers() {
     try {
       const result = await userService.getCredentialStatus(user.id);
       Modal.info({ title: `Trạng thái gửi: ${user.username}`, content: <Space orientation="vertical">
-        <span>{result.status === "NOT_CONFIGURED" ? "Chưa cấu hình khóa mã hóa để cấp tự động. Cần đặt lại mật khẩu sau khi cấu hình." : result.allRequiredChannelsSent ? "Các kênh được yêu cầu đã tiếp nhận." : "Còn kênh chưa tiếp nhận thông tin đăng nhập."}</span>
+        <span>{result.mustChangePassword === false ? "Người dùng đã đổi mật khẩu; không thể gửi lại mật khẩu ban đầu." : result.status === "NOT_CONFIGURED" ? "Chưa có lượt gửi thông tin đăng nhập. Kiểm tra cấu hình rồi dùng “Gửi lại email đăng nhập”." : result.allRequiredChannelsSent ? "Các kênh được yêu cầu đã tiếp nhận." : "Còn kênh chưa tiếp nhận thông tin đăng nhập."}</span>
         {result.channels.map((item) => <span key={item.channel}>{displayLabel(CHANNEL_LABELS, item.channel, "Kênh khác")}: {deliveryDescription(item)}</span>)}
         <span>Zalo ZNS: Chưa kích hoạt</span>
       </Space>, okText: "Đóng" });
@@ -231,11 +223,42 @@ export default function AdminUsers() {
     }
   }
 
+  /** Tạo bản nháp cục bộ; chỉ workbook tải lên và được xác nhận mới tạo tài khoản. */
+  function generateBulkPreview(values) {
+    try {
+      const rows = generateAccountRows(values);
+      selectImportFile(null);
+      setGeneratedRows(rows);
+    } catch (error) {
+      message.error(error.message);
+    }
+  }
+
+  async function downloadBulkPreview() {
+    if (!generatedRows.length) return;
+    setDownloadLoading(true);
+    try {
+      const response = await userService.downloadImportTemplate();
+      const blob = await fillAccountImportTemplate(response.data, generatedRows);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "xem-truoc-tai-khoan-hang-loat.xlsx";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      message.error(error.message || "Không thể tải bản xem trước tài khoản.");
+    } finally {
+      setDownloadLoading(false);
+    }
+  }
+
   /** Ghi nhận file người dùng vừa chọn hoặc xóa file hiện tại
    * Mọi thay đổi tệp đều xóa importId và kết quả cũ để confirm không thể dùng preview của workbook trước
    * Việc chọn/kéo thả chỉ đổi state cục bộ, không gọi API tạo tài khoản
    */
   function selectImportFile(file) {
+    importVersion.current += 1;
     setImportFile(file);
     setImportKey(file ? `${Date.now()}-${Math.random().toString(36).slice(2)}` : null);
     setImportPreview(null);
@@ -248,13 +271,15 @@ export default function AdminUsers() {
    */
   async function previewImport() {
     if (!importFile) return;
+    const version = importVersion.current;
     setImportLoading(true);
     try {
       const result = await userService.previewImport(importFile, importKey);
+      if (version !== importVersion.current) return;
       setImportPreview(result);
       setImportResult(null);
     } catch (error) {
-      message.error(error.message || "Không thể xem trước tệp Excel.");
+      if (version === importVersion.current) message.error(error.message || "Không thể xem trước tệp Excel.");
     } finally {
       setImportLoading(false);
     }
@@ -293,22 +318,32 @@ export default function AdminUsers() {
    * ImportSession chưa xác nhận vẫn tự hết hạn phía server sau TTL, nên đóng giao diện không tạo hoặc xóa tài khoản
    */
   function closeImport() {
+    if (importConfirming) return;
+    importVersion.current += 1;
     setImportOpen(false);
     setImportFile(null);
     setImportKey(null);
     setImportPreview(null);
     setImportResult(null);
+    setGeneratedRows([]);
+    bulkForm.resetFields();
   }
 
-  /** Admin xác nhận từng email sau khi kiểm tra người nhận; callback đồng bộ trạng thái kênh mà API trả về
-   * Chỉ thao tác xác nhận mới cho phép worker gửi credential qua Email, còn hủy modal không tạo yêu cầu gửi
-   */
-  function confirmEmail(user, onConfirmed) {
+  /** Gửi lại khi người dùng chưa đổi mật khẩu; lần gửi đầu luôn được xếp tự động. */
+  async function resendEmail(user, onResent) {
     if (!user.email) { message.error("Tài khoản chưa có địa chỉ email."); return; }
-    Modal.confirm({ title: "Xác nhận địa chỉ nhận thông tin đăng nhập", content: `Tôi đã kiểm tra ${user.email} thuộc đúng người nhận ${user.username}. Sau khi xác nhận, hệ thống có thể gửi mật khẩu ban đầu tới địa chỉ này.`, okText: "Đã kiểm tra, cho phép gửi", cancelText: "Hủy", onOk: async () => {
-      try { const result = await userService.confirmCredentialEmail(user.id ?? user.userId, user.email); onConfirmed?.(result); message.success("Đã xác nhận email. Trạng thái gửi sẽ được cập nhật sau khi worker xử lý."); }
-      catch (error) { message.error(error.message || "Không thể xác nhận email nhận thông tin đăng nhập."); }
-    } });
+    const userId = user.id ?? user.userId;
+    if (sendingEmail[userId]) return;
+    setSendingEmail((current) => ({ ...current, [userId]: true }));
+    try {
+      const result = await userService.resendCredentialEmail(userId, user.email);
+      onResent?.(result);
+      message.success("Đã xếp gửi lại email đăng nhập. Xem “Trạng thái gửi” để theo dõi kết quả.");
+    } catch (error) {
+      message.error(error.message || "Không thể gửi lại email đăng nhập.");
+    } finally {
+      setSendingEmail((current) => ({ ...current, [userId]: false }));
+    }
   }
 
   /** Tải trạng thái mới nhất của một tài khoản theo yêu cầu rõ ràng từ quản trị viên
@@ -318,14 +353,14 @@ export default function AdminUsers() {
   async function refreshImportedStatus(account) {
     try {
       const result = await userService.getCredentialStatus(account.userId);
-      setImportResult((current) => current ? { ...current, accounts: current.accounts.map((item) => item.userId === account.userId ? { ...item, credentialStatus: result.status, channels: result.channels } : item) } : current);
+      applyImportedDeliveryStatus(account.userId, result);
     } catch (error) {
       message.error(error.message || "Không thể làm mới trạng thái gửi thông tin đăng nhập.");
     }
   }
 
   /** Đề nghị backend xếp lại một kênh đang FAILED sau khi quản trị viên chọn retry
-   * Đầu vào là tài khoản trong kết quả import và kênh cụ thể; backend xác thực TTL, xác nhận Email hoặc subscription Push
+   * Đầu vào là tài khoản trong kết quả import và kênh cụ thể; backend xác thực TTL hoặc subscription Push
    * Không tự chạy lại provider từ FE; sau khi xếp thành công, đọc lại trạng thái do worker lưu
    */
   async function retryImportedChannel(account, channel) {
@@ -338,12 +373,12 @@ export default function AdminUsers() {
     }
   }
 
-  /** Thay trạng thái các delivery sau khi Admin xác nhận địa chỉ nhận Email
+  /** Thay trạng thái các delivery sau khi Admin yêu cầu gửi lại hoặc làm mới
    * Đầu vào là userId và response an toàn của API; thay đúng một account trong kết quả, không suy diễn SENT từ thao tác xác nhận
    * Kênh chỉ được xem là đã gửi khi response hoặc lần làm mới sau đó có status SENT
    */
   function applyImportedDeliveryStatus(userId, result) {
-    setImportResult((current) => current ? { ...current, accounts: current.accounts.map((item) => item.userId === userId ? { ...item, credentialStatus: result.status, channels: result.channels } : item) } : current);
+    setImportResult((current) => current ? { ...current, accounts: current.accounts.map((item) => item.userId === userId ? { ...item, credentialStatus: result.status, channels: result.channels, ...(typeof result.mustChangePassword === "boolean" ? { mustChangePassword: result.mustChangePassword } : {}) } : item) } : current);
   }
 
   const columns = [
@@ -356,13 +391,13 @@ export default function AdminUsers() {
       <div className={styles.accountActionRow}><Button icon={<EditOutlined />} onClick={() => openForm(user)}>Sửa</Button><Button icon={user.isActive ? <LockOutlined /> : <UnlockOutlined />} onClick={() => toggleStatus(user)}>{user.isActive ? "Khóa" : "Mở"}</Button></div>
       <Button icon={<KeyOutlined />} onClick={() => resetPassword(user)}>Đặt lại mật khẩu</Button>
       <Button onClick={() => showDeliveryStatus(user)}>Trạng thái gửi</Button>
-      <Button disabled={!user.email || !user.mustChangePassword} onClick={() => confirmEmail(user)}>Xác nhận email</Button>
+      <Button disabled={!user.email || !user.mustChangePassword} loading={sendingEmail[user.id]} onClick={() => resendEmail(user)}>Gửi lại email đăng nhập</Button>
     </div> },
   ];
 
   return <div className={styles.pageContainer}>
     {/* Tìm kiếm gọi q trên backend, Import kéo thả chỉ ghi sau bước xem trước và xác nhận */}
-    <div className={styles.toolbar}><div className={styles.toolbarHeader}><PageHeader title="Quản lý tài khoản" searchPlaceholder="Tìm tên đăng nhập, họ tên hoặc email" onSearch={search} onAdd={() => openForm()} addButtonText="Thêm tài khoản" /></div><Button className={styles.importButton} icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Import Excel</Button></div>
+    <div className={styles.toolbar}><div className={styles.toolbarHeader}><PageHeader title="Quản lý tài khoản" searchPlaceholder="Tìm tên đăng nhập, họ tên hoặc email" onSearch={search} onAdd={() => openForm()} addButtonText="Thêm tài khoản" /></div><Button className={styles.importButton} icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>Tạo hàng loạt / Import Excel</Button></div>
     {loadError && <Alert type="error" title={loadError} showIcon action={<Button onClick={() => load()}>Thử tải lại tài khoản</Button>} />}
     <div className={styles.tableContainer}><PaginatedTable columns={columns} dataSource={users} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách tài khoản" : "Không có tài khoản phù hợp" }} pagination={{ current: page, pageSize, total, onChange: (p) => { setPage(p); load(p, PAGE_SIZE, q); }, showTotal: (count) => `${count} tài khoản` }} /></div>
     {/* Form không gửi isActive hoặc mật khẩu cũ; backend quyết định allowlist cuối cùng */}
@@ -377,13 +412,30 @@ export default function AdminUsers() {
       </Form>
     </Modal>
     {/* Khu vực này chỉ chọn file và gọi backend preview; sự kiện thả không tự ghi tài khoản */}
-    <Modal title="Nhập tài khoản đơn vị từ Excel" open={importOpen} width={1000} confirmLoading={importConfirming} okText="Xác nhận tạo tài khoản" cancelText="Đóng" onOk={confirmImport} onCancel={closeImport} okButtonProps={{ "aria-label": "Xác nhận tạo tài khoản", "aria-busy": importConfirming, disabled: importConfirming || !importPreview || importPreview.validRows === 0 || importPreview.invalidRows > 0 || !!importResult }}>
+    <Modal title="Tạo tài khoản đơn vị hàng loạt" open={importOpen} width={1100} confirmLoading={importConfirming} okText="Xác nhận tạo tài khoản" cancelText="Đóng" onOk={confirmImport} onCancel={closeImport} mask={{ closable: !importConfirming }} closable={!importConfirming} cancelButtonProps={{ disabled: importConfirming }} okButtonProps={{ "aria-label": "Xác nhận tạo tài khoản", "aria-busy": importConfirming, disabled: importConfirming || !importPreview || importPreview.validRows === 0 || importPreview.invalidRows > 0 || !!importResult }}>
       <Space orientation="vertical" style={{ width: "100%" }} size="middle">
-        <Space wrap><Button onClick={downloadImportTemplate}>Tải tệp mẫu</Button><span>Tệp XLSX tối đa 5 MiB và 100 dòng; nhập thông tin đơn vị và email thực tế trước khi tải lên</span></Space>
-        <Upload.Dragger accept=".xlsx" maxCount={1} fileList={importFile ? [{ uid: "import-file", name: importFile.name, status: "done" }] : []} beforeUpload={(file) => { selectImportFile(file); return false; }} onRemove={() => { selectImportFile(null); return true; }} showUploadList>
+        <Alert type="info" showIcon title="Nhập số lượng để tạo bản xem trước, tải Excel về bổ sung email và chỉnh thông tin, rồi nhập lại tệp để tạo tài khoản." />
+        <Form name="bulk-account-preview" form={bulkForm} layout="vertical" initialValues={{ quantity: 10, startNumber: 1, prefix: "coso", namePrefix: "Đơn vị", unitType: "DON_VI_TRUC_THUOC" }} onFinish={generateBulkPreview} disabled={importConfirming}>
+          <div className={styles.bulkFields}>
+            <Form.Item name="quantity" label="Số lượng tài khoản" rules={[{ required: true, message: "Nhập số lượng từ 1 đến 100." }, { type: "integer", min: 1, max: 100, message: "Số lượng phải là số nguyên từ 1 đến 100." }]}><InputNumber min={1} max={100} precision={0} /></Form.Item>
+            <Form.Item name="startNumber" label="Số bắt đầu" rules={[{ required: true, message: "Nhập số bắt đầu." }, { type: "integer", min: 1, max: 999999, message: "Số bắt đầu phải từ 1 đến 999999." }]}><InputNumber min={1} max={999999} precision={0} /></Form.Item>
+            <Form.Item name="prefix" label="Tiền tố tên đăng nhập" rules={[{ required: true, whitespace: true, message: "Nhập tiền tố." }, { pattern: /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}$/, message: "Dùng tối đa 40 chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang." }]}><Input maxLength={40} /></Form.Item>
+            <Form.Item name="namePrefix" label="Tiền tố tên đơn vị" rules={[{ required: true, whitespace: true, message: "Nhập tiền tố tên đơn vị." }]}><Input maxLength={150} /></Form.Item>
+            <Form.Item name="unitType" label="Loại đơn vị" rules={[{ required: true, message: "Chọn loại đơn vị." }]}><Select options={Object.entries(UNIT_TYPE_LABELS).map(([value, label]) => ({ value, label }))} /></Form.Item>
+          </div>
+          <Button htmlType="submit" disabled={importLoading || importConfirming}>Tạo bản xem trước</Button>
+        </Form>
+        {generatedRows.length > 0 && <>
+          <Space wrap><strong>{generatedRows.length} tài khoản dự kiến</strong><Button icon={<DownloadOutlined />} loading={downloadLoading} disabled={importConfirming} onClick={downloadBulkPreview}>Tải bản xem trước Excel</Button><span>Bổ sung email thật trong Excel trước khi nhập lại.</span></Space>
+          <PaginatedTable size="small" rowKey="rowNumber" dataSource={generatedRows} scroll={{ x: 850 }} columns={[
+            { title: "STT", render: (_, row) => row.rowNumber - 1, width: 60 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", render: (_, row) => row.email || <Tag color="orange">Bổ sung trong Excel</Tag> },
+          ]} />
+        </>}
+        <Space wrap><Button onClick={downloadImportTemplate} disabled={importConfirming}>Tải tệp mẫu</Button><span>Nhập lại tệp đã chỉnh sửa: XLSX tối đa 5 MiB và 100 dòng.</span></Space>
+        <Upload.Dragger disabled={importConfirming || importLoading} accept=".xlsx" maxCount={1} fileList={importFile ? [{ uid: "import-file", name: importFile.name, status: "done" }] : []} beforeUpload={(file) => { selectImportFile(file); return false; }} onRemove={() => { selectImportFile(null); return true; }} showUploadList>
           <p><UploadOutlined /></p><p>Kéo thả tệp Excel vào đây hoặc bấm để chọn</p><p>Chọn tệp không tạo tài khoản; cần xem trước rồi xác nhận</p>
         </Upload.Dragger>
-        {importFile && <Space wrap><Button type="primary" loading={importLoading} onClick={previewImport}>Xem trước và kiểm tra</Button><Button onClick={() => selectImportFile(null)}>Xóa tệp</Button></Space>}
+        {importFile && <Space wrap><Button type="primary" loading={importLoading} disabled={importConfirming || !!importResult} onClick={previewImport}>Xem trước và kiểm tra</Button><Button disabled={importLoading || importConfirming} onClick={() => selectImportFile(null)}>Xóa tệp</Button></Space>}
         {importPreview && <>
           <div>{`Phiên xem trước đến ${new Date(importPreview.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}: ${importPreview.totalRows} dòng, ${importPreview.validRows} hợp lệ, ${importPreview.invalidRows} có lỗi`}</div>
           <PaginatedTable size="small" key={importPreview.importId} rowKey="rowNumber" dataSource={importPreview.rows} scroll={{ x: 900 }} columns={[
@@ -394,8 +446,8 @@ export default function AdminUsers() {
         {importResult && <>
           <div>{`Đã tạo ${importResult.createdCount} tài khoản và ${importResult.unitsCreated} đơn vị mới. Tiến độ: ${importResult.accounts.length}/${importPreview?.totalRows ?? importResult.accounts.length} tài khoản đã xử lý.`}</div>
           <PaginatedTable size="small" rowKey="userId" dataSource={importResult.accounts} scroll={{ x: 1000 }} columns={[
-            { title: "Dòng", dataIndex: "rowNumber" }, { title: "Đơn vị", dataIndex: "unitCode" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Thông tin đăng nhập", dataIndex: "credentialStatus", render: (status) => status === "QUEUED" ? "Đã xếp hàng" : "Chưa cấu hình" },
-            { title: "Email", key: "email", render: (_, row) => { const delivery = row.channels.find((item) => item.channel === "EMAIL"); return <Space direction="vertical"><span>{deliveryDescription(delivery)}</span>{delivery?.errorCode === "EMAIL_UNCONFIRMED" && <Button size="small" onClick={() => confirmEmail(row, (result) => applyImportedDeliveryStatus(row.userId, result))}>Xác nhận email đã kiểm tra</Button>}{delivery?.status === "FAILED" && <Button size="small" onClick={() => retryImportedChannel(row, "EMAIL")}>Thử lại Email</Button>}</Space>; } },
+            { title: "Dòng", dataIndex: "rowNumber" }, { title: "Đơn vị", dataIndex: "unitCode" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Thông tin đăng nhập", dataIndex: "credentialStatus", render: (status) => displayLabel(DELIVERY_STATUS_LABELS, status, status === "COMPLETED" ? "Đã đổi mật khẩu" : status === "EXPIRED" ? "Đã hết hạn gửi" : "Đã dừng gửi") },
+            { title: "Email", key: "email", render: (_, row) => { const delivery = row.channels.find((item) => item.channel === "EMAIL"); return <Space direction="vertical"><span>{deliveryDescription(delivery)}</span><Button size="small" disabled={!row.email || row.mustChangePassword === false} loading={sendingEmail[row.userId]} onClick={() => resendEmail(row, (result) => applyImportedDeliveryStatus(row.userId, result))}>Gửi lại email đăng nhập</Button></Space>; } },
             { title: "Web Push", key: "push", render: (_, row) => { const delivery = row.channels.find((item) => item.channel === "WEB_PUSH"); return <Space direction="vertical"><span>{deliveryDescription(delivery)}</span>{delivery?.status === "FAILED" && <Button size="small" onClick={() => retryImportedChannel(row, "WEB_PUSH")}>Thử lại Web Push</Button>}</Space>; } }, { title: "Zalo ZNS", render: () => "Chưa kích hoạt" }, { title: "Tiến độ", render: (_, row) => <Button size="small" onClick={() => refreshImportedStatus(row)}>Cập nhật trạng thái</Button> },
           ]} />
         </>}

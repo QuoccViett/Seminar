@@ -5,8 +5,13 @@ const withSessionLock = (action) => navigator.locks ? navigator.locks.request("s
 
 export const authService = {
   // public
-  login: (username, password, { force = false, otp } = {}) =>
-    withSessionLock(() => apiClient.post("/auth/login", { username, password, force, ...(otp ? { otp } : {}) })),
+  login: (username, password, { force = false } = {}) =>
+    withSessionLock(() => apiClient.post("/auth/login/start", { username, password, force })),
+
+  verifyLoginMfa: (challengeToken, otp, { force = false } = {}) =>
+    withSessionLock(() => apiClient.post("/auth/login/verify", { challengeToken, otp, force })),
+
+  cancelLoginMfa: (challengeToken) => apiClient.post("/auth/login/cancel", { challengeToken }),
 
   heartbeat: () => apiClient.post("/auth/heartbeat"),
 

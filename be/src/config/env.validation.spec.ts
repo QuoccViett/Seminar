@@ -19,6 +19,13 @@ test("production bắt buộc kiểm phiên và từ chối fail-open", () => {
   assert.throws(() => validateEnvironment({ ...production, SINGLE_SESSION_ENABLED: false }), /SINGLE_SESSION_ENABLED/);
 });
 
+test("mật khẩu ban đầu mặc định và cấu hình cũ đều được chuẩn hóa thành 12345678", () => {
+  const { INITIAL_ACCOUNT_PASSWORD: ignored, ...withoutPassword } = production;
+  assert.ok(ignored);
+  assert.equal(validateEnvironment(withoutPassword).INITIAL_ACCOUNT_PASSWORD, "12345678");
+  assert.equal(validateEnvironment(production).INITIAL_ACCOUNT_PASSWORD, "12345678");
+});
+
 test("production chặn thiếu Redis/MFA, kho plaintext; scanner tùy chọn nhưng bật phải đủ cấu hình", () => {
   assert.throws(() => validateEnvironment({ ...production, REDIS_URL: "" }), /REDIS_URL/);
   assert.throws(() => validateEnvironment({ ...production, MFA_ENCRYPTION_KEY: "" }), /MFA_ENCRYPTION_KEY/);

@@ -6,6 +6,7 @@ import bcrypt from "bcrypt";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.js";
 import { seedAssets } from "./seed-assets.js";
+import { temporaryPassword } from "../src/common/security/temporary-password.js";
 import { captureSupplementBaseline } from "../src/modules/evaluations/review-policy.js";
 
 
@@ -191,7 +192,7 @@ async function main(): Promise<void> {
         where: { username: unitSeed.username },
         select: { id: true },
       });
-      const password = !existing || rotatePasswords ? (process.env.INITIAL_ACCOUNT_PASSWORD ?? "123456") : null;
+      const password = !existing || rotatePasswords ? temporaryPassword() : null;
       const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
       const createPasswordHash = passwordHash ?? "";
       const user = await tx.user.upsert({

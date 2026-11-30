@@ -10,7 +10,7 @@ export interface NotificationSendRequest {
   refId: string | null;
   /** Deadline loại trừ của thông báo nhạy thời gian, vắng mặt khi không giới hạn hạn giao */
   expiresAt?: Date | null;
-  /** Chỉ gửi credential còn đúng phiên bản và đúng email đã được xác nhận. */
+  /** Chỉ gửi credential còn đúng phiên bản và đúng email đã lưu trên tài khoản. */
   credentialVersion?: number;
   recipientEmail?: string | null;
 }
