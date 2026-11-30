@@ -5,7 +5,7 @@ export const userService = {
   getUsers: (params) => apiClient.get("/users", { params }),
   /** Lấy hồ sơ tài khoản theo ID; UNIT chỉ đọc được hồ sơ của chính mình */
   getUser: (id) => apiClient.get(`/users/${id}`),
-  /** Tạo tài khoản và nhận mật khẩu tạm một lần để ADMIN bàn giao thủ công */
+  /** Nhận mật khẩu đăng nhập một lần và trạng thái email đã xếp gửi tới địa chỉ tài khoản. */
   createUser: (data) => apiClient.post("/users", data),
   /** Chỉ gửi các trường hồ sơ được phép, không gửi trạng thái qua route này */
   updateUser: (id, data) => apiClient.patch(`/users/${id}`, data),

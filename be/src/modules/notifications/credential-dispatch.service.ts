@@ -8,6 +8,7 @@ import type { NotificationSendResult } from "./notification-provider.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
+import { isEncodedPasswordHash } from "../../common/security/temporary-password.js";
 
 type CredentialPayload = { username: string; password: string; email: string | null; invitationUrl: string };
 type Claim = { id: string; claim_token: string };
@@ -51,6 +52,7 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
    * Không có khóa thì không tạo dispatch, mật khẩu chỉ còn trong phản hồi cấp một lần theo VC04
    */
   async enqueue(tx: Prisma.TransactionClient, input: { userId: string; version: number; username: string; password: string; email: string | null }): Promise<boolean> {
+    if (isEncodedPasswordHash(input.password)) throw new Error("Mật khẩu tạm được cấp phải là mật khẩu đăng nhập dạng rõ.");
     const key = this.key();
     if (!key) return false;
     const now = new Date();
@@ -68,7 +70,18 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
       ...(this.config.get<boolean>("EMAIL_ENABLED") === true ? ["EMAIL"] : []),
       ...(this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? ["WEB_PUSH"] : []),
     ];
-    await tx.credentialDispatch.create({ data: { id, userId: input.userId, credentialVersion: input.version, ciphertext, nonce: nonce.toString("base64"), authTag, keyId: createHash("sha256").update(key).digest("hex").slice(0, 16), expiresAt, createdAt: now, deliveries: { create: channels.map((channel) => ({ id: randomUUID(), channel, status: "PENDING", errorCode: channel === "WEB_PUSH" ? "NO_SUBSCRIPTION" : "EMAIL_UNCONFIRMED", createdAt: now, updatedAt: now })) } } });
+    // Email đã được ADMIN khai báo qua luồng tạo/reset/import được xếp gửi ngay sau commit.
+    // Snapshot và kiểm lại email/version trong worker ngăn gửi credential cũ sang địa chỉ mới.
+    await tx.credentialDispatch.create({ data: {
+      id, userId: input.userId, credentialVersion: input.version, ciphertext, nonce: nonce.toString("base64"), authTag,
+      keyId: createHash("sha256").update(key).digest("hex").slice(0, 16), expiresAt, createdAt: now,
+      emailConfirmedAt: channels.includes("EMAIL") && input.email ? now : null,
+      deliveries: { create: channels.map((channel) => ({
+        id: randomUUID(), channel, status: channel === "EMAIL" && !input.email ? "SKIPPED" : "PENDING",
+        errorCode: channel === "WEB_PUSH" ? "NO_SUBSCRIPTION" : input.email ? null : "RECIPIENT_MISSING",
+        createdAt: now, updatedAt: now,
+      })) },
+    } });
     if (channels.includes("WEB_PUSH")) await tx.onboardingToken.create({ data: { id: randomUUID(), userId: input.userId, purpose: "WEB_PUSH", credentialVersion: input.version, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt, createdAt: now } });
     return true;
   }
@@ -179,10 +192,15 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
       let payload: CredentialPayload;
       try { payload = this.decrypt(dispatch); }
       catch { await this.finish(tx, claim, delivery.attemptCount, { kind: "skip", reasonCode: "KEY_UNAVAILABLE", message: "Không thể giải mã thông tin cấp tài khoản." }); return; }
+      if (typeof payload.password !== "string" || !payload.password || isEncodedPasswordHash(payload.password)) {
+        await this.finish(tx, claim, delivery.attemptCount, { kind: "skip", reasonCode: "INVALID_TEMPORARY_PASSWORD", message: "Mật khẩu tạm không hợp lệ; cần đặt lại mật khẩu tài khoản." });
+        return;
+      }
       if (delivery.channel === "EMAIL" && (!dispatch.emailConfirmedAt || !dispatch.user.email || payload.email !== dispatch.user.email)) {
         await this.defer(tx, claim, "EMAIL_UNCONFIRMED"); return;
       }
-      const body = `Tên đăng nhập: ${payload.username}\nMật khẩu ban đầu: ${payload.password}\nBạn phải đổi mật khẩu khi đăng nhập lần đầu.${delivery.channel === "EMAIL" ? `\nĐăng ký thiết bị nhận thông báo: ${payload.invitationUrl}` : ""}`;
+      const loginUrl = new URL("/login", payload.invitationUrl).href;
+      const body = `Tên đăng nhập: ${payload.username}\nMật khẩu tạm: ${payload.password}\nĐăng nhập: ${loginUrl}\nBạn phải đổi mật khẩu khi đăng nhập lần đầu.${delivery.channel === "EMAIL" && this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? `\nĐăng ký thiết bị nhận thông báo: ${payload.invitationUrl}` : ""}`;
       return { delivery, dispatch, body, email: payload.email };
     }, { timeout: 10_000 });
     if (!prepared) return;

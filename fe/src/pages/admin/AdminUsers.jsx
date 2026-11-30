@@ -3,7 +3,7 @@ import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
 import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Upload, message } from "antd";
-import { EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
+import { CopyOutlined, EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
 import PageHeader from "../../components/common/PageHeader";
@@ -14,9 +14,31 @@ import { applyFormError } from "../../services/formErrors";
  * Giá trị chỉ lấy từ phản hồi vừa tạo hoặc đặt lại, không được lưu vào state danh sách
  */
 function showTemporaryPassword(result) {
+  if (typeof result.temporaryPassword !== "string" || !result.temporaryPassword || /^\$(?:2[abxy]\$|argon2(?:id|i|d)\$|scrypt\$|pbkdf2[^$]*\$)/i.test(result.temporaryPassword)) {
+    Modal.error({ title: "Không thể cấp mật khẩu tạm", content: "Mật khẩu tạm không hợp lệ. Hãy đặt lại mật khẩu tài khoản sau khi quản trị hệ thống kiểm tra cấu hình." });
+    return;
+  }
+  const emailQueued = result.credentialEmailStatus === "QUEUED";
+  const emailMessage = emailQueued
+    ? `Email chứa tên đăng nhập và mật khẩu tạm đã được xếp gửi tự động đến ${result.email}. Xem “Trạng thái gửi” để theo dõi kết quả.`
+    : result.credentialEmailStatus === "NOT_REQUESTED"
+      ? "Tài khoản chưa có email để nhận thông tin đăng nhập. Hãy lưu mật khẩu tạm để bàn giao."
+      : result.credentialEmailStatus === "NOT_CONFIGURED"
+        ? "Email chưa được gửi vì kênh gửi chưa sẵn sàng. Hãy lưu mật khẩu tạm và liên hệ quản trị hệ thống."
+        : "Xem “Trạng thái gửi” để kiểm tra email cấp tài khoản.";
   Modal.info({
     title: "Thông tin đăng nhập tạm",
-    content: <Space orientation="vertical"><span>Mật khẩu tạm của tài khoản này:</span><Input.Password readOnly value={result.temporaryPassword} /><span>Việc gửi qua Email/Web Push phụ thuộc cấu hình và điều kiện nhận. Xem “Trạng thái gửi” để kiểm tra, không coi việc tạo tài khoản là đã gửi.</span><span>Tài khoản phải đổi mật khẩu khi đăng nhập lần đầu.</span></Space>,
+    content: <Space orientation="vertical">
+      {result.username && <span>Tên đăng nhập: <strong>{result.username}</strong></span>}
+      <span>Mật khẩu tạm dùng để đăng nhập:</span>
+      <Input.Password aria-label="Mật khẩu tạm dùng để đăng nhập" autoComplete="off" readOnly value={result.temporaryPassword} />
+      <Button icon={<CopyOutlined />} onClick={async () => {
+        try { await navigator.clipboard.writeText(result.temporaryPassword); message.success("Đã sao chép mật khẩu tạm."); }
+        catch { message.error("Không thể sao chép. Hãy dùng nút hiện mật khẩu để ghi nhận."); }
+      }}>Sao chép mật khẩu</Button>
+      <Alert type={emailQueued ? "info" : "warning"} title={emailMessage} showIcon />
+      <span>Dùng nguyên mật khẩu này để đăng nhập và đổi mật khẩu khi đăng nhập lần đầu.</span>
+    </Space>,
     okText: "Đã ghi nhận",
   });
 }
