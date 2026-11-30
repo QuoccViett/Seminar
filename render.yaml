@@ -20,8 +20,8 @@ envVarGroups:
         sync: false
       - key: MALWARE_SCAN_ENABLED
         value: "true"
-      - key: CLAMAV_HOST
-        sync: false
+      - key: CLAMAV_PORT
+        value: "3310"
       - key: WEB_ORIGINS
         sync: false
       - key: PUBLIC_APP_URL
@@ -73,11 +73,21 @@ envVarGroups:
         value: "false"
 
 services:
+  # Dịch vụ private có phí; 4 GB đáp ứng yêu cầu bộ nhớ của ClamAV.
+  # Không có public URL; API/worker chỉ kết nối qua private hostname.
+  - type: pserv
+    name: seminar-clamav
+    runtime: image
+    image:
+      url: docker.io/clamav/clamav:stable
+    plan: 2c-4g
+    region: singapore
   - type: keyvalue
     name: seminar-redis
     plan: starter
     region: singapore
     maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
     ipAllowList: []
   - type: web
     name: seminar-api
@@ -92,6 +102,11 @@ services:
     autoDeployTrigger: checksPass
     envVars:
       - fromGroup: seminar-runtime
+      - key: CLAMAV_HOST
+        fromService:
+          type: pserv
+          name: seminar-clamav
+          property: host
       - key: REDIS_URL
         fromService:
           type: keyvalue
@@ -111,6 +126,11 @@ services:
     autoDeployTrigger: checksPass
     envVars:
       - fromGroup: seminar-runtime
+      - key: CLAMAV_HOST
+        fromService:
+          type: pserv
+          name: seminar-clamav
+          property: host
       - key: REDIS_URL
         fromService:
           type: keyvalue
