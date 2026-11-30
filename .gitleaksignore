@@ -68,3 +68,8 @@ ec035f4205b014ce1b989e94787e9ff9f28a4ee5:be/test/integration/vc03.auth.test.ts:g
 # RFC 6238 Appendix B public SHA-1 test seed, not a deployed credential.
 # Exact historical finding only; current line documents the public test vector.
 34a0e138b9d740b0f70c15bfc13e17f7bd2bef0b:be/src/common/security/totp.spec.ts:generic-api-key:6
+
+# Mật khẩu giả VC04 cho DB kiểm thử riêng; không phải thông tin tài khoản triển khai.
+# Chỉ bỏ qua hai phát hiện trong commit cũ này; fixture hiện tại dùng biến riêng.
+2b78be9e401a93741693edd043ff9dec760d4cd0:be/test/integration/vc04.management.test.ts:generic-api-key:91
+2b78be9e401a93741693edd043ff9dec760d4cd0:be/test/integration/vc04.management.test.ts:generic-api-key:122
