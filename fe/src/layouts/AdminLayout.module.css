@@ -17,20 +17,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 16px;
   border-bottom: 1px solid var(--app-border);
 }
 
 .logoText {
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--app-text);
   letter-spacing: 0.5px;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.4;
+  white-space: normal;
 }
 
 /* Nút thu gọn */
 .collapseBtn {
+  flex-shrink: 0;
   background-color: var(--app-border);
   color: var(--app-primary);
   border: none;
