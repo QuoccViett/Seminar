@@ -32,8 +32,9 @@ export interface Vc12Payload {
  * Fixture thêm UUID mới, không reset hoặc xóa dữ liệu cũ và không thay đồng hồ hệ thống
  * VC13–VC17 tái sử dụng điều kiện trước VC12 qua cấu hình tên DB allowlist, không ghi vào DB dùng chung
  */
-export async function createVc12Harness(database = { url: process.env.VC12_TEST_DATABASE_URL, name: "vc12_test" }) {
+export async function createVc12Harness(database = { url: process.env.VC12_TEST_DATABASE_URL, name: "vc12_test" }, workerMode: "embedded" | "external" = "external") {
   const url = database.url;
+  process.env.BACKGROUND_WORKER_MODE = workerMode;
   assert.ok(["phase2_test", "phase3_test", "vc12_test", "vc13_test", "vc14_test", "vc15_test", "vc16_test", "vc17_test", "vc17_accounts_test"].includes(database.name) && url && new URL(url).pathname === `/${database.name}` && ["localhost", "127.0.0.1"].includes(new URL(url).hostname), "Cần database local kiểm thử VC12–VC17 riêng");
   Object.assign(process.env, { DATABASE_URL: url, JWT_SECRET: "vc12-test-secret-only-at-least-32-characters", NODE_ENV: "test", WEB_ORIGINS: "http://127.0.0.1:5182", PUBLIC_APP_URL: "http://127.0.0.1:5182", INITIAL_ACCOUNT_PASSWORD: "123456", EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "true", STORAGE_PROVIDER: "local", STORAGE_LOCAL_DIR: ".tmp/vc12-private-storage" });
   // VC16 và VC17 có kho minh chứng riêng để tạo bytes mới mà không dùng thư mục của fixture chặng cũ
@@ -62,7 +63,7 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
   const { JobsService: JobsToken } = await import(new URL("common/jobs/jobs.service.js", dist).href);
   const jobs = app.get(JobsToken);
   let reportWorker: import("bullmq").Worker | undefined;
-  if (jobs.enabled) {
+  if (jobs.enabled && workerMode === "external") {
     const { Worker } = await import("bullmq");
     const { ExportsService: ExportsToken } = await import(new URL("modules/exports/exports.service.js", dist).href);
     const { JobProcessors: ProcessorsToken } = await import(new URL("worker/job-processors.service.js", dist).href);

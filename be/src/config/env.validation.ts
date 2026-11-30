@@ -20,6 +20,7 @@ export const envValidationSchema = Joi.object({
   WORKER_BUDGET_MS: Joi.number().integer().min(100).max(10000).default(4000),
   BACKGROUND_JOBS_ENABLED: Joi.boolean().default(true),
   BACKGROUND_QUEUE_ENABLED: Joi.boolean().default(true),
+  BACKGROUND_WORKER_MODE: Joi.string().valid("embedded", "external").default("embedded"),
   QUEUE_PREFIX: Joi.string().pattern(/^[a-zA-Z0-9_-]+$/).max(80).default("seminar"),
   REPORT_EXPORT_CONCURRENCY: Joi.number().integer().min(1).max(10).default(2),
   REPORT_EXPORT_WAIT_MS: Joi.number().integer().min(100).max(120000).default(110000),
@@ -132,7 +133,7 @@ export function validateEnvironment(input: Record<string, unknown>): Record<stri
   if (normalized.STORAGE_ENABLED && normalized.NODE_ENV === "production" && normalized.STORAGE_PROVIDER === "local") throw new Error("Production cần kho Supabase private hoặc encrypted-local, không nhận kho plaintext");
   if (normalized.NODE_ENV === "production" && !normalized.MFA_ENCRYPTION_KEY) throw new Error("Production yêu cầu MFA_ENCRYPTION_KEY riêng cho xác thực hai bước");
   if ((normalized.STORAGE_ENABLED && normalized.STORAGE_PROVIDER === "encrypted-local" || normalized.REPORT_EXPORT_PROVIDER === "encrypted-local") && !normalized.STORAGE_ENCRYPTION_KEY) throw new Error("Kho mã hóa yêu cầu STORAGE_ENCRYPTION_KEY");
-  if (normalized.NODE_ENV === "production" && normalized.STORAGE_ENABLED && !normalized.MALWARE_SCAN_ENABLED) throw new Error("Production yêu cầu MALWARE_SCAN_ENABLED=true khi bật upload");
+  // Scanner là tích hợp tùy chọn. Khi bật vẫn fail-closed; demo miễn phí dùng kiểm định tệp và kho private.
   if (normalized.MALWARE_SCAN_ENABLED && !normalized.CLAMAV_HOST) throw new Error("Quét mã độc yêu cầu CLAMAV_HOST trên mạng riêng");
   for (const field of ["MFA_ENCRYPTION_KEY", "STORAGE_ENCRYPTION_KEY"]) {
     const key = String(normalized[field] || "");

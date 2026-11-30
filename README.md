@@ -2,6 +2,8 @@
 
 Ứng dụng gồm NestJS 11, PostgreSQL 16/Prisma 7 và React 19/Vite/Ant Design. ADMIN quản lý kỳ, tài khoản, tiêu chí, thẩm định và báo cáo; UNIT chỉ thao tác hồ sơ của đơn vị mình. Không đăng ký công khai. Dữ liệu và quyền lấy từ backend thật; MSW chỉ được nạp trong kiểm thử tự động.
 
+**Bàn giao demo miễn phí 30/11/2026:** đọc [TaiLieu](./TaiLieu/README.md) để xem kiến trúc API + BullMQ consumer chung backend, cấu hình Render/Vercel, bảo mật áp dụng và kết quả kiểm tra mới nhất.
+
 ## Luồng nghiệp vụ
 
 ```mermaid
@@ -148,7 +150,7 @@ Với demo development có file: RUNTIME_ENV=development, STORAGE_ENABLED=true, 
 
 Production bắt buộc Redis, MFA cho ADMIN (`MFA_REQUIRED_ROLES=ADMIN`) và `MFA_ENCRYPTION_KEY` base64 32 byte riêng. ADMIN chưa đăng ký MFA chỉ được xem tài khoản, đổi mật khẩu và thiết lập MFA; API nghiệp vụ trả 403 cho đến khi hoàn tất. Menu tài khoản → Xác thực hai bước để quét QR, xác nhận OTP và lưu mười mã khôi phục chỉ hiển thị một lần. Seed mã hóa trong DB, mã khôi phục chỉ lưu hash; OTP/mã khôi phục chỉ dùng một lần. Đổi thiết bị cần mật khẩu cùng yếu tố hiện hữu và chỉ thay seed sau khi xác nhận thiết bị mới. Bật/tắt/thay MFA thu hồi phiên, cần đăng nhập lại. Không tắt MFA bắt buộc qua API.
 
-Upload production cần `MALWARE_SCAN_ENABLED=true` và ClamAV trên mạng riêng. Compose có ClamAV cùng cập nhật chữ ký; scanner lỗi/timeout trả 503, tệp có mã độc bị chặn trước khi lưu/xác nhận. Không mở cổng ClamAV, Redis hoặc PostgreSQL ra host. API/worker/frontend dùng filesystem chỉ đọc, bỏ capability và chặn tăng quyền; volume private vẫn ghi được. Theo dõi dung lượng và tuổi chữ ký ClamAV, kiểm tài nguyên máy trước khi phục vụ tải thật.
+Demo miễn phí đặt `MALWARE_SCAN_ENABLED=false`, không chạy scanner; upload vẫn kiểm loại/nội dung/kích thước và lưu trong kho private. Không xem kiểm định tệp là bảo đảm sạch virus. ClamAV chỉ là tích hợp tùy chọn qua profile `scanner`; khi chủ động bật, lỗi/timeout vẫn trả 503. Không mở cổng Redis hoặc PostgreSQL ra host. API/frontend dùng filesystem chỉ đọc, bỏ capability và chặn tăng quyền; volume private vẫn ghi được.
 
 HTTP runtime có rate limit riêng login/IP/username, refresh, đổi mật khẩu, logout, onboarding, import, upload và retry. API trả `Cache-Control: no-store`; JSON 1 MiB, Excel 5 MiB, minh chứng 10 MiB. TRUST_PROXY mặc định không tin proxy; Compose chỉ tin mạng container riêng. Có `REDIS_URL` thì các replica dùng chung bộ đếm, mỗi limiter có prefix riêng; kho rate limit lỗi trả 503 và chặn thao tác. Thiếu Redis dùng bộ đếm trong process cho một replica. Log requestId/method/status/duration, không URL/header/body/secret. Health `/api/v1/health` kiểm DB; dùng `docker compose ... ps` và log để theo dõi, không xuất env ra báo cáo.
 
@@ -228,7 +230,7 @@ Chạy tay workflow `CI Checks` trên nhánh cần kiểm, chọn `load_test=tru
 
 ## Phase 3: BullMQ, worker và cronjob
 
-Có `REDIS_URL` và `BACKGROUND_QUEUE_ENABLED=true` (mặc định), API đưa báo cáo vào BullMQ; một tiến trình `node be/dist/worker.js` xử lý công việc. Chạy local từ thư mục `be`: `npm run build`, mở API bằng `npm start`, mở terminal thứ hai chạy `node dist/worker.js` với cùng cấu hình DB, Redis, JWT và storage. Không Redis hoặc tắt queue thì giữ xử lý inline và timer cũ khi `BACKGROUND_JOBS_ENABLED=true`. Compose/PM2 đặt cờ này false ở API và chạy worker riêng; metrics vẫn lấy mẫu.
+Có `REDIS_URL` và `BACKGROUND_QUEUE_ENABLED=true`, API đưa báo cáo vào BullMQ. Mặc định `BACKGROUND_WORKER_MODE=embedded`: module/service consumer chạy ngay trong backend, dùng chung Prisma và storage; chỉ cần `npm run build` rồi `npm start`, hoặc một lệnh Docker Compose. Không Redis hoặc tắt queue thì giữ xử lý inline và timer cũ khi `BACKGROUND_JOBS_ENABLED=true`. Chế độ tách riêng chỉ dùng khi chủ động đặt API `BACKGROUND_WORKER_MODE=external` và chạy `npm run start:worker` với cùng DB, Redis, prefix và storage. Render Free dùng embedded, không cần Render Background Worker. Xem [hướng dẫn hiện hành](./TaiLieu/DEPLOY_VERCEL_RENDER.md).
 
 ```mermaid
 flowchart LR
@@ -245,7 +247,7 @@ Worker upsert tám scheduler theo ID: quét kỳ mỗi phút UTC; gửi thông b
 
 `POST /admin/reports/exports` vẫn trả metadata READY sau khi bytes, metadata và audit hoàn tất. API kiểm quyền/phạm vi trước enqueue; worker dùng UUID exportId ổn định và khóa advisory PostgreSQL để retry/stalled không ghi trùng. Chờ quá `REPORT_EXPORT_WAIT_MS=110000` trả `504 REPORT_EXPORT_TIMEOUT`, job tiếp tục và báo cáo sẽ hiện trong danh sách; không tự gửi lại POST ngay. Redis lỗi trả `503 REPORT_QUEUE_UNAVAILABLE` cho xuất báo cáo, API hồ sơ vẫn dùng DB. Thêm `BACKGROUND_QUEUE_ENABLED=true`, `QUEUE_PREFIX=seminar`, `REPORT_EXPORT_CONCURRENCY=2`, `REPORT_EXPORT_WAIT_MS=110000` vào cấu hình chung. Không có migration hay quyền DB mới.
 
-Compose dùng cùng image và volume `reports`/`local-files`, worker không mở HTTP, tắt HEALTHCHECK của image, pool mặc định 5, thời gian dừng 60 giây. Render dùng `type: keyvalue` với `maxmemoryPolicy: noeviction`, một worker và một env group chung; `REPORT_EXPORT_PROVIDER=supabase` và bucket private loại bỏ phụ thuộc disk không chia sẻ. Cú pháp đối chiếu [Render Blueprint specification](https://render.com/docs/blueprint-spec).
+Compose mặc định chạy consumer trong backend và dùng volume `reports`/`local-files`. Profile `external-worker` giữ tùy chọn tiến trình riêng cho kiểm thử/nâng cấp hạ tầng. Render dùng một Web Service Free chạy HTTP + consumer và `type: keyvalue` Free với `maxmemoryPolicy: noeviction`; `REPORT_EXPORT_PROVIDER=supabase` và bucket private giữ tệp qua restart. Cú pháp đối chiếu [Render Blueprint specification](https://render.com/docs/blueprint-spec).
 
 Metrics `/metrics` có `seminar_queue_jobs{queue,state}` (waiting/active/delayed/failed), `seminar_worker_job_duration_seconds{queue,stat}` (sum/count, worker chia sẻ qua Redis) và event loop/API/DB hiện có. Không log payload, token hoặc lỗi provider thô. Worker đóng consumer và chờ job trước khi Prisma/queue ngắt kết nối. Nên giữ thời lượng job dưới 60 giây để phù hợp stop grace period.
 

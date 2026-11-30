@@ -44,6 +44,7 @@ services:
       timeout: 3s
       retries: 20
   clamav:
+    profiles: [scanner]
     image: clamav/clamav:stable
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
@@ -96,7 +97,7 @@ services:
       args: { BUILD_REVISION: "${BUILD_REVISION:-unknown}" }
     restart: unless-stopped
     init: true
-    stop_grace_period: 30s
+    stop_grace_period: 60s
     environment: &backend-environment
       NODE_ENV: ${RUNTIME_ENV:-production}
       TZ: UTC
@@ -115,6 +116,7 @@ services:
       WORKER_BUDGET_MS: ${WORKER_BUDGET_MS:-4000}
       BACKGROUND_JOBS_ENABLED: false
       BACKGROUND_QUEUE_ENABLED: ${BACKGROUND_QUEUE_ENABLED:-true}
+      BACKGROUND_WORKER_MODE: ${BACKGROUND_WORKER_MODE:-embedded}
       QUEUE_PREFIX: ${QUEUE_PREFIX:-seminar}
       REPORT_EXPORT_CONCURRENCY: ${REPORT_EXPORT_CONCURRENCY:-2}
       REPORT_EXPORT_WAIT_MS: ${REPORT_EXPORT_WAIT_MS:-110000}
@@ -142,7 +144,7 @@ services:
       MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES:-ADMIN}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:-}
-      MALWARE_SCAN_ENABLED: ${MALWARE_SCAN_ENABLED:-true}
+      MALWARE_SCAN_ENABLED: ${MALWARE_SCAN_ENABLED:-false}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
       CLAMAV_TIMEOUT_MS: 15000
@@ -171,8 +173,8 @@ services:
     depends_on:
       permissions: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      clamav: { condition: service_healthy }
   worker:
+    profiles: [external-worker]
     <<: *runtime-security
     networks: [data, egress]
     image: seminar-backend:${RELEASE_TAG:-local}
@@ -183,6 +185,7 @@ services:
     stop_grace_period: 60s
     environment:
       <<: *backend-environment
+      BACKGROUND_WORKER_MODE: external
       DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-5}
     volumes:
       - reports:/app/storage/report-exports
