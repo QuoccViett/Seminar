@@ -91,7 +91,7 @@ export default function AdminLayout() {
       {/* SIDEBAR TRẮNG */}
       <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={260} collapsedWidth={64} className={styles.sider}>
         <div className={styles.siderHeader}>
-          {!collapsed && <span className={styles.logoText}>Hệ Thống Đánh Giá Xếp Loại</span>}
+          {!collapsed && <span className={styles.logoText}>HỆ THỐNG KPI</span>}
           <button aria-label={collapsed ? "Mở menu quản trị" : "Thu gọn menu quản trị"} className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>
             {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
           </button>

@@ -17,22 +17,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
   border-bottom: 1px solid var(--app-border);
 }
 
 .logoText {
   color: var(--app-text);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.3px;
-  min-width: 0;
-  line-height: 1.4;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .collapseBtn {
-  flex-shrink: 0;
   width: 32px;
   height: 32px;
   display: flex;
