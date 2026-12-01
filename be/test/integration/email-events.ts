@@ -8,7 +8,7 @@ import type { NotificationProvider, NotificationSendRequest } from "../../src/mo
 
 /** PostgreSQL thật + provider kiểm thử: không gửi email ra ngoài. */
 export async function verifyEmailEvents(db: PrismaService, audit: AuditService, recipients: [string, string], evaluationId: string) {
-  const { NotificationsService } = await import("../../dist/modules/notifications/notifications.service.js");
+  const { NotificationsService } = await import(new URL("../../dist/modules/notifications/notifications.service.js", import.meta.url).href) as typeof import("../../src/modules/notifications/notifications.service.js");
   const event = `TEST_EVENT:${randomUUID()}`;
   const eventKeys = [event, `${event}:other`].map(key => `EMAIL_EVENT:${createHash("sha256").update(key).digest("hex")}`);
   const digestWhere = { userId: { in: recipients }, type: "EMAIL_EVENT_SUMMARY", dedupeKey: { in: eventKeys } };
