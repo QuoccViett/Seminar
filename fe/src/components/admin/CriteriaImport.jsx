@@ -5,7 +5,7 @@ import PaginatedTable from "../common/PaginatedTable";
 import { criteriaService } from "../../services/criteriaService";
 
 /** Tệp được giữ cố định từ lần xem trước đến xác nhận; thay tệp xóa kết quả cũ. */
-export default function CriteriaImport({ periodId, published, onImported }) {
+export default function CriteriaImport({ periodId, maxTotalScore = 300, published, onImported }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -74,7 +74,7 @@ export default function CriteriaImport({ periodId, published, onImported }) {
       closable={!busy} mask={{ closable: !busy }} cancelButtonProps={{ disabled: busy }}
       okButtonProps={{ "aria-label": "Xác nhận nhập tiêu chí", disabled: busy || !preview || preview.invalidRows > 0 || !preview.validRows || published }}>
       <Space orientation="vertical" style={{ width: "100%" }}>
-        <Alert type="info" showIcon title="Danh sách tiêu chí · Tổng 300 điểm" description="Mẫu minh họa 30 tiêu chí, mỗi tiêu chí 10 điểm. Thay nội dung theo kỳ; mỗi tiêu chí từ 5 đến 15 điểm. Bắt buộc mã, tên và điểm tối đa. Các cột còn lại tùy chọn. Minh chứng mặc định không bắt buộc. Chỉ nhập cấu hình, điểm của đơn vị được nhập trên website. Tối đa 1.000 dòng, 5 MB." />
+        <Alert type="info" showIcon title={`Danh sách tiêu chí · Tổng ${maxTotalScore} điểm`} description="Mẫu Excel theo tổng điểm cấu hình của kỳ. Thay nội dung theo kỳ; mỗi tiêu chí từ 5 đến 15 điểm. Bắt buộc mã, tên và điểm tối đa. Các cột còn lại tùy chọn. Minh chứng mặc định không bắt buộc. Chỉ nhập cấu hình, điểm của đơn vị được nhập trên website. Tối đa 1.000 dòng, 5 MB." />
         <Space wrap>
           <Button icon={<DownloadOutlined />} loading={downloading} onClick={download}>Tải mẫu Excel tiêu chí</Button>
           <Upload accept=".xlsx" maxCount={1} disabled={busy} fileList={file ? [file] : []}
@@ -85,7 +85,7 @@ export default function CriteriaImport({ periodId, published, onImported }) {
         </Space>
         {error && <Alert type="error" showIcon title={error} />}
         {preview && <>
-          <Alert type={preview.totalMaxScore > 300 ? "error" : "info"} title={`Tổng điểm sau khi nhập: ${preview.totalMaxScore}/300`} description={preview.totalMaxScore > 300 ? "Tổng điểm vượt 300. Giảm điểm hoặc bớt tiêu chí trong Excel rồi kiểm tra lại." : preview.remainingScore ? `Còn thiếu ${preview.remainingScore} điểm để công bố kỳ; có thể bổ sung tiêu chí sau khi nhập.` : "Đã đủ tổng điểm cấu hình của kỳ."} />
+          <Alert type={preview.totalMaxScore > (preview.periodMaxScore ?? maxTotalScore) ? "error" : "info"} title={`Tổng điểm sau khi nhập: ${preview.totalMaxScore}/${preview.periodMaxScore ?? maxTotalScore}`} description={preview.totalMaxScore > (preview.periodMaxScore ?? maxTotalScore) ? `Tổng điểm vượt ${preview.periodMaxScore ?? maxTotalScore}. Giảm điểm hoặc bớt tiêu chí trong Excel rồi kiểm tra lại.` : preview.remainingScore ? `Còn thiếu ${preview.remainingScore} điểm để công bố kỳ; có thể bổ sung tiêu chí sau khi nhập.` : "Đã đủ tổng điểm cấu hình của kỳ."} />
           <Alert type={preview.invalidRows ? "error" : "success"} showIcon title={`${preview.totalRows} tiêu chí: ${preview.validRows} hợp lệ, ${preview.invalidRows} có lỗi`}
             description={preview.invalidRows ? "Sửa các dòng lỗi trong Excel rồi chọn lại tệp. Chưa có tiêu chí nào được nhập." : "Kiểm tra nội dung rồi bấm Xác nhận nhập tiêu chí để lưu toàn bộ."} />
           <PaginatedTable rowKey="rowNumber" dataSource={preview.rows} columns={[

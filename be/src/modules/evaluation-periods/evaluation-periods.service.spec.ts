@@ -171,6 +171,21 @@ test("công bố tự cấp dấu thời gian theo server sau khi đủ cấu h�
   assert.ok(scores.every((score) => score.selfScore === 0));
 });
 
+test("kỳ phẳng cho chỉnh tổng 100/500, công bố dựa trên tổng đã cấu hình", async () => {
+  const { service, period, updates } = makeService();
+  period.selfEvalStart = new Date(+now + 60_000);
+  await service.create("admin", { year: 2027, name: "Kỳ 100 điểm", maxTotalScore: 100, criteriaMode: "FLAT_300" });
+  await service.update(periodId, { maxTotalScore: 500 }, "admin");
+  assert.equal((updates[0]!.data as { maxTotalScore: number }).maxTotalScore, 100);
+  assert.equal((updates[1]!.data as { maxTotalScore: number }).maxTotalScore, 500);
+  period.maxTotalScore = 100;
+  period.criteria = period.criteria.slice(0, 10);
+  assert.equal((await service.getPublishCheck(periodId)).canPublish, true);
+  period.maxTotalScore = 101;
+  assert.equal((await service.getPublishCheck(periodId)).canPublish, false);
+  await assert.rejects(service.create("admin", { year: 2027, name: "Sai tổng", maxTotalScore: 100.001, criteriaMode: "FLAT_300" }));
+});
+
 /** Buộc lịch đã công bố phải có lý do, audit và thông báo SYSTEM đồng bộ
  * Kỳ mẫu đã công bố nhưng mốc mở còn ở tương lai theo đồng hồ backend
  * Xác nhận thông báo có giờ Việt Nam và không bật delivery ngoài

@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import ExcelJS from "exceljs";
 import { NestFactory } from "@nestjs/core";
 import type { PrismaService as Db } from "../../src/prisma/prisma.service.js";
+import { verifyEmailEvents } from "./email-events.js";
 
 type Body = {
   id: string; accessToken: string; code: string; status: string; criteriaVisible: boolean;
@@ -13,7 +14,7 @@ type Body = {
   items: Body[]; criteria: Body[]; criterionId: string;
 };
 
-test("Excel 300 điểm qua HTTP/PostgreSQL: import nguyên tử, khởi tạo 0 trước mở và thẩm định trực tiếp", { timeout: 180000 }, async () => {
+test("Excel tổng linh hoạt và email theo sự kiện qua HTTP/PostgreSQL", { timeout: 180000 }, async () => {
   const url = process.env.CRITERIA_TEST_DATABASE_URL;
   assert.ok(url && new URL(url).pathname === "/criteria_import_test", "Cần database criteria_import_test riêng");
   Object.assign(process.env, {
@@ -26,6 +27,7 @@ test("Excel 300 điểm qua HTTP/PostgreSQL: import nguyên tử, khởi tạo 0
   const dist = new URL("../../dist/", import.meta.url);
   const { AppModule } = await import(new URL("app.module.js", dist).href);
   const { PrismaService } = await import(new URL("prisma/prisma.service.js", dist).href);
+  const { AuditService } = await import(new URL("common/services/audit.service.js", dist).href);
   const { AllExceptionsFilter } = await import(new URL("common/filters/all-exceptions.filter.js", dist).href);
   const { createApiValidationPipe } = await import(new URL("common/pipes/api-validation.pipe.js", dist).href);
   const app = await NestFactory.create(AppModule, { logger: false });
@@ -100,5 +102,17 @@ test("Excel 300 điểm qua HTTP/PostgreSQL: import nguyên tử, khởi tạo 0
     const score = await db.criterionScore.findUniqueOrThrow({ where: { evaluationId_criterionId: { evaluationId: evaluation.id, criterionId } } });
     assert.equal(score.adminScore?.toNumber(), 6);
     assert.equal(score.adminComment, "Trừ 2 điểm khi thẩm định");
+    const flexible = await api("POST", "evaluation-periods", admin, { year: (max._max.year ?? 2049) + 2, name: "Kỳ linh hoạt", maxTotalScore: 125.5, criteriaMode: "FLAT_300", selfEvalStart: new Date(Date.now() + 180000).toISOString(), selfEvalDeadline: new Date(Date.now() + 3600000).toISOString() });
+    assert.equal(flexible.status, 201);
+    const flexiblePath = `evaluation-periods/${flexible.body.id}`;
+    assert.equal((await api("PATCH", flexiblePath, admin, { maxTotalScore: 100 })).status, 200);
+    const flexibleTemplate = await fetch(`${base}/${flexiblePath}/criteria/import/template`, { headers: { Authorization: `Bearer ${admin}` } });
+    const flexibleBytes = await flexibleTemplate.arrayBuffer();
+    const form = new FormData(); form.append("file", new Blob([flexibleBytes]), "flexible.xlsx");
+    const imported = await fetch(`${base}/${flexiblePath}/criteria/import/confirm`, { method: "POST", headers: { Authorization: `Bearer ${admin}` }, body: form });
+    assert.equal(imported.status, 201); assert.equal(((await imported.json()) as Body).imported, 10);
+    assert.equal((await api("PUT", `${flexiblePath}/thresholds`, admin, thresholds)).status, 200);
+    assert.equal((await api("POST", `${flexiblePath}/publish`, admin)).status, 200);
+    await verifyEmailEvents(db, app.get(AuditService), [adminId, unitUserId], evaluation.id);
   } finally { await app.close(); }
 });

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Res, 
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
-import { createCriteriaTemplate, parseCriteriaWorkbook, type CriteriaSpreadsheet } from "./criteria-workbook.js";
+import { parseCriteriaWorkbook, type CriteriaSpreadsheet } from "./criteria-workbook.js";
 import { GetCurrentUser } from "../../common/decorators/current-user.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import { Roles } from "../../common/decorators/roles.decorator.js";
@@ -21,8 +21,8 @@ export class CriteriaController {
   @Get("import/template")
   @Roles("ADMIN")
   @ApiOperation({ summary: "[ADMIN] Tải mẫu Excel nhập tiêu chí" })
-  async importTemplate(@Res() response: Response) {
-    const buffer = await createCriteriaTemplate();
+  async importTemplate(@Param("periodId", ParseUUIDPipe) periodId: string, @Res() response: Response) {
+    const buffer = await this.criteriaService.importTemplate(periodId);
     response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     response.setHeader("Content-Disposition", 'attachment; filename="mau-nhap-tieu-chi.xlsx"');
     response.send(buffer);

@@ -14,6 +14,7 @@ function fixture() {
     evaluation: { update: async ({ data }: { data: object }) => ({ id: "evaluation", ...data }), updateMany: async () => ({ count: 1 }) },
     statusHistory: { create: async () => {}, createMany: async () => {} },
     user: { findMany: async () => [{ id: "admin", role: "ADMIN" }, { id: "unit-user", role: "UNIT", unitId: "unit" }] },
+    unit: { findUnique: async () => ({ name: "Đơn vị kiểm thử" }) },
   };
   const evaluation = { id: "evaluation", periodId: "period", unitId: "unit", status: "DRAFT" } as Evaluation;
   const now = new Date("2026-12-01T12:00:00Z");
@@ -39,10 +40,12 @@ test("lô 205 hồ sơ tự khóa không tạo email riêng; thông báo bổ su
   const supplement = f.notices.filter((item) => item.type === "SUPPLEMENT_EXPIRED");
   assert.equal(supplement.length, 2);
   assert.ok(supplement.every((item) => item.channels === undefined));
+  assert.ok(supplement.find(item => item.userId === "admin")?.emailEvent?.key);
 });
 
 test("đơn vị chủ động nộp vẫn gửi thông báo ngay", async () => {
   const f = fixture();
   await f.service.pendingReview(f.tx as never, f.evaluation, f.now, "unit-user", false);
   assert.ok(f.notices.every((item) => item.type === "EVALUATION_SUBMITTED" && item.channels === undefined));
+  assert.ok(f.notices.every(item => item.emailEvent?.repeatable));
 });

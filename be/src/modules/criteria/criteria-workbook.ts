@@ -17,14 +17,17 @@ function invalid(message: string) {
 }
 
 /** Một danh sách phẳng; chỉ cấu hình tiêu chí, không nhập điểm riêng của đơn vị. */
-export async function createCriteriaTemplate() {
+export async function createCriteriaTemplate(maxTotalScore = 300) {
+  const count = Math.min(1000, Math.max(1, Math.round(maxTotalScore / 10)));
+  const sampleCents = Math.round(Math.min(maxTotalScore, count * 15) * 100);
+  const baseCents = Math.floor(sampleCents / count);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("TieuChi", { views: [{ state: "frozen", ySplit: 1 }] });
   sheet.addRow(CRITERIA_HEADERS);
   const notes = [
     "Bắt buộc. Mã duy nhất trong kỳ, nhập dưới dạng văn bản.",
     "Bắt buộc. Thay nội dung minh họa bằng tiêu chí thực tế của kỳ.",
-    "Bắt buộc. Từ 5 đến 15 điểm, tối đa 2 chữ số thập phân. Tổng cả kỳ bằng 300 trước khi công bố.",
+    `Bắt buộc. Từ 5 đến 15 điểm, tối đa 2 chữ số thập phân. Tổng cả kỳ bằng ${maxTotalScore} trước khi công bố.`,
     "Không bắt buộc. Số nguyên; để trống lấy thứ tự dòng.",
     "Không bắt buộc. Nội dung chi tiết để đơn vị đối chiếu khi chấm.",
     "Không bắt buộc. Hướng dẫn diễn giải, ảnh, PDF, Word hoặc link. Minh chứng không bắt buộc khi nộp.",
@@ -33,8 +36,9 @@ export async function createCriteriaTemplate() {
     sheet.getCell(1, i + 1).note = notes[i]!;
     sheet.getColumn(i + 1).width = [19, 70, 18, 15, 55, 65][i]!;
   });
-  for (let i = 1; i <= 30; i++) {
-    sheet.addRow([`TC${String(i).padStart(2, "0")}`, `Tiêu chí ${i} — thay bằng nội dung của kỳ đánh giá`, 10, i, "", ""]);
+  for (let i = 1; i <= count; i++) {
+    const score = (baseCents + (i <= sampleCents % count ? 1 : 0)) / 100;
+    sheet.addRow([`TC${String(i).padStart(2, "0")}`, `Tiêu chí ${i} — thay bằng nội dung của kỳ đánh giá`, score, i, "", ""]);
     sheet.getCell(i + 1, 3).dataValidation = {
       type: "decimal", operator: "between", formulae: [5, 15], allowBlank: false,
       showErrorMessage: true, errorTitle: "Điểm tối đa không hợp lệ", error: "Nhập điểm từ 5 đến 15.",
@@ -47,12 +51,13 @@ export async function createCriteriaTemplate() {
   guide.columns = [{ width: 30 }, { width: 110 }];
   guide.addRows([
     ["Nội dung", "Hướng dẫn"],
-    ["Mẫu minh họa", "30 tiêu chí, mỗi tiêu chí 10 điểm, tổng 300. Thay tên/nội dung theo kỳ; có thể thêm hoặc xóa dòng. Không phân nhóm A/B hoặc tiêu chí cha."],
+    ["Tổng điểm của kỳ", `${maxTotalScore} điểm, theo cấu hình Admin đã lưu. Có thể chỉnh tổng điểm trong thông tin kỳ khi chưa công bố.`],
+    ["Mẫu minh họa", `${count} tiêu chí, tổng ${sampleCents / 100} điểm. Thay tên/nội dung theo kỳ; thêm hoặc xóa dòng để đủ ${maxTotalScore} điểm. Không phân nhóm A/B hoặc tiêu chí cha.`],
     ["Cột bắt buộc", "Mã tiêu chí, Tên tiêu chí, Điểm tối đa. Giữ nguyên tiêu đề. Mỗi tiêu chí từ 5 đến 15 điểm; mã không trùng với mã đã có trong kỳ."],
     ["Cột tùy chọn", "Thứ tự, Mô tả, Hướng dẫn minh chứng. Không điền công thức, điểm tự chấm, điểm admin hoặc dữ liệu riêng của đơn vị vào tệp này."],
     ["Điểm và minh chứng", "Hồ sơ đơn vị bắt đầu với điểm 0. Đơn vị nhập điểm, diễn giải có định dạng, nhiều tệp JPG/PNG/PDF/Word và link trên website. Minh chứng mặc định không bắt buộc."],
     ["Thẩm định", "Admin xem hồ sơ, preview minh chứng và chấm ngay trên web. Điểm admin hiển thị mặc định bằng điểm tự chấm; đổi điểm phải ghi lý do."],
-    ["Nhập vào kỳ", "Chỉ thêm tiêu chí mới vào kỳ chưa công bố. Xem trước và sửa lỗi trước khi xác nhận. Có thể nhập từng phần; tổng điểm toàn kỳ phải bằng 300 trước khi công bố."],
+    ["Nhập vào kỳ", `Chỉ thêm tiêu chí mới vào kỳ chưa công bố. Xem trước và sửa lỗi trước khi xác nhận. Có thể nhập từng phần; tổng điểm toàn kỳ phải bằng ${maxTotalScore} trước khi công bố.`],
     ["Giới hạn tệp", "Tối đa 1.000 dòng, 5 MB. Chỉ có sheet TieuChi và tùy chọn HuongDan. Không gộp ô hoặc thêm cột ngoài mẫu."],
   ]);
   for (const page of [sheet, guide]) page.eachRow((row, index) => {
@@ -127,10 +132,9 @@ export function validateCriteriaImport(rows: CriteriaImportRow[], existing: Exis
   rows.forEach((row) => {
     if (codes.has(row.code) || counts.get(row.code)! > 1) row.errors.push("Mã tiêu chí bị trùng trong tệp hoặc đã có trong kỳ.");
     if (row.parentCode) row.errors.push("Danh sách tiêu chí không phân nhóm cha/con.");
-    if (!maxTotalScore.eq(300)) row.errors.push("Kỳ nhập tiêu chí phải có tổng điểm tối đa 300.");
     if (existing.some((item) => item.parentId)) row.errors.push("Kỳ đang có tiêu chí cha/con. Cần xóa cấu hình cũ trước khi nhập danh sách phẳng.");
-    if (total.gt(300)) row.errors.push("Tổng điểm tối đa của tiêu chí có sẵn và tiêu chí nhập vượt 300.");
+    if (total.gt(maxTotalScore)) row.errors.push(`Tổng điểm tối đa của tiêu chí có sẵn và tiêu chí nhập vượt ${maxTotalScore.toString()}.`);
   });
   return { rows, totalRows: rows.length, validRows: rows.filter((row) => !row.errors.length).length,
-    invalidRows: rows.filter((row) => row.errors.length).length, totalMaxScore: total.toNumber(), remainingScore: Prisma.Decimal.max(0, new Prisma.Decimal(300).minus(total)).toNumber() };
+    invalidRows: rows.filter((row) => row.errors.length).length, totalMaxScore: total.toNumber(), periodMaxScore: maxTotalScore.toNumber(), remainingScore: Prisma.Decimal.max(0, maxTotalScore.minus(total)).toNumber() };
 }

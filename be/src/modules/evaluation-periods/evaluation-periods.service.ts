@@ -85,7 +85,7 @@ export class EvaluationPeriodsService {
    */
   async create(createdById: string, dto: CreateEvaluationPeriodDto) {
     if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
-    if (dto.criteriaMode === "FLAT_300" && dto.maxTotalScore !== undefined && dto.maxTotalScore !== 300) throw this.businessRule("Kỳ đánh giá mới có tổng điểm tối đa 300");
+    if (dto.criteriaMode === "FLAT_300" && dto.maxTotalScore !== undefined) this.assertFlatTotal(dto.maxTotalScore);
     return this.prisma.$transaction(async (transaction) => {
     const now = this.clock.now();
     this.assertValidSchedule(dto.selfEvalStart, dto.selfEvalDeadline, now);
@@ -123,7 +123,7 @@ export class EvaluationPeriodsService {
     this.assertValidSchedule(start?.toISOString() ?? null, deadline?.toISOString() ?? null, now);
     if (before.publishedAt && (!start || !deadline)) throw this.businessRule("Kỳ đã công bố phải giữ đủ thời gian mở và thời hạn");
     if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
-    if ((dto.criteriaMode ?? before.criteriaMode) === "FLAT_300" && Number(dto.maxTotalScore ?? before.maxTotalScore) !== 300) throw this.businessRule("Kỳ đánh giá có tổng điểm tối đa 300");
+    if ((dto.criteriaMode ?? before.criteriaMode) === "FLAT_300") this.assertFlatTotal(Number(dto.maxTotalScore ?? before.maxTotalScore));
     if (before.publishedAt && dto.criteriaMode !== undefined && dto.criteriaMode !== before.criteriaMode) throw this.businessRule("Không thể thay đổi cấu trúc tiêu chí sau khi công bố");
     const scheduleChanged = dto.selfEvalStart !== undefined || dto.selfEvalDeadline !== undefined;
     if (before.publishedAt && (before.phase !== "SETUP" || now >= (before.selfEvalStart ?? new Date(0)))) {
@@ -257,7 +257,7 @@ export class EvaluationPeriodsService {
       { code: "notExpired", passed: Boolean(period.selfEvalDeadline && this.clock.now() < period.selfEvalDeadline), message: "Không thể công bố kỳ đã hết thời gian tự chấm" },
       { code: "unpublished", passed: period.publishedAt === null, message: "Kỳ đánh giá đã được công bố" },
       { code: "criteria", passed: leaves.length > 0 && leaves.every((criterion) => criterion.allowText || criterion.allowFile || criterion.allowLink), message: "Cần có tiêu chí lá và mỗi tiêu chí lá phải cho phép ít nhất một hình thức minh chứng" },
-      { code: "flatCriteria", passed: period.criteriaMode !== "FLAT_300" || Number(period.maxTotalScore) === 300 && period.criteria.every((criterion) => !criterion.parentId && Number(criterion.maxScore) >= 5 && Number(criterion.maxScore) <= 15), message: "Kỳ 300 điểm cần danh sách tiêu chí phẳng, mỗi tiêu chí từ 5 đến 15 điểm" },
+      { code: "flatCriteria", passed: period.criteriaMode !== "FLAT_300" || period.criteria.every((criterion) => !criterion.parentId && Number(criterion.maxScore) >= 5 && Number(criterion.maxScore) <= 15), message: "Cần danh sách tiêu chí phẳng, mỗi tiêu chí từ 5 đến 15 điểm" },
       { code: "hierarchy", passed: hierarchyMatch, message: "Cây tiêu chí phải cùng kỳ, không có vòng lặp và không vượt quá tám cấp" },
       { code: "leafTotal", passed: Math.abs(leafTotal - Number(period.maxTotalScore)) < 0.000001, message: "Tổng điểm tối đa của các tiêu chí lá phải bằng tổng điểm kỳ" },
       { code: "groupTotals", passed: groupsMatch, message: "Điểm tối đa của từng nhóm phải bằng tổng điểm tối đa của các tiêu chí con trực tiếp" },
@@ -394,6 +394,13 @@ export class EvaluationPeriodsService {
    * message chỉ được gọi từ các nhánh kiểm tra do ứng dụng kiểm soát
    * Không chuyển nguyên lỗi của PostgreSQL hoặc Prisma ra API
    */
+  // Giữ mã FLAT_300 đã lưu để tương thích; tổng điểm của chế độ phẳng do Admin cấu hình.
+  private assertFlatTotal(score: number): void {
+    if (!Number.isFinite(score) || score < 5 || !new Prisma.Decimal(score).times(100).isInteger()) {
+      throw this.businessRule("Tổng điểm tối đa phải từ 5 điểm và có tối đa 2 chữ số thập phân", "maxTotalScore");
+    }
+  }
+
   private businessRule(message: string, field?: string): BadRequestException {
     return new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message, details: field ? [{ field, messages: [message] }] : [] });
   }
