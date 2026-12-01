@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsDateString, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
 
 /** Mô tả dữ liệu Admin được phép nhập khi tạo kỳ đánh giá
  * Backend khởi tạo phase và các dấu thời gian công bố/chốt để client không thể tự mở quyền
@@ -22,6 +22,11 @@ export class CreateEvaluationPeriodDto {
   @IsNumber({}, { message: "Tổng điểm tối đa phải là số" })
   @Min(0, { message: "Tổng điểm tối đa không được âm" })
   maxTotalScore?: number;
+
+  @ApiPropertyOptional({ enum: ["LEGACY", "FLAT_300"] })
+  @IsOptional()
+  @IsIn(["LEGACY", "FLAT_300"], { message: "Cấu trúc tiêu chí không hợp lệ" })
+  criteriaMode?: "LEGACY" | "FLAT_300";
 
   @ApiPropertyOptional({ type: String, format: "date-time", nullable: true })
   @IsOptional()

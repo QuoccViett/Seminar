@@ -32,7 +32,7 @@ export async function uploadEvidenceBytes(grant, file, onProgress) {
   }
 }
 
-/** Xin URL mới có Auth rồi đọc blob không Bearer, Word luôn tải còn ảnh/PDF có thể xem inline
+/** Xin URL mới có Auth rồi đọc blob không Bearer; Word được chuyển thành bản xem trước riêng tư.
  * Blob chỉ ở bộ nhớ trình duyệt, component sở hữu việc thu hồi URL khi đóng/rời trang
  */
 export async function readEvidenceBlob(id, evidenceId, preview = false) {

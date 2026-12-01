@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { EVALUATION_STATUS_LABELS, ratingLabel, systemMessage } from "../../services/displayLabels";
 import FeedbackPanel from "./FeedbackPanel";
-import { Alert, Button, Card, Input, InputNumber, Popconfirm, Space, Table, Typography } from "antd";
+import { Alert, Button, Card, InputNumber, Popconfirm, Space, Table, Typography } from "antd";
 import { saveSelfScores, submitEvaluation, submitSupplement } from "../../services/evaluationService";
 import EvidencePanel from "./EvidencePanel";
 import { useRecordDrafts } from "../../contexts/WorkspaceContext";
 import EvaluationStatusTag from "../common/EvaluationStatusTag";
+import NoteEditor from "./NoteEditor";
+import { totalPoints } from "./scoreTotals";
 
 /** Định dạng ISO theo giờ Việt Nam để trình bày, không dùng kết quả để cấp quyền */
 export function vietnamTime(value) {
@@ -35,6 +37,7 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
   const [remaining, setRemaining] = useState(null);
   const busyRef = useRef(false);
   const dirty = Object.keys(drafts).length > 0;
+  const liveTotal = totalPoints(record.criteria, drafts);
   /** Đối chiếu mọi lá có nháp với quyền mới nhất, không cho nút lưu hàng loạt bỏ qua khóa server */
   const editableIds = (nodes) => nodes.flatMap((row) => row.children?.length ? editableIds(row.children) : row.canEditSelf ? [row.criterionId] : []);
   const allowed = editableIds(record.criteria ?? []);
@@ -71,7 +74,7 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
    * Mỗi lần nhập đánh dấu cần lưu và xóa thông báo cũ, 0/null không bị thay bằng giá trị mặc định
    */
   function change(row, field, value) {
-    setDrafts((current) => ({ ...current, [row.criterionId]: { selfScore: row.selfScore, selfNote: row.selfNote, ...current[row.criterionId], [field]: value } }));
+    setDrafts((current) => ({ ...current, [row.criterionId]: { selfScore: row.selfScore ?? 0, selfNote: row.selfNote, ...current[row.criterionId], [field]: field === "selfScore" ? value ?? 0 : value } }));
     setStates((current) => ({ ...current, [row.criterionId]: "Chưa lưu" }));
     setNotice(null);
   }
@@ -122,11 +125,11 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
    */
   const columns = [
     { title: "Mã", dataIndex: "code", width: 100 },
-    { title: "Tiêu chí", render: (_, row) => <Space orientation="vertical"><Typography.Text>{row.name}</Typography.Text>{row.evidenceRequirement && <Typography.Text type="secondary">Yêu cầu minh chứng: {row.evidenceRequirement}</Typography.Text>}{row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}</Space> },
+    { title: "Tiêu chí", render: (_, row) => <Space orientation="vertical"><Typography.Text>{row.name}</Typography.Text>{row.description && <Typography.Text type="secondary">{row.description}</Typography.Text>}{row.evidenceRequirement && <Typography.Text type="secondary">Hướng dẫn minh chứng: {row.evidenceRequirement}</Typography.Text>}{row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}</Space> },
     { title: "Điểm tối đa", dataIndex: "maxScore", width: 110 },
-    { title: "Điểm tự chấm", width: 145, render: (_, row) => row.children?.length ? null : <InputNumber aria-label={`Điểm ${row.code}`} controls={false} min={0} max={row.maxScore} step={0.01} precision={2} value={drafts[row.criterionId]?.selfScore !== undefined ? drafts[row.criterionId].selfScore : row.selfScore} disabled={!row.canEditSelf || busy || disconnected} onChange={(value) => change(row, "selfScore", value)} /> },
+    { title: "Điểm tự chấm", width: 145, render: (_, row) => row.children?.length ? null : <InputNumber aria-label={`Điểm ${row.code}`} controls={false} min={0} max={row.maxScore} step={0.01} precision={2} value={drafts[row.criterionId]?.selfScore !== undefined ? drafts[row.criterionId].selfScore : row.selfScore ?? 0} disabled={!row.canEditSelf || busy || disconnected} onChange={(value) => change(row, "selfScore", value)} /> },
     { title: "Diễn giải / minh chứng", width: 360, render: (_, row) => row.children?.length ? null : <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-      {row.allowText && <Input.TextArea aria-label={`Diễn giải ${row.code}`} maxLength={5000} showCount autoSize={{ minRows: 3, maxRows: 6 }} value={drafts[row.criterionId]?.selfNote !== undefined ? drafts[row.criterionId].selfNote ?? "" : row.selfNote ?? ""} disabled={!row.canEditSelf || busy || disconnected} onChange={(event) => change(row, "selfNote", event.target.value)} />}
+      {row.allowText && <NoteEditor label={`Diễn giải ${row.code}`} value={drafts[row.criterionId]?.selfNote !== undefined ? drafts[row.criterionId].selfNote ?? "" : row.selfNote ?? ""} disabled={!row.canEditSelf || busy || disconnected} onChange={(value) => change(row, "selfNote", value)} />}
       {row.evidenceRequired && <Typography.Text type="secondary" style={{ display: "block", lineHeight: 1.6 }}>Cần minh chứng thuộc loại được phép{row.allowText ? ", có thể dùng diễn giải" : ""}</Typography.Text>}
       <EvidencePanel evaluationId={record.id} row={row} disabled={busy || disconnected || evidenceBusy} onBusyChange={setEvidenceBusy} onReload={onReload} />
     </Space> },
@@ -141,9 +144,9 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
       {!record.criteriaVisible ? <Alert type="info" showIcon title="Kỳ đánh giá chưa đến giờ mở tiêu chí" /> : <>
         {record.lockedReason && <Alert type="info" showIcon title={record.lockedReason} />}
         {record.deadlineWarning && <Alert type="warning" showIcon title={record.deadlineWarning} />}
-        {summary && <Typography.Text strong>Tổng tự chấm tạm tính: {summary.selfTotal}/{summary.maxTotalScore} · {summary.selfPercent}% · {summary.ratingLabel || "Chưa có xếp loại"} · Đã nhập {summary.scoredCount}/{summary.leafCount} tiêu chí</Typography.Text>}
+        {summary && <Typography.Text strong role="status">Tổng tự chấm tạm tính: {liveTotal}/{summary.maxTotalScore} · {Math.round(liveTotal / summary.maxTotalScore * 10000) / 100}% · {dirty ? "Có điểm/diễn giải chưa lưu" : summary.ratingLabel || "Chưa có xếp loại"}</Typography.Text>}
         {record.finalResult && <Alert type="success" title={`Kết quả đã chốt: ${record.finalResult.score} điểm · ${record.finalResult.percent}% · ${finalRatingLabel}`} />}
-        <Table className="self-evaluation-table" rowKey="criterionId" dataSource={tableRows(record.criteria)} columns={columns} pagination={false} defaultExpandAllRows scroll={{ x: 1100 }} />
+        <Table className="self-evaluation-table" rowKey="criterionId" dataSource={tableRows(record.criteria)} columns={columns} pagination={false} defaultExpandAllRows scroll={{ x: 1100 }} summary={() => <Table.Summary.Row><Table.Summary.Cell index={0} colSpan={3}><strong>Tổng điểm tự chấm</strong></Table.Summary.Cell><Table.Summary.Cell index={3}><strong>{liveTotal}/{summary?.maxTotalScore ?? 300}</strong></Table.Summary.Cell><Table.Summary.Cell index={4} colSpan={2} /></Table.Summary.Row>} />
         <Space wrap><Button type="primary" disabled={!dirty || !canSaveDrafts || busy || disconnected} loading={busy} onClick={() => save()}>Lưu tất cả thay đổi</Button><Popconfirm title={record.status === "SUPPLEMENT_REQUESTED" ? "Nộp nội dung bổ sung?" : "Nộp hồ sơ tự chấm?"} description="Sau khi nộp, đơn vị không thể chỉnh sửa nội dung đã nộp" okText="Nộp hồ sơ" cancelText="Quay lại" onConfirm={submit} disabled={!(record.canSubmit || record.canSubmitSupplement) || dirty || busy || evidenceBusy || disconnected}><Button disabled={!(record.canSubmit || record.canSubmitSupplement) || dirty || busy || evidenceBusy || disconnected}>{record.status === "SUPPLEMENT_REQUESTED" ? "Nộp bổ sung" : "Nộp hồ sơ"}</Button></Popconfirm>{dirty && <Typography.Text type="warning">Có nội dung chưa lưu, cần lưu hết trước khi nộp</Typography.Text>}</Space>
       </>}
       {notice && <Alert type={notice.type} showIcon title={notice.text} />}

@@ -1,5 +1,8 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from "@nestjs/common";
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import type { Response } from "express";
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { createCriteriaTemplate, parseCriteriaWorkbook, type CriteriaSpreadsheet } from "./criteria-workbook.js";
 import { GetCurrentUser } from "../../common/decorators/current-user.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import { Roles } from "../../common/decorators/roles.decorator.js";
@@ -14,6 +17,36 @@ import { CriteriaService } from "./criteria.service.js";
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class CriteriaController {
   constructor(private readonly criteriaService: CriteriaService) {}
+
+  @Get("import/template")
+  @Roles("ADMIN")
+  @ApiOperation({ summary: "[ADMIN] Tải mẫu Excel nhập tiêu chí" })
+  async importTemplate(@Res() response: Response) {
+    const buffer = await createCriteriaTemplate();
+    response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    response.setHeader("Content-Disposition", 'attachment; filename="mau-nhap-tieu-chi.xlsx"');
+    response.send(buffer);
+  }
+
+  @Post("import/preview")
+  @Roles("ADMIN")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  @ApiOperation({ summary: "[ADMIN] Xem trước và kiểm tra Excel tiêu chí, chưa ghi dữ liệu" })
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({ schema: { type: "object", required: ["file"], properties: { file: { type: "string", format: "binary" } } } })
+  async previewImport(@Param("periodId", ParseUUIDPipe) periodId: string, @UploadedFile() file: CriteriaSpreadsheet, @GetCurrentUser() user: CurrentUser) {
+    return this.criteriaService.importWorkbook(periodId, await parseCriteriaWorkbook(file), user.id);
+  }
+
+  @Post("import/confirm")
+  @Roles("ADMIN")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  @ApiOperation({ summary: "[ADMIN] Nhập toàn bộ Excel tiêu chí trong một giao dịch, kiểm tra lại trước khi ghi" })
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({ schema: { type: "object", required: ["file"], properties: { file: { type: "string", format: "binary" } } } })
+  async confirmImport(@Param("periodId", ParseUUIDPipe) periodId: string, @UploadedFile() file: CriteriaSpreadsheet, @GetCurrentUser() user: CurrentUser) {
+    return this.criteriaService.importWorkbook(periodId, await parseCriteriaWorkbook(file), user.id, true);
+  }
 
   @Get()
   @Roles("ADMIN", "UNIT")

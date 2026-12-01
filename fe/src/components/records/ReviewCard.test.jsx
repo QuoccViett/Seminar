@@ -63,6 +63,7 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     const view = render(<ReviewCard {...props} record={initial} />);
     fireEvent.change(screen.getByRole("spinbutton", { name: "Điểm thẩm định A", exact: true }), { target: { value: "49" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Điểm thẩm định B", exact: true }), { target: { value: "48" } });
+    expect(screen.getByText(/Tổng điểm Admin: 97\/120/u)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Lưu tất cả thẩm định", exact: true }));
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     view.rerender(<ReviewCard {...props} record={{ ...initial, criteria: initial.criteria.map((row) => row.code === "A" ? { ...row, adminScore: 49 } : row) }} />);

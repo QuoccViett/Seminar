@@ -151,7 +151,11 @@ test("VC10 upload nhiều minh chứng, quyền, quota, bù lỗi và preview qu
     const wordDownload = await request("GET", `${path}/${evidenceIds[2]}`, unit);
     const wordResponse = await fetch(`${base}${wordDownload.body.downloadUrl}`);
     assert.deepEqual(Buffer.from(await wordResponse.arrayBuffer()), docx);
-    assert.equal((await request("GET", `${path}/${evidenceIds[2]}/preview`, unit)).body.code, "PREVIEW_NOT_AVAILABLE");
+    const wordPreview = await request("GET", `${path}/${evidenceIds[2]}/preview`, unit);
+    assert.equal(wordPreview.status, 200);
+    const wordPreviewResponse = await fetch(`${base}${wordPreview.body.url}`);
+    assert.equal(wordPreviewResponse.status, 200);
+    assert.match(await wordPreviewResponse.text(), /Minh chứng Word thật/);
     assert.equal((await request("GET", `${path}/${evidenceIds[0]}`, other)).status, 404);
     assert.equal((await request("GET", `${path}/${randomUUID()}`, unit)).status, 404);
     assert.equal((await fetch(`${base}/api/v1/storage/files/${evidenceIds[0]}?operation=download`)).status, 403);

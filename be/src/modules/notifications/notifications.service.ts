@@ -282,7 +282,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     let result: NotificationSendResult;
     const disabled = (delivery.channel === "EMAIL" && this.config.get<boolean>("EMAIL_ENABLED") === false)
       || (delivery.channel === "WEB_PUSH" && this.config.get<boolean>("WEB_PUSH_ENABLED") === false);
-    if (!provider || disabled || (delivery.channel === "ZALO_ZNS" && !this.znsEnabled)) {
+    if (delivery.channel === "EMAIL" && delivery.notification.type === "EVALUATION_AUTO_LOCKED") {
+      result = { kind: "skip", reasonCode: "BATCHED_NOTIFICATION", message: "Sự kiện khóa hạn được thông báo chung theo kỳ." };
+    } else if (!provider || disabled || (delivery.channel === "ZALO_ZNS" && !this.znsEnabled)) {
       result = { kind: "skip", reasonCode: "PROVIDER_NOT_READY", message: "Kênh gửi chưa được cấu hình." };
     } else {
       try {
@@ -333,6 +335,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       TEMPORARY_FAILURE: "Kênh gửi tạm thời gián đoạn, hệ thống sẽ thử lại.",
       PERMANENT_FAILURE: "Không thể gửi thông báo qua kênh này.",
       EXPIRED: "Thông báo đã hết thời hạn gửi.",
+      BATCHED_NOTIFICATION: "Sự kiện khóa hạn được thông báo chung theo kỳ.",
     };
     const reasonCode = result.kind === "sent" ? null : result.reasonCode in safeMessages ? result.reasonCode : "PROVIDER_ERROR";
     const message = reasonCode ? safeMessages[reasonCode] : null;

@@ -101,23 +101,17 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
     finally { finish(); }
   }
 
-  /** Tải blob qua URL ký mới, ảnh/PDF mở modal còn Word và nút tải dùng download tường minh
+  /** Xem ảnh/PDF/Word qua URL ký mới, không yêu cầu tải tệp xuống máy.
    * URL chỉ tồn tại ở bộ nhớ, không lưu localStorage hoặc đưa credential vào iframe
    */
-  async function open(item, inline) {
+  async function open(item) {
     if (!begin()) return;
     try {
-      const result = await readEvidenceBlob(evaluationId, item.id, inline);
+      const result = await readEvidenceBlob(evaluationId, item.id, true);
+      const html = result.mimeType === "text/html" ? await result.blob.text() : null;
       if (!active.current) return;
       const url = URL.createObjectURL(result.blob); objectUrls.current.add(url);
-      if (inline) setPreview({ url, mimeType: result.mimeType, name: item.fileName });
-      else {
-        // Gắn anchor vào DOM trước click để tải ổn định trên trình duyệt nhúng và chỉ thu hồi sau khi tải đã bắt đầu
-        // URL vẫn được cleanup khi rời trang, không giữ blob quá một phút nếu người dùng không điều hướng
-        const anchor = document.createElement("a"); anchor.href = url; anchor.download = item.fileName; anchor.hidden = true;
-        document.body.appendChild(anchor); anchor.click(); anchor.remove();
-        setTimeout(() => { URL.revokeObjectURL(url); objectUrls.current.delete(url); }, 60000);
-      }
+      setPreview({ url, mimeType: result.mimeType, name: item.fileName, html });
     } catch (failure) { if (active.current) setError(failure.message || "Không thể mở tệp minh chứng"); }
     finally { finish(); }
   }
@@ -134,8 +128,7 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
       {item.kind === "LINK" ? <Typography.Link href={safeLink(item.externalUrl)} target="_blank" rel="noopener noreferrer">{item.description || item.externalUrl}</Typography.Link> : <>
         <Typography.Text style={{ maxWidth: "100%", overflowWrap: "anywhere" }}>{item.fileName}</Typography.Text>
         <span style={{ display: "inline-flex", flexWrap: "nowrap", gap: 8, flexShrink: 0 }}>
-          {["image/jpeg", "image/png", "application/pdf"].includes(item.mimeType) && <Button size="small" disabled={busy} onClick={() => open(item, true)}>Xem trước</Button>}
-          <Button size="small" disabled={busy} onClick={() => open(item, false)}>Tải xuống</Button>
+          <Button size="small" disabled={busy} onClick={() => open(item)}>Xem trước</Button>
         </span>
       </>}
       {item.canDelete && <Popconfirm title="Xóa minh chứng này?" okText="Xóa" cancelText="Giữ lại" onConfirm={() => remove(item)}><Button danger size="small" disabled={!canEdit}>Xóa</Button></Popconfirm>}
@@ -147,7 +140,7 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
     {row.allowLink && row.canEditSelf && <Space orientation="vertical"><Input aria-label={`Liên kết ${row.code}`} placeholder="https://..." maxLength={2048} value={link} disabled={!canEdit} onChange={(event) => setLink(event.target.value)} /><Input aria-label={`Mô tả liên kết ${row.code}`} placeholder="Mô tả liên kết" maxLength={2000} value={description} disabled={!canEdit} onChange={(event) => setDescription(event.target.value)} /><Button disabled={!canEdit || !link.trim()} onClick={addLink}>Thêm liên kết</Button></Space>}
     {error && <Alert type="error" showIcon title={error} />}
     <Modal title={preview?.name || "Xem trước minh chứng"} open={Boolean(preview)} onCancel={closePreview} footer={null} width={900} destroyOnHidden>
-      {preview?.mimeType.startsWith("image/") ? <img alt="Minh chứng" src={preview.url} style={{ maxWidth: "100%" }} /> : preview && <iframe title="Xem trước PDF minh chứng" src={preview.url} style={{ width: "100%", height: "70vh", border: 0 }} />}
+      {preview?.mimeType.startsWith("image/") ? <img alt="Minh chứng" src={preview.url} style={{ maxWidth: "100%" }} /> : preview?.html ? <><Typography.Paragraph type="secondary">Bản xem trước nội dung Word; bố cục có thể khác tài liệu gốc. DOC hiển thị văn bản; DOCX hiển thị cả bảng và ảnh được hỗ trợ.</Typography.Paragraph><iframe sandbox="" title="Xem trước Word minh chứng" srcDoc={preview.html} style={{ width: "100%", height: "70vh", border: 0 }} /></> : preview && <iframe title="Xem trước PDF minh chứng" src={preview.url} style={{ width: "100%", height: "70vh", border: 0 }} />}
     </Modal>
   </Space>;
 }

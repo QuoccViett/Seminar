@@ -200,7 +200,7 @@ export class EvaluationsService {
   }
 
   /** Tạo bù idempotent cho đơn vị mới trong kỳ công bố chưa kết thúc tự chấm
-   * Khóa kỳ tuần tự với publish và tạo bù khác, score null chỉ được sinh cho lá
+   * Khóa kỳ tuần tự với publish và tạo bù khác, điểm 0 chỉ được sinh cho lá
    * UNIT không tự truyền unitId, ADMIN phải chỉ đơn vị hoạt động; không tạo hồ sơ cho kỳ nháp
    * Lệnh lặp đọc lại metadata, không ghi thêm audit hoặc reset điểm đang có
    */
@@ -221,7 +221,7 @@ export class EvaluationsService {
       const evaluation = await tx.evaluation.create({ data: { id: randomUUID(), periodId: dto.periodId, unitId, status: "DRAFT", createdAt: now, updatedAt: now } });
       const parents = new Set(period.criteria.map((criterion) => criterion.parentId));
       const leaves = period.criteria.filter((criterion) => !parents.has(criterion.id));
-      await tx.criterionScore.createMany({ data: leaves.map((leaf) => ({ id: randomUUID(), evaluationId: evaluation.id, criterionId: leaf.id, createdAt: now, updatedAt: now })) });
+      await tx.criterionScore.createMany({ data: leaves.map((leaf) => ({ id: randomUUID(), evaluationId: evaluation.id, criterionId: leaf.id, selfScore: period.criteriaMode === "FLAT_300" ? 0 : null, createdAt: now, updatedAt: now })) });
       await this.audit.record({ actorId: user.id, action: "CREATE", entity: "Evaluation", entityId: evaluation.id, after: { periodId: dto.periodId, unitId, status: "DRAFT" } }, tx);
       return evaluation.id;
     });
@@ -303,7 +303,7 @@ export class EvaluationsService {
       if (dto.selfScore === undefined && dto.selfNote === undefined) return new BadRequestException({ code: "VALIDATION_ERROR", message: "Cần gửi điểm tự chấm hoặc diễn giải để lưu" });
       if (dto.selfScore !== undefined && dto.selfScore !== null && new Prisma.Decimal(dto.selfScore).gt(criterion.maxScore)) return this.rule("Điểm tự chấm không được vượt quá điểm tối đa của tiêu chí", "selfScore");
       if (!criterion.allowText && dto.selfNote?.trim()) return this.rule("Tiêu chí này không cho phép minh chứng bằng diễn giải", "selfNote");
-      const selfScore = dto.selfScore === undefined ? score.selfScore : dto.selfScore === null ? null : new Prisma.Decimal(dto.selfScore);
+      const selfScore = dto.selfScore === undefined ? score.selfScore : dto.selfScore === null && context.period.criteriaMode !== "FLAT_300" ? null : new Prisma.Decimal(dto.selfScore ?? 0);
       const selfNote = dto.selfNote === undefined ? score.selfNote : dto.selfNote;
       const changed = (selfScore?.toString() ?? null) !== (score.selfScore?.toString() ?? null) || selfNote !== score.selfNote;
       if (!changed) return { evaluationId: id, criterionId, selfScore: score.selfScore?.toNumber() ?? null, selfNote: score.selfNote, updatedAt: score.updatedAt.toISOString() };

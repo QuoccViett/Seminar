@@ -1,11 +1,12 @@
 import PaginatedTable from "../../components/common/PaginatedTable";
+import CriteriaImport from "../../components/admin/CriteriaImport";
 import { useState, useEffect } from "react";
 import { RATING_LABELS, displayLabel } from "../../services/displayLabels";
 import { applyFormError } from "../../services/formErrors";
 import { allPages } from "../../services/pagination";
 import { 
   Card, Form, Input, InputNumber, DatePicker, Button, Tabs, message,
-  Row, Col, Typography, Divider, Space, Tag, Modal, Switch, Popconfirm, Select, Alert, ConfigProvider
+  Row, Col, Typography, Divider, Space, Tag, Modal, Switch, Popconfirm, Alert, ConfigProvider
 } from "antd";
 import { 
   SaveOutlined, SettingOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ArrowLeftOutlined 
@@ -151,7 +152,7 @@ export default function AdminConfig() {
     formPeriod.setFieldsValue({
       name: record.name,
       year: record.year,
-      maxTotalScore: record.maxTotalScore,
+      maxTotalScore: record.publishedAt ? record.maxTotalScore : 300,
       changeReason: undefined,
       selfEvalRange: record.selfEvalStart && record.selfEvalDeadline
         ? [toVietnamDatePicker(record.selfEvalStart), toVietnamDatePicker(record.selfEvalDeadline)]
@@ -184,6 +185,7 @@ export default function AdminConfig() {
         name: values.name,
         year: values.year,
         maxTotalScore: values.maxTotalScore,
+        ...(!currentPeriod?.publishedAt ? { criteriaMode: "FLAT_300" } : {}),
         selfEvalStart: fromVietnamDatePicker(values.selfEvalRange?.[0]),
         selfEvalDeadline: fromVietnamDatePicker(values.selfEvalRange?.[1]),
         ...(values.changeReason?.trim() ? { changeReason: values.changeReason.trim() } : {}),
@@ -221,7 +223,7 @@ export default function AdminConfig() {
   const onFinishCriteria = async (values) => {
     try {
       // Xóa lựa chọn cha cần gửi null khi PATCH để đưa nút về gốc tường minh
-      const payload = { ...values, parentId: values.parentId ?? null };
+      const payload = { ...values, parentId: null };
       if (selectedCriterion) await criteriaService.updateCriteria(currentPeriodId, selectedCriterion.id, payload);
       else await criteriaService.createCriteria(currentPeriodId, payload);
       message.success(selectedCriterion ? "Đã cập nhật tiêu chí" : "Đã thêm tiêu chí");
@@ -341,10 +343,6 @@ export default function AdminConfig() {
   /** Liệt kê các nút cha theo cây đang hiển thị để Admin tạo hoặc di chuyển tiêu chí
    * Backend vẫn kiểm cùng kỳ, vòng lặp và độ sâu khi gửi, kể cả cấu hình đổi đồng thời
    */
-  const parentOptions = (nodes, prefix = "") => nodes.flatMap((node) => [
-    { value: node.id, label: `${prefix}${node.code} — ${node.name}`, disabled: node.id === selectedCriterion?.id },
-    ...parentOptions(node.children || [], `${prefix}— `),
-  ]);
 
   // ================= GIAO DIỆN TAB 1: DANH SÁCH =================
   const periodColumns = [
@@ -471,7 +469,7 @@ export default function AdminConfig() {
           </Col>
           <Col span={14}>
             <Form.Item label="Tổng điểm tối đa" name="maxTotalScore" rules={[{ required: true, message: "Vui lòng nhập tổng điểm tối đa" }]}>
-              <InputNumber size="large" min={1} style={{ width: "100%" }} />
+              <InputNumber size="large" min={300} max={300} disabled style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
@@ -547,15 +545,20 @@ export default function AdminConfig() {
         Hoàn tất & Quay lại danh sách
       </Button>
 
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <div>
           <Title level={5} style={{ margin: 0 }}>Danh sách Tiêu chí chấm điểm</Title>
-          <Text type="secondary">Cấu hình thang điểm chi tiết cho kỳ thi đang chọn</Text>
+          <Text type="secondary">Danh sách khoảng 30 tiêu chí, mỗi tiêu chí 5–15 điểm. Tổng điểm cấu hình phải bằng 300 trước khi công bố.</Text>
         </div>
+        <Space wrap>
+        <CriteriaImport key={currentPeriodId} periodId={currentPeriodId} published={!!currentPeriod?.publishedAt} onImported={() => fetchCriteria(currentPeriodId)} />
         <Button type="primary" icon={<PlusOutlined />} disabled={periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} onClick={() => { setSelectedCriterion(null); formCriteria.resetFields(); setIsCriteriaModalOpen(true); }}>
           Thêm tiêu chí
         </Button>
+        </Space>
       </div>
+
+      <Alert style={{ marginBottom: 16 }} type="info" showIcon title={`Đã cấu hình ${criteriaList.length} tiêu chí · ${criteriaList.reduce((sum, item) => sum + Math.round(Number(item.maxScore) * 100), 0) / 100}/300 điểm`} />
 
       <div className={styles.tableContainer}>
         <PaginatedTable
@@ -582,7 +585,7 @@ export default function AdminConfig() {
           form={formCriteria} 
           layout="vertical" 
           onFinish={onFinishCriteria} 
-          initialValues={{ allowText: true, allowFile: true, allowLink: true, evidenceRequired: true }}
+          initialValues={{ allowText: true, allowFile: true, allowLink: true, evidenceRequired: false }}
           style={{ marginTop: 20 }}
         >
           <Row gutter={16}>
@@ -600,11 +603,11 @@ export default function AdminConfig() {
           
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="maxScore" label="Điểm tối đa" dependencies={["parentId"]} rules={[{ required: true, message: "Nhập điểm" }, ({ getFieldValue }) => ({ validator: (_, maxScore) => {
-                const error = criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: getFieldValue("parentId"), maxScore }, periodsList.find((period) => period.id === currentPeriodId)?.maxTotalScore);
+              <Form.Item name="maxScore" label="Điểm tối đa (5–15)" rules={[{ required: true, message: "Nhập điểm" }, { validator: (_, maxScore) => {
+                const error = maxScore != null && (maxScore < 5 || maxScore > 15) ? "Điểm tối đa phải từ 5 đến 15" : criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: null, maxScore }, 300);
                 return error ? Promise.reject(new Error(error)) : Promise.resolve();
-              } })]}>
-                <InputNumber min={0.01} precision={2} style={{ width: "100%" }} />
+              } }]}>
+                <InputNumber min={5} max={15} precision={2} style={{ width: "100%" }} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -615,9 +618,6 @@ export default function AdminConfig() {
           </Row>
 
           {/* Cha và thứ tự được gửi tường minh để cây ổn định khi tạo và sau tải lại */}
-          <Form.Item name="parentId" label="Tiêu chí cha">
-            <Select allowClear placeholder="Để trống nếu là tiêu chí gốc" options={parentOptions(criteriaList)} />
-          </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự hiển thị" initialValue={1} rules={[{ required: true, message: "Vui lòng nhập thứ tự hiển thị" }]}>
             <InputNumber precision={0} />
           </Form.Item>

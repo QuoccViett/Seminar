@@ -100,6 +100,7 @@ model EvaluationPeriod {
   name             String            @db.VarChar
   phase            String            @default("SETUP") @db.VarChar
   maxTotalScore    Decimal           @default(300) @map("max_total_score") @db.Decimal
+  criteriaMode     String            @default("LEGACY") @map("criteria_mode") @db.VarChar
   selfEvalStart    DateTime?         @map("self_eval_start") @db.Timestamp(6)
   selfEvalDeadline DateTime?         @map("self_eval_deadline") @db.Timestamp(6)
   supplementHours  Int               @default(48) @map("supplement_hours")

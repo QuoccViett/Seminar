@@ -34,6 +34,7 @@ export function criterionScoreError(tree, { id, parentId, maxScore }, maxTotalSc
   } else if (maxTotalScore != null) {
     if (score > cents(maxTotalScore)) return "Điểm tối đa của tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá";
     if (sum(nodes.filter((node) => !node.parentId && node.id !== id)) + score > cents(maxTotalScore)) {
+      if (Number(maxTotalScore) === 300) return "Tổng điểm tối đa các tiêu chí không được vượt 300 điểm";
       return "Tổng điểm tối đa các tiêu chí cha không được vượt tổng điểm tối đa của kỳ đánh giá";
     }
   }

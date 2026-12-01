@@ -11,6 +11,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateCriterionDto } from "./dto/create-criterion.dto.js";
 import type { UpdateCriterionDto } from "./dto/update-criterion.dto.js";
+import { validateCriteriaImport, type CriteriaImportRow } from "./criteria-workbook.js";
 
 @Injectable()
 export class CriteriaService {
@@ -18,6 +19,34 @@ export class CriteriaService {
 
   private invalidateAfterCommit(tx: Prisma.TransactionClient, id: string): void {
     if (this.cache) afterCommit(tx, `period:${id}`, () => this.cache!.invalidatePeriod(id));
+  }
+
+  /** Xem trước chỉ đọc; xác nhận kiểm tra lại dưới cùng khóa với công bố và ghi nguyên tử cả tệp. */
+  async importWorkbook(periodId: string, rows: CriteriaImportRow[], actorId: string, confirm = false) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockPeriod(tx, periodId);
+      const period = await this.getEditablePeriod(tx, periodId);
+      const existing = await tx.criterion.findMany({ where: { periodId } });
+      const preview = validateCriteriaImport(rows, existing, period.maxTotalScore);
+      if (!confirm) return preview;
+      if (preview.invalidRows) throw this.businessRule("Tệp tiêu chí còn lỗi. Hãy xem trước và sửa tất cả lỗi trước khi nhập.");
+      if (period.criteriaMode !== "FLAT_300") await tx.evaluationPeriod.update({ where: { id: periodId }, data: { criteriaMode: "FLAT_300", updatedAt: this.clock.now() } });
+      const now = this.clock.now();
+      const data = rows.map((row) => ({
+        code: row.code, name: row.name, maxScore: row.maxScore, sortOrder: row.sortOrder,
+        description: row.description, evidenceRequirement: row.evidenceRequirement,
+        allowText: row.allowText, allowFile: row.allowFile, allowLink: row.allowLink, evidenceRequired: row.evidenceRequired,
+        id: randomUUID(), periodId, parentId: null,
+        createdAt: now, updatedAt: now,
+      }));
+      await tx.criterion.createMany({ data });
+      await this.audit.recordMany([
+        ...data.map((row) => ({ actorId, action: "CREATE", entity: "Criterion", entityId: row.id, after: this.snapshot(row) })),
+        ...(period.criteriaMode !== "FLAT_300" ? [{ actorId, action: "UPDATE", entity: "EvaluationPeriod", entityId: periodId, before: { criteriaMode: period.criteriaMode ?? "LEGACY" }, after: { criteriaMode: "FLAT_300" } }] : []),
+      ], tx);
+      this.invalidateAfterCommit(tx, periodId);
+      return { imported: data.length };
+    }, { timeout: 10_000, maxWait: 10_000 });
   }
 
   /** Định vị kỳ từ tiêu chí trước khi gọi use-case sửa đã có khóa và audit
@@ -79,6 +108,7 @@ export class CriteriaService {
     this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
     const period = await this.getEditablePeriod(tx, periodId);
+    this.assertFlatCriterion(period, dto.parentId ?? null, dto.maxScore);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, period.id);
     await this.assertScoreBounds(tx, period, dto.parentId ?? null, dto.maxScore);
     const now = this.clock.now();
@@ -88,7 +118,7 @@ export class CriteriaService {
         description: dto.description ?? null, maxScore: dto.maxScore,
         evidenceRequirement: dto.evidenceRequirement ?? null, allowText: dto.allowText ?? true,
         allowFile: dto.allowFile ?? true, allowLink: dto.allowLink ?? true,
-        evidenceRequired: dto.evidenceRequired ?? true, sortOrder: dto.sortOrder,
+        evidenceRequired: dto.evidenceRequired ?? period.criteriaMode !== "FLAT_300", sortOrder: dto.sortOrder,
         createdAt: now, updatedAt: now,
       },
     });
@@ -109,6 +139,7 @@ export class CriteriaService {
     const period = await this.getEditablePeriod(tx, periodId);
     const before = await tx.criterion.findUnique({ where: { id } });
     if (!before || before.periodId !== periodId) throw this.notFound("Không tìm thấy tiêu chí");
+    this.assertFlatCriterion(period, dto.parentId === undefined ? before.parentId : dto.parentId, dto.maxScore ?? Number(before.maxScore));
     if (dto.maxScore !== undefined) this.assertPositiveScore(dto.maxScore);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, before.periodId, id);
     await this.assertScoreBounds(tx, period, dto.parentId === undefined ? before.parentId : dto.parentId, dto.maxScore ?? before.maxScore, id);
@@ -142,7 +173,7 @@ export class CriteriaService {
    * Khi publishedAt đã có mọi chỉnh sửa bị khóa để thang điểm không đổi sau khi công bố
    */
   private async getEditablePeriod(tx: Prisma.TransactionClient, periodId: string) {
-    const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId }, select: { id: true, publishedAt: true, maxTotalScore: true } });
+    const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId }, select: { id: true, publishedAt: true, maxTotalScore: true, criteriaMode: true } });
     if (!period) throw this.notFound("Không tìm thấy kỳ đánh giá");
     if (period.publishedAt) throw this.businessRule("Không thể thay đổi tiêu chí sau khi công bố kỳ đánh giá");
     return period;
@@ -212,6 +243,15 @@ export class CriteriaService {
    */
   private assertPositiveScore(score: number): void {
     if (!Number.isFinite(score) || score <= 0) throw this.businessRule("Điểm tối đa phải lớn hơn 0", "maxScore");
+  }
+
+  /** Kỳ 300 điểm dùng danh sách phẳng; các kỳ cũ giữ nguyên cách đọc dữ liệu lịch sử. */
+  private assertFlatCriterion(period: { maxTotalScore: Prisma.Decimal; criteriaMode?: string }, parentId: string | null, maxScore: number): void {
+    if (period.criteriaMode !== "FLAT_300") return;
+    if (parentId) throw this.businessRule("Danh sách tiêu chí không phân nhóm cha/con", "parentId");
+    if (!Number.isFinite(maxScore) || maxScore < 5 || maxScore > 15 || !new Prisma.Decimal(maxScore).times(100).isInteger()) {
+      throw this.businessRule("Điểm tối đa của mỗi tiêu chí phải từ 5 đến 15, tối đa 2 chữ số thập phân", "maxScore");
+    }
   }
 
   /** Tạo snapshot cấu hình gọn để audit mà không lưu dữ liệu quan hệ

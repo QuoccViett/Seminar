@@ -85,6 +85,7 @@ export class EvaluationPeriodsService {
    */
   async create(createdById: string, dto: CreateEvaluationPeriodDto) {
     if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
+    if (dto.criteriaMode === "FLAT_300" && dto.maxTotalScore !== undefined && dto.maxTotalScore !== 300) throw this.businessRule("Kỳ đánh giá mới có tổng điểm tối đa 300");
     return this.prisma.$transaction(async (transaction) => {
     const now = this.clock.now();
     this.assertValidSchedule(dto.selfEvalStart, dto.selfEvalDeadline, now);
@@ -92,6 +93,7 @@ export class EvaluationPeriodsService {
       data: {
         id: randomUUID(), year: dto.year, name: dto.name, phase: "SETUP",
         maxTotalScore: dto.maxTotalScore ?? 300,
+        criteriaMode: dto.criteriaMode ?? "LEGACY",
         selfEvalStart: dto.selfEvalStart ? new Date(dto.selfEvalStart) : null,
         selfEvalDeadline: dto.selfEvalDeadline ? new Date(dto.selfEvalDeadline) : null,
         publishedAt: null, finalizedAt: null, createdById,
@@ -121,6 +123,8 @@ export class EvaluationPeriodsService {
     this.assertValidSchedule(start?.toISOString() ?? null, deadline?.toISOString() ?? null, now);
     if (before.publishedAt && (!start || !deadline)) throw this.businessRule("Kỳ đã công bố phải giữ đủ thời gian mở và thời hạn");
     if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
+    if ((dto.criteriaMode ?? before.criteriaMode) === "FLAT_300" && Number(dto.maxTotalScore ?? before.maxTotalScore) !== 300) throw this.businessRule("Kỳ đánh giá có tổng điểm tối đa 300");
+    if (before.publishedAt && dto.criteriaMode !== undefined && dto.criteriaMode !== before.criteriaMode) throw this.businessRule("Không thể thay đổi cấu trúc tiêu chí sau khi công bố");
     const scheduleChanged = dto.selfEvalStart !== undefined || dto.selfEvalDeadline !== undefined;
     if (before.publishedAt && (before.phase !== "SETUP" || now >= (before.selfEvalStart ?? new Date(0)))) {
       throw this.businessRule("Không thể thay đổi cấu hình khi kỳ đánh giá đã đến giờ mở");
@@ -195,7 +199,7 @@ export class EvaluationPeriodsService {
       const evaluations = units.map((unit) => ({ id: randomUUID(), periodId: id, unitId: unit.id, status: "DRAFT", createdAt: now, updatedAt: now }));
       if (evaluations.length) {
         await transaction.evaluation.createMany({ data: evaluations });
-        const scores = evaluations.flatMap((evaluation) => leaves.map((criterion) => ({ id: randomUUID(), evaluationId: evaluation.id, criterionId: criterion.id, createdAt: now, updatedAt: now })));
+        const scores = evaluations.flatMap((evaluation) => leaves.map((criterion) => ({ id: randomUUID(), evaluationId: evaluation.id, criterionId: criterion.id, selfScore: period.criteriaMode === "FLAT_300" ? 0 : null, createdAt: now, updatedAt: now })));
         if (scores.length) await transaction.criterionScore.createMany({ data: scores });
       }
       await this.audit.record({ actorId, action: "PUBLISH", entity: "EvaluationPeriod", entityId: id, before: this.periodSnapshot(period), after: this.periodSnapshot({ ...period, publishedAt: now, phase: now >= period.selfEvalStart! ? "SELF_EVAL" : "SETUP" }) }, transaction);
@@ -253,12 +257,13 @@ export class EvaluationPeriodsService {
       { code: "notExpired", passed: Boolean(period.selfEvalDeadline && this.clock.now() < period.selfEvalDeadline), message: "Không thể công bố kỳ đã hết thời gian tự chấm" },
       { code: "unpublished", passed: period.publishedAt === null, message: "Kỳ đánh giá đã được công bố" },
       { code: "criteria", passed: leaves.length > 0 && leaves.every((criterion) => criterion.allowText || criterion.allowFile || criterion.allowLink), message: "Cần có tiêu chí lá và mỗi tiêu chí lá phải cho phép ít nhất một hình thức minh chứng" },
+      { code: "flatCriteria", passed: period.criteriaMode !== "FLAT_300" || Number(period.maxTotalScore) === 300 && period.criteria.every((criterion) => !criterion.parentId && Number(criterion.maxScore) >= 5 && Number(criterion.maxScore) <= 15), message: "Kỳ 300 điểm cần danh sách tiêu chí phẳng, mỗi tiêu chí từ 5 đến 15 điểm" },
       { code: "hierarchy", passed: hierarchyMatch, message: "Cây tiêu chí phải cùng kỳ, không có vòng lặp và không vượt quá tám cấp" },
       { code: "leafTotal", passed: Math.abs(leafTotal - Number(period.maxTotalScore)) < 0.000001, message: "Tổng điểm tối đa của các tiêu chí lá phải bằng tổng điểm kỳ" },
       { code: "groupTotals", passed: groupsMatch, message: "Điểm tối đa của từng nhóm phải bằng tổng điểm tối đa của các tiêu chí con trực tiếp" },
       { code: "thresholds", passed: thresholdsMatch, message: "Cần đủ bốn ngưỡng EXCELLENT, GOOD, PASS và FAIL theo mức đã quy định" },
       { code: "activeUnits", passed: units > 0, message: "Cần có ít nhất một đơn vị đang hoạt động trước khi công bố" },
-    ];
+    ].filter((check) => period.criteriaMode !== "FLAT_300" || !["hierarchy", "groupTotals"].includes(check.code));
     return { periodId: id, canPublish: checks.every((item) => item.passed), checks };
   }
 
@@ -374,8 +379,8 @@ export class EvaluationPeriodsService {
    * period là bản ghi Prisma trước/sau thao tác để phục vụ audit
    * Chuyển Decimal sang number giúp snapshot JSON ổn định và dễ đọc lại
    */
-  private periodSnapshot(period: { id: string; year: number; name: string; phase: string; maxTotalScore: unknown; selfEvalStart: Date | null; selfEvalDeadline: Date | null; publishedAt: Date | null }): Prisma.InputJsonObject {
-    return { id: period.id, year: period.year, name: period.name, phase: period.phase, maxTotalScore: Number(period.maxTotalScore), selfEvalStart: period.selfEvalStart?.toISOString() ?? null, selfEvalDeadline: period.selfEvalDeadline?.toISOString() ?? null, publishedAt: period.publishedAt?.toISOString() ?? null };
+  private periodSnapshot(period: { id: string; year: number; name: string; phase: string; maxTotalScore: unknown; criteriaMode?: string; selfEvalStart: Date | null; selfEvalDeadline: Date | null; publishedAt: Date | null }): Prisma.InputJsonObject {
+    return { id: period.id, year: period.year, name: period.name, phase: period.phase, maxTotalScore: Number(period.maxTotalScore), criteriaMode: period.criteriaMode ?? "LEGACY", selfEvalStart: period.selfEvalStart?.toISOString() ?? null, selfEvalDeadline: period.selfEvalDeadline?.toISOString() ?? null, publishedAt: period.publishedAt?.toISOString() ?? null };
   }
 
   /** Chuẩn hóa lỗi không tìm thấy kỳ để không lộ lỗi truy vấn nội bộ
