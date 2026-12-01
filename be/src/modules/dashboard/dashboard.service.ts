@@ -328,6 +328,8 @@ export class DashboardService {
           rating: true,
           label: true,
           color: true,
+          minPercent: true,
+          minExclusive: true,
         },
       }),
       this.prisma.evaluation.groupBy({
@@ -351,8 +353,15 @@ export class DashboardService {
     const configuredRatings = new Set(
       thresholds.map((threshold) => threshold.rating),
     );
-    const configuredItems = thresholds.map((threshold) => {
+    const configuredItems = thresholds.map((threshold, index) => {
       const count = countByRating.get(threshold.rating) ?? 0;
+      const upper = thresholds[index - 1];
+      const format = (value: Prisma.Decimal) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(value));
+      const rangeLabel = threshold.minPercent == null ? undefined : !upper
+        ? `${threshold.minExclusive ? "Trên" : "Từ"} ${format(threshold.minPercent)}%${threshold.minExclusive ? "" : " trở lên"}`
+        : Number(threshold.minPercent) === 0
+          ? `${upper.minExclusive ? "Đến" : "Dưới"} ${format(upper.minPercent)}%`
+          : `Từ ${format(threshold.minPercent)}% đến ${upper.minExclusive ? "" : "dưới "}${format(upper.minPercent)}%`;
 
       return {
         rating: threshold.rating,
@@ -360,6 +369,7 @@ export class DashboardService {
         color: threshold.color,
         count,
         percent: this.calculatePercent(count, finalizedCount),
+        ...(rangeLabel ? { rangeLabel } : {}),
       } satisfies ScoreDistributionItemDto;
     });
     const unconfiguredItems = [...countByRating.entries()]

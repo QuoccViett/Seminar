@@ -45,7 +45,7 @@ export async function createCriteriaTemplate(maxTotalScore = 300) {
     };
   }
   sheet.getColumn(1).numFmt = "@";
-  sheet.getColumn(3).numFmt = "0.##";
+  sheet.getColumn(3).numFmt = "General";
   sheet.autoFilter = { from: "A1", to: "F1" };
   const guide = workbook.addWorksheet("HuongDan");
   guide.columns = [{ width: 30 }, { width: 110 }];
@@ -64,8 +64,7 @@ export async function createCriteriaTemplate(maxTotalScore = 300) {
     row.alignment = { vertical: "top", wrapText: true };
     row.height = index === 1 ? 32 : page === guide ? 66 : 38;
     if (index === 1) {
-      row.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1677FF" } };
+      row.font = { bold: true, color: { argb: "FF000000" } };
     }
   });
   return Buffer.from(await workbook.xlsx.writeBuffer());

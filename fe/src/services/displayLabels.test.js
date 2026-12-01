@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { deliveryDescription, displayLabel, notificationBody, RATING_LABELS, ratingLabel, systemMessage } from "./displayLabels";
+import { deliveryDescription, displayLabel, notificationBody, RATING_LABELS, RATING_TASK_LABELS, ratingCode, ratingLabel, systemMessage } from "./displayLabels";
 import { normalizeError } from "./apiClient";
 
 /** Giữ danh tính lỗi để form gắn đúng control, chỉ thay field/enum trong câu hiển thị */
@@ -27,6 +27,19 @@ test("xếp loại ưu tiên nhãn của kỳ và có dự phòng khi chỉ nh�
   expect(ratingLabel("GOOD")).toBe("Tốt");
   expect(ratingLabel("FUTURE_RATING")).toBe("Chưa có xếp loại");
   expect(displayLabel(RATING_LABELS, "toString", "Chưa xác định")).toBe("Chưa xác định");
+});
+
+test("bốn tên ngắn và tên nhiệm vụ ánh xạ về cùng mã, dữ liệu nhãn cũ vẫn đọc được", () => {
+  for (const code of ["EXCELLENT", "GOOD", "PASS", "FAIL"]) {
+    expect(ratingCode(code)).toBe(code);
+    expect(ratingCode(RATING_LABELS[code])).toBe(code);
+    expect(ratingCode(RATING_TASK_LABELS[code])).toBe(code);
+  }
+  expect(ratingLabel("PASS", "Đạt")).toBe("Khá");
+  expect(ratingLabel("FAIL", "Chưa đạt")).toBe("Trung bình");
+  expect(ratingCode("Đạt")).toBe("PASS");
+  expect(ratingCode("Chưa đạt")).toBe("FAIL");
+  expect(ratingCode("Nhãn tùy chỉnh")).toBeNull();
 });
 
 /** Dữ liệu seed cũ phải đọc được mà không sửa DB hoặc đổi nội dung của thông báo khác */

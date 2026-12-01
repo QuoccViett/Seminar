@@ -49,6 +49,9 @@ export class OfficialResultsDto {
 }
 
 export class ScoreDistributionItemDto {
+  @ApiPropertyOptional({ example: "Từ 65% đến 85%", type: String })
+  rangeLabel?: string;
+
   @ApiProperty({ example: "EXCELLENT", type: String })
   rating!: string;
 

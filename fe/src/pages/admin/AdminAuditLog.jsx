@@ -60,7 +60,7 @@ const VALUE_LABELS = {
   DRAFT: "Bản nháp", PENDING_REVIEW: "Chờ thẩm định", SUPPLEMENT_REQUESTED: "Được yêu cầu bổ sung",
   SUPPLEMENT_SUBMITTED: "Đã nộp bổ sung", SUPPLEMENT_EXPIRED: "Hết hạn bổ sung", FINALIZED: "Đã chốt",
   SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_REVIEW: "Thẩm định lần đầu", SUPPLEMENT: "Bổ sung",
-  FINAL_REVIEW: "Thẩm định cuối", CLOSED: "Đã đóng", EXCELLENT: "Xuất sắc", GOOD: "Tốt", PASS: "Đạt", FAIL: "Chưa đạt",
+  FINAL_REVIEW: "Thẩm định cuối", CLOSED: "Đã đóng", EXCELLENT: "Xuất sắc", GOOD: "Tốt", PASS: "Khá", FAIL: "Trung bình",
   WEB_PUSH: "Thông báo trình duyệt", EMAIL: "Email", ZALO_ZNS: "Zalo", TEST: "Thông báo kiểm tra",
   GENERAL: "Nhận xét chung", EXPLANATION_REQUEST: "Yêu cầu giải trình", UNIT_REPLY: "Đơn vị phản hồi",
   INITIAL: "Tự chấm", FILE: "Tệp", LINK: "Liên kết", QUEUED: "Đang chờ gửi", SENT: "Đã gửi", FAILED: "Gửi thất bại",
