@@ -85,7 +85,7 @@ export default function CriteriaImport({ periodId, published, onImported }) {
         </Space>
         {error && <Alert type="error" showIcon title={error} />}
         {preview && <>
-          <Alert type="info" title={`Tổng điểm sau khi nhập: ${preview.totalMaxScore}/300`} description={preview.remainingScore ? `Còn thiếu ${preview.remainingScore} điểm để công bố kỳ; có thể bổ sung tiêu chí sau khi nhập.` : "Đã đủ tổng điểm cấu hình của kỳ."} />
+          <Alert type={preview.totalMaxScore > 300 ? "error" : "info"} title={`Tổng điểm sau khi nhập: ${preview.totalMaxScore}/300`} description={preview.totalMaxScore > 300 ? "Tổng điểm vượt 300. Giảm điểm hoặc bớt tiêu chí trong Excel rồi kiểm tra lại." : preview.remainingScore ? `Còn thiếu ${preview.remainingScore} điểm để công bố kỳ; có thể bổ sung tiêu chí sau khi nhập.` : "Đã đủ tổng điểm cấu hình của kỳ."} />
           <Alert type={preview.invalidRows ? "error" : "success"} showIcon title={`${preview.totalRows} tiêu chí: ${preview.validRows} hợp lệ, ${preview.invalidRows} có lỗi`}
             description={preview.invalidRows ? "Sửa các dòng lỗi trong Excel rồi chọn lại tệp. Chưa có tiêu chí nào được nhập." : "Kiểm tra nội dung rồi bấm Xác nhận nhập tiêu chí để lưu toàn bộ."} />
           <PaginatedTable rowKey="rowNumber" dataSource={preview.rows} columns={[
