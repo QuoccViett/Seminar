@@ -57,8 +57,17 @@ export async function queueEmailEvent(tx: Prisma.TransactionClient, input: {
 export function emailEventBody(body: string): string {
   const digest = JSON.parse(body) as Digest;
   const items = [...new Map(digest.items.map(item => [JSON.stringify(item), item])).values()];
+  const lines: string[] = [];
+  let previewLength = 0;
+  for (const item of items) {
+    const line = `• ${item.title}: ${item.body}`;
+    // Chừa chỗ cho tiêu đề, HTML escape và base64 của cổng email hiện tại.
+    if (previewLength + line.length > 1800) break;
+    lines.push(line); previewLength += line.length + 1;
+  }
+  const included = lines.length === items.length ? digest.items.length : lines.length;
   return [`Tổng hợp ${digest.count} cập nhật của cùng sự kiện.`, "",
-    ...items.map((item) => `• ${item.title}: ${item.body}`),
-    ...(digest.count > digest.items.length ? [`Và ${digest.count - digest.items.length} cập nhật khác.`] : []),
+    ...lines,
+    ...(digest.count > included ? [`Và ${digest.count - included} cập nhật khác.`] : []),
     "", "Xem đầy đủ danh sách và chi tiết từng hồ sơ trong hộp thư thông báo trên hệ thống."].join("\n");
 }
