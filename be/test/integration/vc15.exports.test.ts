@@ -82,17 +82,17 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       assert.match(file.response.headers.get("content-type")!, /spreadsheetml/);
       assert.match(file.response.headers.get("content-disposition")!, /filename\*=UTF-8/);
       const workbook = await readReportExcel(file.bytes); const sheet = workbook.getWorksheet("Tổng hợp")!;
-      assert.equal(sheet.rowCount, 20); assert.equal(sheet.getCell("C12").value, "=Đơn vị tiếng Việt có dấu");
-      assert.equal(sheet.getCell("C12").type, 3); assert.equal(sheet.getCell("E12").value, 85); assert.equal(sheet.getCell("F12").value, 84); assert.equal(sheet.getCell("G12").value, 84);
-      assert.equal(sheet.getCell("H12").value, 84); assert.equal(sheet.getCell("I12").value, "Tốt");
-      assert.equal(sheet.getCell("G13").value, null); assert.equal(sheet.getCell("I13").value, null);
-      assert.equal(sheet.getCell("E15").value, null); assert.equal(sheet.getCell("F15").value, null); assert.equal(sheet.getCell("G15").value, null);
-      assert.equal(sheet.getCell("D15").value, "3 hồ sơ");
-      assert.equal(sheet.getCell("A18").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G18").value, "BAN THANH NIÊN");
-      assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "11:11");
-      assert.equal((sheet.getCell("I12").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FFE3F5E7");
-      assert.equal(sheet.getCell("C12").font.name, "Times New Roman");
-      assert.match(String(sheet.getCell("L13").value), /CHƯA CHỐT/);
+      assert.equal(sheet.rowCount, 19); assert.equal(sheet.getCell("C11").value, "=Đơn vị tiếng Việt có dấu");
+      assert.equal(sheet.getCell("C11").type, 3); assert.equal(sheet.getCell("E11").value, 85); assert.equal(sheet.getCell("F11").value, 84); assert.equal(sheet.getCell("G11").value, 84);
+      assert.equal(sheet.getCell("H11").value, 84); assert.equal(sheet.getCell("I11").value, "Tốt");
+      assert.equal(sheet.getCell("G12").value, null); assert.equal(sheet.getCell("I12").value, null);
+      assert.equal(sheet.getCell("E14").value, null); assert.equal(sheet.getCell("F14").value, null); assert.equal(sheet.getCell("G14").value, null);
+      assert.equal(sheet.getCell("D14").value, "3 hồ sơ");
+      assert.equal(sheet.getCell("A17").value, "ĐẠI DIỆN ĐƠN VỊ"); assert.equal(sheet.getCell("G17").value, "BAN THANH NIÊN");
+      assert.equal(sheet.pageSetup.orientation, "landscape"); assert.equal(sheet.pageSetup.paperSize, 9); assert.equal(sheet.pageSetup.printTitlesRow, "10:10");
+      assert.equal((sheet.getCell("I11").fill as { fgColor?: { argb?: string } }).fgColor?.argb, "FFE3F5E7");
+      assert.equal(sheet.getCell("C11").font.name, "Times New Roman");
+      assert.match(String(sheet.getCell("L12").value), /CHƯA CHỐT/);
       await mkdir(".tmp/vc15-artifacts", { recursive: true }); await writeFile(".tmp/vc15-artifacts/tong-hop.xlsx", file.bytes);
     });
 

@@ -8,9 +8,10 @@ import * as evaluations from "../../services/evaluationService";
 vi.mock("../../services/evaluationPeriodService", () => ({ evaluationPeriodService: { getEvaluationPeriods: vi.fn(), getPhaseOptions: vi.fn() } }));
 vi.mock("../../services/evaluationService", () => ({ listEvaluations: vi.fn(), getReview: vi.fn(), getScoreSummary: vi.fn(), previewFinalize: vi.fn(), finalizeEvaluations: vi.fn() }));
 vi.mock("../../components/records/FeedbackPanel", () => ({ default: () => null }));
-vi.mock("../../components/records/ReviewCard", () => ({ default: ({ record, onDirtyChange }) => <>
+vi.mock("../../components/records/ReviewCard", () => ({ default: ({ record, onDirtyChange, onReload }) => <>
   <button onClick={() => onDirtyChange(record.id, true)}>Sửa điểm chưa lưu</button>
   <button onClick={() => onDirtyChange(record.id, false)}>Đã lưu điểm</button>
+  <button onClick={onReload}>Hoàn tất lượt chấm</button>
 </> }));
 
 const record = { id: "evaluation", period: { id: "period", name: "Kỳ kiểm thử", phase: "FINAL_REVIEW" }, unit: { id: "unit", code: "DV01", name: "Đơn vị kiểm thử" }, status: "PENDING_REVIEW", permissions: { canFinalize: true } };
@@ -103,4 +104,42 @@ test("giữ quyền và các ID đã chọn qua phân trang", async () => {
   fireEvent.click(checkbox(other.unit.name));
   fireEvent.click(upperButton());
   await waitFor(() => expect(evaluations.previewFinalize).toHaveBeenCalledWith([record.id, other.id]));
+});
+
+test("lối tắt dùng bộ đếm toàn kỳ và bộ lọc server, quay về trang đầu khi đổi nhóm", async () => {
+  evaluations.listEvaluations.mockImplementation(async ({ reviewQueue }) => ({
+    items: [{ ...record, reviewProgress: { firstReview: true, reviewed: 2, total: 2, supplementRemaining: 0 } }],
+    total: reviewQueue ? 1 : 41, reviewQueueCounts: { firstReview: 31, supplementReview: 7 },
+  }));
+  mount();
+  await screen.findByText("Đã chấm 2/2 tiêu chí");
+  expect(screen.getByText("Cần xác nhận hoàn tất")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Trang 2" }));
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+  const first = screen.getByRole("button", { name: "Chấm lần đầu (31)" });
+  await waitFor(() => expect(first).toBeEnabled());
+  fireEvent.click(first);
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ reviewQueue: "FIRST_REVIEW", page: 1 })));
+  expect(first).toHaveAttribute("aria-pressed", "true");
+  const supplement = screen.getByRole("button", { name: "Chấm hồ sơ bổ sung (7)" });
+  await waitFor(() => expect(supplement).toBeEnabled());
+  fireEvent.click(supplement);
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ reviewQueue: "SUPPLEMENT_REVIEW", page: 1 })));
+  await waitFor(() => expect(supplement).toBeEnabled());
+  fireEvent.click(supplement);
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ reviewQueue: undefined, page: 1 })));
+});
+
+test("hoàn tất lượt chấm cập nhật bộ đếm và bỏ hồ sơ khỏi nhóm đang xem", async () => {
+  evaluations.listEvaluations.mockResolvedValue({ items: [{ ...record, reviewProgress: { firstReview: false, reviewed: 2, total: 2, supplementRemaining: 1 } }], total: 1, reviewQueueCounts: { firstReview: 0, supplementReview: 1 } });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Chấm hồ sơ bổ sung (1)" }));
+  await screen.findByText("Còn 1 tiêu chí cần chấm lại");
+  expect(screen.queryByText("Cần xác nhận hoàn tất")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Thẩm định DV01" }));
+  const complete = await screen.findByRole("button", { name: "Hoàn tất lượt chấm" });
+  evaluations.listEvaluations.mockResolvedValue({ items: [], total: 0, reviewQueueCounts: { firstReview: 0, supplementReview: 0 } });
+  fireEvent.click(complete);
+  await screen.findByRole("button", { name: "Chấm hồ sơ bổ sung (0)" });
+  expect(screen.queryByRole("button", { name: "Thẩm định DV01" })).not.toBeInTheDocument();
 });

@@ -125,7 +125,7 @@ test("đăng nhập trùng phiên hỏi xác nhận trước khi gửi force", a
   fireEvent.change(screen.getByPlaceholderText("Tên đăng nhập"), { target: { value: "admin" } });
   fireEvent.change(screen.getByPlaceholderText("Mật khẩu"), { target: { value: "matkhau" } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập", exact: true }));
-  await screen.findAllByText("Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?");
+  await screen.findAllByText("Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?");
   expect(login).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Đồng ý" }));
   expect(await screen.findByText("Đã vào")).toBeInTheDocument();

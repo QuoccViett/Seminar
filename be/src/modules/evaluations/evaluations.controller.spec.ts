@@ -6,7 +6,7 @@ import { createApiValidationPipe } from "../../common/pipes/api-validation.pipe.
 import { AUTHORIZED_ROLES } from "../../common/decorators/roles.decorator.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
 import { EvaluationsController } from "./evaluations.controller.js";
-import { BatchSelfScoreDto, SelfScoreDto, SubmitEvaluationDto } from "./dto/evaluation.dto.js";
+import { BatchSelfScoreDto, EvaluationQueryDto, SelfScoreDto, SubmitEvaluationDto } from "./dto/evaluation.dto.js";
 
 /** Dùng pipe sản phẩm để kiểm kiểu và whitelist thật, không chỉ gọi class-validator đơn lẻ
  * Chỉ UUID/field ổn định được truyền vào lỗi, không đưa target/value có nội dung người dùng ra API
@@ -14,6 +14,12 @@ import { BatchSelfScoreDto, SelfScoreDto, SubmitEvaluationDto } from "./dto/eval
 async function validate(type: new () => object, body: unknown) {
   return createApiValidationPipe().transform(body, { type: "body", metatype: type });
 }
+
+test("DTO nhóm công việc độc lập với trạng thái hồ sơ", async () => {
+  for (const reviewQueue of ["FIRST_REVIEW", "SUPPLEMENT_REVIEW"]) await validate(EvaluationQueryDto, { reviewQueue });
+  await assert.rejects(validate(EvaluationQueryDto, { reviewQueue: "SUPPLEMENT_REQUESTED" }));
+  await assert.rejects(validate(EvaluationQueryDto, { status: "FIRST_REVIEW" }));
+});
 
 /** Kiểm DTO đơn chấp nhận xóa null/điểm 0, từ chối số âm/chuỗi/độ chính xác và trường Admin */
 test("DTO điểm kiểm hai chữ số thập phân và chống mass assignment", async () => {

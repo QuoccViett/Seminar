@@ -94,3 +94,50 @@ test("summary dùng Decimal, giữ null/zero và biên EXCELLENT độc quyền"
   assert.equal(selfSummary("evaluation", decimal(1), leaves, [{ criterionId: "a", selfScore: decimal(0.1) }, { criterionId: "b", selfScore: decimal(0.2) }] as CriterionScore[], thresholds).selfTotal, 0.3);
   assert.equal(selfSummary("evaluation", decimal(100), [], [], thresholds).progressPercent, 0);
 });
+
+test("lối tắt ADMIN lọc trước phân trang, giữ bộ đếm cả hai nhóm và không lộ cho UNIT", async () => {
+  const worklist = [
+    { id: "partial", firstReview: true, reviewed: 1, total: 2, supplementRemaining: 0 },
+    { id: "confirm", firstReview: true, reviewed: 2, total: 2, supplementRemaining: 0 },
+    { id: "waiting", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 0 },
+    { id: "submitted", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 1 },
+    { id: "expired", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 1 },
+  ];
+  let selected: string[] | undefined;
+  let paging: { skip: number; take: number } | undefined;
+  let reads = 0;
+  const now = new Date("2026-12-01T00:00:00Z");
+  const tx = {
+    $queryRaw: async () => { reads++; return worklist; },
+    evaluation: {
+      findMany: async (args: { where: { AND?: Array<{ id?: { in: string[] } }> }; skip: number; take: number }) => {
+        selected = args.where.AND?.find((item) => item.id)?.id?.in;
+        paging = { skip: args.skip, take: args.take };
+        return (selected ?? worklist.map((item) => item.id)).slice(args.skip, args.skip + args.take).map((id) => ({
+          id, status: "PENDING_REVIEW", period: { id: "period", phase: "FIRST_REVIEW", publishedAt: now }, unit: { id: "unit" },
+        }));
+      },
+      count: async () => selected?.length ?? worklist.length,
+    },
+  };
+  const prisma = { evaluation: { findMany: async () => [] }, $transaction: async (work: (value: typeof tx) => unknown) => work(tx) };
+  const service = new EvaluationsService(prisma as never, {} as never, { databaseNow: async () => now } as never);
+  const admin = { id: "admin", role: "ADMIN" as const };
+  const query = { page: 2, pageSize: 1, reviewQueue: "FIRST_REVIEW" as const };
+  const first = await service.list(query, admin);
+  assert.deepEqual(selected, ["partial", "confirm"]);
+  assert.deepEqual(paging, { skip: 1, take: 1 });
+  assert.equal(first.total, 2);
+  assert.equal(first.items[0].id, "confirm");
+  assert.equal(first.items[0].reviewProgress?.reviewed, 2);
+  assert.deepEqual(first.reviewQueueCounts, { firstReview: 2, supplementReview: 2 });
+  await service.list({ ...query, reviewQueue: "SUPPLEMENT_REVIEW" }, admin);
+  assert.deepEqual(selected, ["submitted", "expired"]);
+  const unit = { id: "user", role: "UNIT" as const, unitId: "unit" };
+  await assert.rejects(service.list(query, unit), /Chỉ quản trị viên/);
+  assert.equal(reads, 2);
+  const unitList = await service.list({ page: 1, pageSize: 20 }, unit);
+  assert.equal(reads, 2);
+  assert.equal("reviewQueueCounts" in unitList, false);
+  assert.equal("reviewProgress" in unitList.items[0], false);
+});
