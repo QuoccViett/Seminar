@@ -34,7 +34,7 @@ export default function LoginPage() {
   }
 
   const confirmSession = (retry) => Modal.confirm({
-    title: "Tài khoản đang đăng nhập ở nơi khác. Đăng nhập tại đây và thoát phiên cũ?",
+    title: "Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?",
     okText: "Đồng ý", cancelText: "Hủy", onOk: retry,
   });
 

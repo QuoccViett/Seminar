@@ -156,19 +156,46 @@ export class EvaluationsService {
     for (const row of rows) await this.run(row.id, user, async () => null);
   }
 
-  /** Liệt kê metadata có phân trang sau reconcile, không tải cây hoặc điểm qua đường danh sách
-   * query nhận kỳ/trạng thái, phạm vi đơn vị luôn từ phiên; total và items cùng snapshot DB
+  /** Liệt kê metadata có phân trang sau reconcile, ADMIN nhận thêm tiến độ và lối tắt công việc
+   * Bộ đếm tính trên toàn kỳ trước phân trang; total, tiến độ và items cùng snapshot DB
    * Metadata cho phép UNIT xem lịch trước mở mà không nhận tiêu chí hoặc minh chứng
    */
   async list(query: EvaluationQueryDto, user: CurrentUser) {
+    if (query.reviewQueue && user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được lọc công việc thẩm định" });
     await this.reconcileScope(user, query.periodId);
     const where: Prisma.EvaluationWhereInput = { AND: [this.scope(user), { ...(query.periodId ? { periodId: query.periodId } : {}), ...(query.status ? { status: query.status } : {}) }] };
     return this.prisma.$transaction(async (tx) => {
       const now = await this.state.databaseNow(tx);
+      const worklist = user.role === "ADMIN" ? await tx.$queryRaw<{
+        id: string; firstReview: boolean; reviewed: number; total: number; supplementRemaining: number;
+      }[]>(Prisma.sql`
+        SELECT e.id, (e.status = 'PENDING_REVIEW' AND e.first_reviewed_at IS NULL) AS "firstReview",
+          COUNT(c.id) FILTER (WHERE cs.admin_score IS NOT NULL)::int AS reviewed,
+          COUNT(c.id)::int AS total,
+          COUNT(c.id) FILTER (WHERE cs.needs_supplement AND
+            (e.status IN ('SUPPLEMENT_SUBMITTED', 'SUPPLEMENT_EXPIRED') OR
+              (e.status = 'SUPPLEMENT_REQUESTED' AND e.supplement_deadline <= ${now})) AND
+            (cs.admin_score IS NULL OR cs.reviewed_at IS NULL OR
+              cs.reviewed_at < COALESCE(e.supplement_submitted_at, e.supplement_deadline)))::int AS "supplementRemaining"
+        FROM evaluations e
+        LEFT JOIN criteria c ON c.period_id = e.period_id
+          AND NOT EXISTS (SELECT 1 FROM criteria child WHERE child.parent_id = c.id)
+        LEFT JOIN criterion_scores cs ON cs.evaluation_id = e.id AND cs.criterion_id = c.id
+        WHERE e.status IN ('PENDING_REVIEW', 'SUPPLEMENT_REQUESTED', 'SUPPLEMENT_SUBMITTED', 'SUPPLEMENT_EXPIRED')
+          ${query.periodId ? Prisma.sql`AND e.period_id = ${query.periodId}::uuid` : Prisma.empty}
+          ${query.status ? Prisma.sql`AND e.status = ${query.status}` : Prisma.empty}
+        GROUP BY e.id
+      `) : null;
+      const progress = new Map(worklist?.map((item) => [item.id, item]));
+      const reviewQueueCounts = worklist && {
+        firstReview: worklist.filter((item) => item.firstReview).length,
+        supplementReview: worklist.filter((item) => item.supplementRemaining > 0).length,
+      };
+      const filteredWhere = query.reviewQueue ? { AND: [where, { id: { in: worklist!.filter((item) => query.reviewQueue === "FIRST_REVIEW" ? item.firstReview : item.supplementRemaining > 0).map((item) => item.id) } }] } : where;
       // Một interactive transaction dùng một connection, đọc tuần tự tránh hai query chồng trên pg
-      const items = await tx.evaluation.findMany({ where, include: { period: true, unit: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize });
-      const total = await tx.evaluation.count({ where });
-      return { items: items.map((item) => this.metadata(item, now, user)), total, page: query.page, pageSize: query.pageSize };
+      const items = await tx.evaluation.findMany({ where: filteredWhere, include: { period: true, unit: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize });
+      const total = await tx.evaluation.count({ where: filteredWhere });
+      return { items: items.map((item) => ({ ...this.metadata(item, now, user), ...(progress.has(item.id) ? { reviewProgress: progress.get(item.id) } : {}) })), total, page: query.page, pageSize: query.pageSize, ...(reviewQueueCounts ? { reviewQueueCounts } : {}) };
     }, { isolationLevel: "RepeatableRead" });
   }
 

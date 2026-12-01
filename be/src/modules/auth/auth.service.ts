@@ -140,7 +140,7 @@ export class AuthService {
   private async completeLogin(user: SafeUser & { passwordHash: string }, otp: unknown, force: boolean, ip?: string, finishChallenge?: (claim: () => Promise<void>) => Promise<void>) {
     const sid = randomUUID();
     const claimSession = async () => {
-      if (this.sessions && !await this.sessions.claim(user.id, sid, force)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản đang đăng nhập ở nơi khác.", details: [] });
+      if (this.sessions && !await this.sessions.claim(user.id, sid, force)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?", details: [] });
     };
     const claim = () => finishChallenge ? finishChallenge(claimSession) : claimSession();
     try {

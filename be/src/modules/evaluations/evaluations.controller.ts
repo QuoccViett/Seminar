@@ -26,7 +26,7 @@ export class EvaluationsController {
 
   /** Chuyển bộ lọc đã kiểm và phiên sang use-case list, không nhận phạm vi UNIT tùy ý */
   @Get()
-  @ApiOkResponse({ schema: { type: "object", properties: { items: { type: "array", items: evaluationMetadataSchema }, page: { type: "integer" }, pageSize: { type: "integer" }, total: { type: "integer" } } } })
+  @ApiOkResponse({ schema: { type: "object", properties: { items: { type: "array", items: evaluationMetadataSchema }, page: { type: "integer" }, pageSize: { type: "integer" }, total: { type: "integer" }, reviewQueueCounts: { type: "object", description: "Chỉ ADMIN, bộ đếm trước phân trang và trước lọc nhóm công việc", properties: { firstReview: { type: "integer" }, supplementReview: { type: "integer" } } } } } })
   @ApiOperation({ summary: "[ADMIN, UNIT] Xem danh sách hồ sơ theo quyền và trạng thái hiệu lực" })
   @ApiQuery({ name: "page", required: false, type: Number, example: 1 })
   @ApiQuery({ name: "pageSize", required: false, type: Number, example: 20 })
@@ -34,6 +34,7 @@ export class EvaluationsController {
   @ApiQuery({ name: "sortOrder", required: false, type: String, enum: ["asc", "desc"], example: "desc" })
   @ApiQuery({ name: "periodId", required: false, type: String, format: "uuid" })
   @ApiQuery({ name: "status", required: false, type: String, enum: ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"] })
+  @ApiQuery({ name: "reviewQueue", required: false, enum: ["FIRST_REVIEW", "SUPPLEMENT_REVIEW"], description: "Lối tắt công việc ADMIN, không thay đổi trạng thái hồ sơ" })
   list(@Query() query: EvaluationQueryDto, @GetCurrentUser() user: CurrentUser) { return this.service.list(query, user); }
 
   /** Tạo bù idempotent, trả 200 cho cả lần đầu và retry để không ngụ ý tạo bản trùng */

@@ -22,6 +22,7 @@ export const evaluationMetadataSchema: SchemaObject = {
     serverTime: { type: "string", format: "date-time" }, criteriaVisible: { type: "boolean" }, canSubmit: { type: "boolean" }, canSubmitSupplement: { type: "boolean" },
     lockedReason: nullableText, deadlineWarning: nullableText, finalResult,
     permissions: { type: "object", description: "Chỉ Admin nhận quyền thẩm định do server tính", properties: { canReview: { type: "boolean" }, canCompleteFirstReview: { type: "boolean" }, canRequestSupplement: { type: "boolean" }, canFinalize: { type: "boolean" } } },
+    reviewProgress: { type: "object", description: "Chỉ ADMIN, tiến độ tiêu chí lá trên danh sách hồ sơ chưa chốt", properties: { firstReview: { type: "boolean" }, reviewed: { type: "integer" }, total: { type: "integer" }, supplementRemaining: { type: "integer", description: "Số tiêu chí được yêu cầu chưa chấm lại sau khi đóng vòng bổ sung" } } },
   },
 };
 

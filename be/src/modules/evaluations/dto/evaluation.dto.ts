@@ -17,6 +17,11 @@ export class EvaluationQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"], { message: "Trạng thái hồ sơ không hợp lệ" })
   status?: string;
+
+  @ApiPropertyOptional({ enum: ["FIRST_REVIEW", "SUPPLEMENT_REVIEW"], description: "Lối tắt công việc, chỉ dành cho ADMIN" })
+  @IsOptional()
+  @IsIn(["FIRST_REVIEW", "SUPPLEMENT_REVIEW"], { message: "Nhóm công việc không hợp lệ" })
+  reviewQueue?: "FIRST_REVIEW" | "SUPPLEMENT_REVIEW";
 }
 
 /** Nhận kỳ cần tạo bù hồ sơ sau công bố, chỉ ADMIN được chỉ định đơn vị

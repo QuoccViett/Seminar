@@ -25,6 +25,7 @@ export default function AdminRecords() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [periods, setPeriods] = useState([]); const [periodId, setPeriodId] = usePeriodSelection();
   const [page, setPage] = useState(1); const [rows, setRows] = useState({ items: [], total: 0 });
+  const [reviewQueue, setReviewQueue] = useState();
   const [detail, setDetail] = useState(null); const [detailError, setDetailError] = useState(false);
   const [error, setError] = useState(""); const [listLoading, setListLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false); const [recordBusy, setRecordBusy] = useState(false);
@@ -65,14 +66,15 @@ export default function AdminRecords() {
   /** Đọc đúng trang và kỳ hiện tại, làm mới không xóa hồ sơ và nháp đang thẩm định */
   useEffect(() => {
     let active = true; setListLoading(true);
-    listEvaluations({ periodId, page, pageSize: PAGE_SIZE }).then((result) => {
+    listEvaluations({ periodId, page, pageSize: PAGE_SIZE, reviewQueue }).then((result) => {
       if (!active) return;
       setRows(result);
+      if (page > Math.max(1, Math.ceil(result.total / PAGE_SIZE))) setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)));
       const lockedIds = new Set(result.items.filter((item) => !hasFinalizePermission(item)).map((item) => item.id));
       setSelected((current) => current.filter((id) => !lockedIds.has(id)));
     }).catch((failure) => { if (active) { setRows({ items: [], total: 0 }); setSelected([]); setSelectionRecords([]); setError(failure.message || "Không thể tải danh sách hồ sơ"); } }).finally(() => { if (active) setListLoading(false); });
     return () => { active = false; };
-  }, [periodId, page, refresh]);
+  }, [periodId, page, refresh, reviewQueue]);
 
   /** Đọc cạnh phase từ backend khi chọn kỳ hoặc sau thao tác làm thay đổi hồ sơ
    * Không dựng quyền chuyển phase bằng đồng hồ hoặc số hồ sơ do FE tính
@@ -131,6 +133,11 @@ export default function AdminRecords() {
     setRefresh((value) => value + 1);
   }
 
+  function changeReviewQueue(value) {
+    setReviewQueue(value === reviewQueue ? undefined : value);
+    setPage(1); setSelected([]); setSelectionRecords([]);
+  }
+
   /** Xem trước các hồ sơ đã chọn, một mục lỗi không ngăn người dùng xem các mục còn lại */
   async function openFinalize(ids) {
     if (sending.current || listLoading || !ids.length || !ids.every(canPreviewRecord)) return;
@@ -166,12 +173,22 @@ export default function AdminRecords() {
 
   return <ConfigProvider locale={viVN}><Space className="records-page" orientation="vertical" size={24} style={{ width: "100%" }}>
     <Typography.Title level={2} style={{ margin: 0 }}>Thẩm định hồ sơ đơn vị</Typography.Title>
-    <Space className="records-toolbar" wrap size={[16, 16]}><Select aria-label="Lọc kỳ đánh giá" allowClear disabled={busy} placeholder="Tất cả kỳ" style={{ width: 300 }} value={periodId} options={periods.map((period) => ({ value: period.id, label: period.name }))} onChange={(value) => { setPeriodId(value); setPage(1); setSelected([]); setSelectionRecords([]); activeId.current = null; setDetail(null); }} /><Button aria-label="Làm mới" loading={listLoading} disabled={busy} onClick={() => { setRefresh((value) => value + 1); if (activeId.current) void reloadDetail(activeId.current).catch(() => {}); }}>Làm mới</Button><Button disabled={busy || listLoading || !canPreviewSelected} onClick={() => openFinalize(selected)}>Xem trước và chốt đã chọn ({selected.length})</Button></Space>
+    <Space className="records-toolbar" wrap size={[16, 16]}><Select aria-label="Lọc kỳ đánh giá" allowClear disabled={busy} placeholder="Tất cả kỳ" style={{ width: 300 }} value={periodId} options={periods.map((period) => ({ value: period.id, label: period.name }))} onChange={(value) => { setPeriodId(value); setPage(1); setSelected([]); setSelectionRecords([]); activeId.current = null; setDetail(null); }} /><Button aria-label="Làm mới" loading={listLoading} disabled={busy} onClick={() => { setRefresh((value) => value + 1); if (activeId.current) void reloadDetail(activeId.current).catch(() => {}); }}>Làm mới</Button><Button disabled={busy || listLoading || !canPreviewSelected} onClick={() => openFinalize(selected)}>Xem trước và chốt đã chọn ({selected.length})</Button>
+      <Button type={reviewQueue === "FIRST_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "FIRST_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("FIRST_REVIEW")}>Chấm lần đầu ({rows.reviewQueueCounts?.firstReview ?? "—"})</Button>
+      <Button type={reviewQueue === "SUPPLEMENT_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "SUPPLEMENT_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("SUPPLEMENT_REVIEW")}>Chấm hồ sơ bổ sung ({rows.reviewQueueCounts?.supplementReview ?? "—"})</Button>
+    </Space>
+    {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
     {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn: {phaseLabels[phaseOptions.phase] || "Chưa xác định"}</Typography.Text><Select aria-label="Giai đoạn muốn chuyển" placeholder="Chọn giai đoạn" disabled={busy} style={{ width: 280 }} value={phaseTarget} options={phaseOptions.options.map((item) => ({ value: item.phase, label: phaseLabels[item.phase], disabled: !item.allowed, title: item.message }))} onChange={setPhaseTarget} /><Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={busy || !phaseTarget}>Chuyển giai đoạn</Button></Popconfirm></Space>}
     {error && <Alert type="error" showIcon title={error} />}
     <PaginatedTable rowKey="id" loading={listLoading} dataSource={rows.items} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, onChange: (ids, records) => { setSelected(ids); setSelectionRecords(records); }, getCheckboxProps: (row) => ({ disabled: busy || listLoading || !hasFinalizePermission(row) }) }} locale={{ emptyText: <Empty description="Chưa có hồ sơ" /> }} pagination={{ current: page, pageSize: PAGE_SIZE, total: rows.total, onChange: setPage, disabled: busy }} columns={[
       { title: "Đơn vị", render: (_, row) => row.unit.name }, { title: "Kỳ", render: (_, row) => row.period.name },
       { title: "Trạng thái", render: (_, row) => <EvaluationStatusTag status={row.status}>{statusLabels[row.status] || "Chưa xác định"}</EvaluationStatusTag> },
+      { title: "Tiến độ thẩm định", render: (_, row) => row.reviewProgress ? <Space orientation="vertical" size={0}>
+        <Typography.Text>Đã chấm {row.reviewProgress.reviewed}/{row.reviewProgress.total} tiêu chí</Typography.Text>
+        {row.reviewProgress.firstReview && row.reviewProgress.total > 0 && row.reviewProgress.reviewed === row.reviewProgress.total && <Typography.Text type="warning">Cần xác nhận hoàn tất</Typography.Text>}
+        {row.reviewProgress.supplementRemaining > 0 && <Typography.Text type="warning">Còn {row.reviewProgress.supplementRemaining} tiêu chí cần chấm lại</Typography.Text>}
+        {row.firstReviewedAt && <Typography.Text type="secondary">Đã hoàn tất thẩm định lần đầu</Typography.Text>}
+      </Space> : "—" },
       { title: "Chi tiết", render: (_, row) => <Button disabled={busy} onClick={() => inspect(row.id)}>Thẩm định {row.unit.code}</Button> },
     ]} />
     {detail && <ReviewCard key={detail.record.id} record={detail.record} summary={detail.summary} ratingThresholds={periods.find((period) => period.id === detail.record.period.id)?.ratingThresholds} disconnected={detailError || actionBusy} onReload={afterWrite} onBusyChange={(value) => { sending.current = value; setRecordBusy(value); }} onDirtyChange={onDirtyChange} onFinalize={openFinalize} />}

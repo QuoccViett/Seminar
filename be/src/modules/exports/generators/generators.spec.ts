@@ -30,42 +30,45 @@ test("XLSX 34 đơn vị giữ số và chuỗi thuần, không cắt mất dòn
     selfTotal: 90, currentTotal: 63, finalScore: 63, finalPercent: 70, finalRating: "GOOD", ratingLabel: "Hoàn thành tốt nhiệm vụ", ratingColor: "#DDEEFF" })) };
   const workbook = await readReportExcel((await new ExcelReportGenerator().generateSummary(data)).buffer);
   const sheet = workbook.getWorksheet("Tổng hợp")!;
-  assert.equal(sheet.rowCount, 51); assert.equal(sheet.getCell("A45").value, 34);
-  for (let col = 5; col <= 11; col++) assert.equal(sheet.getRow(46).getCell(col).value, null);
-  assert.equal(sheet.getCell("D46").value, "34 hồ sơ"); assert.equal(sheet.getCell("L46").value, "34 hồ sơ đã chốt");
-  for (let row = 12; row <= 46; row++) {
-    if (row <= 45) { assert.equal(sheet.getCell(`C${row}`).type, 3); assert.equal(typeof sheet.getCell(`G${row}`).value, "number"); }
+  assert.ok(!JSON.stringify(sheet.model).includes("Điểm thẩm định hiện tại là TẠM TÍNH"));
+  assert.equal(sheet.rowCount, 50); assert.equal(sheet.getCell("A44").value, 34);
+  for (let col = 5; col <= 11; col++) assert.equal(sheet.getRow(45).getCell(col).value, null);
+  assert.equal(sheet.getCell("D45").value, "34 hồ sơ"); assert.equal(sheet.getCell("L45").value, "34 hồ sơ đã chốt");
+  for (let row = 11; row <= 45; row++) {
+    if (row <= 44) { assert.equal(sheet.getCell(`C${row}`).type, 3); assert.equal(typeof sheet.getCell(`G${row}`).value, "number"); }
     for (let col = 1; col <= 12; col++) {
       assert.equal(sheet.getRow(row).getCell(col).alignment.horizontal, "center");
       assert.equal(sheet.getRow(row).getCell(col).alignment.vertical, "middle");
     }
   }
   assert.match(String(sheet.getCell("A8").value), /07:00:00/);
-  assert.equal(sheet.getCell("A49").value, "ĐẠI DIỆN ĐƠN VỊ");
-  assert.equal(sheet.getCell("G49").value, "BAN THANH NIÊN");
-  for (const address of ["A49", "G49", "A50", "G50"]) {
+  assert.equal(sheet.getCell("A48").value, "ĐẠI DIỆN ĐƠN VỊ");
+  assert.equal(sheet.getCell("G48").value, "BAN THANH NIÊN");
+  for (const address of ["A48", "G48", "A49", "G49"]) {
     assert.equal(sheet.getCell(address).alignment.horizontal, approvedLayout.excel.signatureAlignment);
     assert.ok(!sheet.getCell(address).alignment.indent);
   }
-  assert.equal(sheet.getCell("A48").value, null, "Mẫu không có nhãn XÁC NHẬN ở trên hai khối ký");
-  for (const row of [6, 7, 8, 9]) assert.equal(sheet.getCell(`A${row}`).alignment.indent, 1);
+  assert.equal(sheet.getCell("A47").value, null, "Mẫu không có nhãn XÁC NHẬN ở trên hai khối ký");
+  for (const row of [6, 7, 8]) assert.equal(sheet.getCell(`A${row}`).alignment.indent, 1);
   assert.deepEqual(sheet.columns.map((column) => column.width), approvedLayout.excel.columns);
-  for (const item of approvedLayout.excel.headerHeights) assert.equal(sheet.getRow(item.row).height, item.height);
+  for (const item of approvedLayout.excel.headerHeights) {
+    if (item.row !== 9) assert.equal(sheet.getRow(item.row > 9 ? item.row - 1 : item.row).height, item.height);
+  }
   assert.equal(sheet.pageSetup.scale, approvedLayout.excel.printScale);
   assert.equal(sheet.properties.defaultRowHeight, approvedLayout.excel.defaultRowHeight);
-  assert.equal(sheet.getRow(12).height, 37.95);
-  assert.equal(sheet.getRow(46).height, 28.05);
-  assert.equal(sheet.getCell("A50").value, "(Ký, ghi rõ họ tên)");
-  assert.equal(sheet.getCell("G50").value, "(Ký, ghi rõ họ tên)");
-  assert.deepEqual(sheet.getCell("A49").border ?? {}, {});
-  assert.equal(sheet.pageSetup.printArea, "A1:L51");
-  assert.equal(sheet.autoFilter, "A11:L45");
+  assert.equal(sheet.getRow(11).height, 37.95);
+  assert.equal(sheet.getRow(45).height, 28.05);
+  assert.equal(sheet.getCell("A49").value, "(Ký, ghi rõ họ tên)");
+  assert.equal(sheet.getCell("G49").value, "(Ký, ghi rõ họ tên)");
+  assert.deepEqual(sheet.getCell("A48").border ?? {}, {});
+  assert.equal(sheet.pageSetup.printArea, "A1:L50");
+  assert.equal(sheet.autoFilter, "A10:L44");
   assert.equal(sheet.getCell("F1").value, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");
   assert.equal(sheet.getCell("F2").value, "Độc lập - Tự do - Hạnh phúc");
-  assert.equal(sheet.pageSetup.printTitlesRow, "11:11");
+  assert.equal(sheet.pageSetup.printTitlesRow, "10:10");
   assert.equal(sheet.views[0].showGridLines, false);
   assert.ok(Math.abs(sheet.pageSetup.margins!.left - 30 / 25.4) < 0.001);
-  assert.ok(sheet.getRow(12).height! >= 28);
+  assert.ok(sheet.getRow(11).height! >= 28);
 });
 
 /** Kiểm 30 lá và diễn giải dài qua nhiều trang bằng bytes PDF/Word thật
@@ -172,11 +175,11 @@ test("biên bản 30 tiêu chí dài giữ tiếng Việt qua ngắt trang PDF v
 test("XLSX không có hồ sơ vẫn có tổng bằng không và phần ký trong vùng in", async () => {
   const workbook = await readReportExcel((await new ExcelReportGenerator().generateSummary({ period, rows: [] })).buffer);
   const sheet = workbook.getWorksheet("Tổng hợp")!;
-  assert.equal(sheet.getCell("E12").value, null);
-  assert.equal(sheet.getCell("D12").value, "0 hồ sơ");
-  assert.equal(sheet.getCell("A15").value, "ĐẠI DIỆN ĐƠN VỊ");
-  assert.equal(sheet.getCell("G15").value, "BAN THANH NIÊN");
-  assert.equal(sheet.pageSetup.printArea, "A1:L17");
+  assert.equal(sheet.getCell("E11").value, null);
+  assert.equal(sheet.getCell("D11").value, "0 hồ sơ");
+  assert.equal(sheet.getCell("A14").value, "ĐẠI DIỆN ĐƠN VỊ");
+  assert.equal(sheet.getCell("G14").value, "BAN THANH NIÊN");
+  assert.equal(sheet.pageSetup.printArea, "A1:L16");
 });
 
 test("quốc hiệu, cơ quan, ngày Việt Nam và bộ serif đóng gói có đủ tiếng Việt", async () => {
