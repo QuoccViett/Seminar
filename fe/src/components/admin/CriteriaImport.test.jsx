@@ -75,6 +75,18 @@ test("kỳ đã công bố khóa nút nhập, vẫn cho tải mẫu", () => {
   expect(screen.getByRole("button", { name: /Tải mẫu Excel/u })).toBeEnabled();
 });
 
+test("xem trước theo tổng 100 đã cấu hình và chặn file vượt mức đó", async () => {
+  criteriaService.previewImport.mockResolvedValue({ ...preview, periodMaxScore: 100, totalMaxScore: 105, remainingScore: 0, validRows: 0, invalidRows: 1 });
+  render(<CriteriaImport periodId="period" maxTotalScore={100} onImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Import Excel/u }));
+  expect(screen.getByText("Danh sách tiêu chí · Tổng 100 điểm")).toBeInTheDocument();
+  await selectFile();
+  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra và xem trước" }));
+  expect(await screen.findByText("Tổng điểm sau khi nhập: 105/100")).toBeInTheDocument();
+  expect(screen.getByText(/Tổng điểm vượt 100/u)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Xác nhận nhập tiêu chí" })).toBeDisabled();
+});
+
 test("tải đúng mẫu Excel từ API", async () => {
   const blob = new Blob(["xlsx"]);
   criteriaService.downloadImportTemplate.mockResolvedValue({ data: blob });

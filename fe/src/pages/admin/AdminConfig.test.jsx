@@ -43,6 +43,19 @@ async function openCriteria() {
   fireEvent.click(screen.getByRole("tab", { name: "3. Tiêu chí chấm điểm" }));
 }
 
+test("tổng điểm nháp sửa được và giữ nguyên giá trị 100 khi mở lại", async () => {
+  const configured = { ...period, maxTotalScore: 100 };
+  evaluationPeriodService.getEvaluationPeriods.mockResolvedValue({ items: [configured], total: 1 });
+  evaluationPeriodService.updateEvaluationPeriod.mockResolvedValue({ ...configured, maxTotalScore: 200 });
+  render(<AdminConfig />);
+  fireEvent.click(await screen.findByRole("button", { name: /Cấu hình/u }));
+  const total = screen.getByRole("spinbutton", { name: /Tổng điểm tối đa/u });
+  expect(Number(total.value)).toBe(100); expect(total).toBeEnabled();
+  fireEvent.change(total, { target: { value: "200" } });
+  fireEvent.click(screen.getByRole("button", { name: /Lưu và chuyển sang Tiêu chí/u }));
+  await waitFor(() => expect(evaluationPeriodService.updateEvaluationPeriod).toHaveBeenCalledWith("period", expect.objectContaining({ maxTotalScore: 200 })));
+});
+
 test("thêm tiêu chí phẳng 5–15, không có ô cha, minh chứng mặc định tùy chọn", async () => {
   await openCriteria();
   fireEvent.click(await screen.findByRole("button", { name: /Thêm tiêu chí/u }));

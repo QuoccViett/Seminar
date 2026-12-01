@@ -11,7 +11,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateCriterionDto } from "./dto/create-criterion.dto.js";
 import type { UpdateCriterionDto } from "./dto/update-criterion.dto.js";
-import { validateCriteriaImport, type CriteriaImportRow } from "./criteria-workbook.js";
+import { createCriteriaTemplate, validateCriteriaImport, type CriteriaImportRow } from "./criteria-workbook.js";
 
 @Injectable()
 export class CriteriaService {
@@ -19,6 +19,12 @@ export class CriteriaService {
 
   private invalidateAfterCommit(tx: Prisma.TransactionClient, id: string): void {
     if (this.cache) afterCommit(tx, `period:${id}`, () => this.cache!.invalidatePeriod(id));
+  }
+
+  async importTemplate(periodId: string): Promise<Buffer> {
+    const period = await this.prisma.evaluationPeriod.findUnique({ where: { id: periodId }, select: { maxTotalScore: true } });
+    if (!period) throw this.notFound("Không tìm thấy kỳ đánh giá");
+    return createCriteriaTemplate(Number(period.maxTotalScore));
   }
 
   /** Xem trước chỉ đọc; xác nhận kiểm tra lại dưới cùng khóa với công bố và ghi nguyên tử cả tệp. */
@@ -245,7 +251,7 @@ export class CriteriaService {
     if (!Number.isFinite(score) || score <= 0) throw this.businessRule("Điểm tối đa phải lớn hơn 0", "maxScore");
   }
 
-  /** Kỳ 300 điểm dùng danh sách phẳng; các kỳ cũ giữ nguyên cách đọc dữ liệu lịch sử. */
+  /** Chế độ phẳng dùng tổng điểm cấu hình của kỳ; giữ mã chế độ cũ để tương thích dữ liệu. */
   private assertFlatCriterion(period: { maxTotalScore: Prisma.Decimal; criteriaMode?: string }, parentId: string | null, maxScore: number): void {
     if (period.criteriaMode !== "FLAT_300") return;
     if (parentId) throw this.businessRule("Danh sách tiêu chí không phân nhóm cha/con", "parentId");

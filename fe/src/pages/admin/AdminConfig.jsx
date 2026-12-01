@@ -91,6 +91,7 @@ export default function AdminConfig() {
   const [formCriteria] = Form.useForm();
   const [formThresholds] = Form.useForm();
   const currentPeriod = periodsList.find((period) => period.id === currentPeriodId);
+  const periodMaxScore = Number(currentPeriod?.maxTotalScore ?? 300);
 
   // ================= GỌI API =================
   // 1. Lấy danh sách kỳ thi khi vào trang
@@ -152,7 +153,7 @@ export default function AdminConfig() {
     formPeriod.setFieldsValue({
       name: record.name,
       year: record.year,
-      maxTotalScore: record.publishedAt ? record.maxTotalScore : 300,
+      maxTotalScore: Number(record.maxTotalScore),
       changeReason: undefined,
       selfEvalRange: record.selfEvalStart && record.selfEvalDeadline
         ? [toVietnamDatePicker(record.selfEvalStart), toVietnamDatePicker(record.selfEvalDeadline)]
@@ -469,7 +470,7 @@ export default function AdminConfig() {
           </Col>
           <Col span={14}>
             <Form.Item label="Tổng điểm tối đa" name="maxTotalScore" rules={[{ required: true, message: "Vui lòng nhập tổng điểm tối đa" }]}>
-              <InputNumber size="large" min={300} max={300} disabled style={{ width: "100%" }} />
+              <InputNumber size="large" min={5} precision={2} disabled={!!currentPeriod?.publishedAt} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
@@ -548,17 +549,17 @@ export default function AdminConfig() {
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <div>
           <Title level={5} style={{ margin: 0 }}>Danh sách Tiêu chí chấm điểm</Title>
-          <Text type="secondary">Danh sách khoảng 30 tiêu chí, mỗi tiêu chí 5–15 điểm. Tổng điểm cấu hình phải bằng 300 trước khi công bố.</Text>
+          <Text type="secondary">Mỗi tiêu chí 5–15 điểm. Tổng điểm các tiêu chí phải bằng {periodMaxScore} điểm theo cấu hình kỳ trước khi công bố.</Text>
         </div>
         <Space wrap>
-        <CriteriaImport key={currentPeriodId} periodId={currentPeriodId} published={!!currentPeriod?.publishedAt} onImported={() => fetchCriteria(currentPeriodId)} />
+        <CriteriaImport key={currentPeriodId} periodId={currentPeriodId} maxTotalScore={periodMaxScore} published={!!currentPeriod?.publishedAt} onImported={() => fetchCriteria(currentPeriodId)} />
         <Button type="primary" icon={<PlusOutlined />} disabled={periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} onClick={() => { setSelectedCriterion(null); formCriteria.resetFields(); setIsCriteriaModalOpen(true); }}>
           Thêm tiêu chí
         </Button>
         </Space>
       </div>
 
-      <Alert style={{ marginBottom: 16 }} type="info" showIcon title={`Đã cấu hình ${criteriaList.length} tiêu chí · ${criteriaList.reduce((sum, item) => sum + Math.round(Number(item.maxScore) * 100), 0) / 100}/300 điểm`} />
+      <Alert style={{ marginBottom: 16 }} type="info" showIcon title={`Đã cấu hình ${criteriaList.length} tiêu chí · ${criteriaList.reduce((sum, item) => sum + Math.round(Number(item.maxScore) * 100), 0) / 100}/${periodMaxScore} điểm`} />
 
       <div className={styles.tableContainer}>
         <PaginatedTable
@@ -604,7 +605,7 @@ export default function AdminConfig() {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="maxScore" label="Điểm tối đa (5–15)" rules={[{ required: true, message: "Nhập điểm" }, { validator: (_, maxScore) => {
-                const error = maxScore != null && (maxScore < 5 || maxScore > 15) ? "Điểm tối đa phải từ 5 đến 15" : criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: null, maxScore }, 300);
+                const error = maxScore != null && (maxScore < 5 || maxScore > 15) ? "Điểm tối đa phải từ 5 đến 15" : criterionScoreError(criteriaList, { id: selectedCriterion?.id, parentId: null, maxScore }, periodMaxScore);
                 return error ? Promise.reject(new Error(error)) : Promise.resolve();
               } }]}>
                 <InputNumber min={5} max={15} precision={2} style={{ width: "100%" }} />

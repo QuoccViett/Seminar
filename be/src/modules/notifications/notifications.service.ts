@@ -11,6 +11,7 @@ import type { NotificationPreferencesDto } from "./dto/notification-preferences.
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
+import { emailEventBody, queueEmailEvent, type EmailEvent } from "./email-event.js";
 
 type Channel = "WEB_PUSH" | "EMAIL" | "ZALO_ZNS";
 const CHANNELS: Channel[] = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
@@ -35,6 +36,7 @@ export interface NotifyUserInput {
   refId?: string;
   channels?: Channel[];
   expiresAt?: Date;
+  emailEvent?: EmailEvent;
 }
 
 type Claimed = { id: string; claim_token: string };
@@ -84,10 +86,21 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         const ids = new Set(inserted.map((item) => item.id));
         const deliveries = rows.flatMap((row, index) => ids.has(row.id)
           ? [...new Set(inputs[index]!.channels ?? CHANNELS)]
-            .filter((channel) => CHANNELS.includes(channel) && (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(`${row.userId}:${channel}`) !== false)
+            .filter((channel) => CHANNELS.includes(channel) && (channel !== "EMAIL" || !inputs[index]!.emailEvent) && (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(`${row.userId}:${channel}`) !== false)
             .map((channel) => ({ id: randomUUID(), notificationId: row.id, channel, status: "PENDING", createdAt: now, updatedAt: now }))
           : []);
         if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
+        const emailEvents = new Map<string, { input: typeof inputs[number]; items: typeof inputs }>();
+        for (const [index, row] of rows.entries()) {
+          const input = inputs[index]!;
+          if (ids.has(row.id) && input.emailEvent && (input.channels ?? CHANNELS).includes("EMAIL") && enabled.get(`${row.userId}:EMAIL`) !== false) {
+            const key = `${input.userId}:${input.emailEvent.key}`;
+            const group = emailEvents.get(key) ?? { input, items: [] };
+            group.items.push(input);
+            emailEvents.set(key, group);
+          }
+        }
+        for (const [, { input, items }] of [...emailEvents].sort(([a], [b]) => a.localeCompare(b))) await queueEmailEvent(tx, input, input.emailEvent!, items);
         await this.audit.recordMany(rows.filter((row) => ids.has(row.id)).map((row) => ({ actorId: null, action: "NOTIFICATION_QUEUED", entity: "Notification", entityId: row.id,
           after: { userId: row.userId, type: row.type, refType: row.refType, refId: row.refId, channels: deliveries.filter((item) => item.notificationId === row.id).map((item) => item.channel) } })), tx);
         await tx.notificationOutbox.update({ where: { id: job.id }, data: { processedAt: now } });
@@ -137,7 +150,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const requested = [...new Set(input.channels ?? CHANNELS)].filter((channel) => CHANNELS.includes(channel));
     const preferences = await tx.notificationPreference.findMany({ where: { userId: input.userId, channel: { in: requested } } });
     const enabled = new Map(preferences.map((item) => [item.channel, item.enabled]));
-    const channels = requested.filter((channel) => (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(channel) !== false);
+    const channels = requested.filter((channel) => (channel !== "EMAIL" || !input.emailEvent) && (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(channel) !== false);
+    const queueEmail = async () => {
+      if (input.emailEvent && requested.includes("EMAIL") && enabled.get("EMAIL") !== false) await queueEmailEvent(tx, input, input.emailEvent);
+    };
     const now = new Date();
     const create = {
       id: randomUUID(), userId: input.userId, channel: "SYSTEM", type: input.type, title: input.title,
@@ -148,6 +164,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     };
     if (!input.dedupeKey) {
       const saved = await tx.notification.create({ data: create, include: { deliveries: true } });
+      await queueEmail();
       await this.recordQueued(tx, saved);
       return saved;
     }
@@ -160,6 +177,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     `;
     if (inserted.length) {
       await tx.notificationDelivery.createMany({ data: channels.map((channel) => ({ id: randomUUID(), notificationId: create.id, channel, status: "PENDING", createdAt: now, updatedAt: now })) });
+      await queueEmail();
     }
     const saved = await tx.notification.findUniqueOrThrow({ where: { userId_dedupeKey: { userId: input.userId, dedupeKey: input.dedupeKey } }, include: { deliveries: true } });
     if (inserted.length) await this.recordQueued(tx, saved);
@@ -262,11 +280,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         claimed_at = clock_timestamp(), lease_until = clock_timestamp() + interval '30 seconds',
         claim_token = ${token}::uuid, updated_at = clock_timestamp()
       WHERE d.id = (
-        SELECT id FROM notification_deliveries
-        WHERE status = 'PENDING' AND (next_attempt_at IS NULL OR next_attempt_at <= clock_timestamp())
-          AND (lease_until IS NULL OR lease_until <= clock_timestamp())
-        ORDER BY next_attempt_at NULLS FIRST, created_at, id
-        FOR UPDATE SKIP LOCKED LIMIT 1
+        SELECT item.id FROM notification_deliveries item JOIN notifications notice ON notice.id = item.notification_id
+        WHERE item.status = 'PENDING' AND (item.next_attempt_at IS NULL OR item.next_attempt_at <= clock_timestamp())
+          AND (item.lease_until IS NULL OR item.lease_until <= clock_timestamp())
+        ORDER BY item.next_attempt_at NULLS FIRST, item.created_at, item.id
+        FOR UPDATE OF notice, item SKIP LOCKED LIMIT 1
       ) RETURNING d.id, d.claim_token
     `);
     return rows[0] ?? null;
@@ -278,6 +296,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async processClaim(claim: Claimed): Promise<void> {
     const delivery = await this.prisma.notificationDelivery.findUnique({ where: { id: claim.id }, include: { notification: true } });
     if (!delivery || delivery.claimToken !== claim.claim_token || delivery.status !== "PENDING") return;
+    if (delivery.channel === "EMAIL" && ["SUPPLEMENT_EXPIRED", "EVALUATION_SUBMITTED", "SUPPLEMENT_SUBMITTED"].includes(delivery.notification.type)) {
+      await this.foldLegacyEmail(claim);
+      return;
+    }
     const provider = this.providers.find((item) => item.channel === delivery.channel);
     let result: NotificationSendResult;
     const disabled = (delivery.channel === "EMAIL" && this.config.get<boolean>("EMAIL_ENABLED") === false)
@@ -308,13 +330,40 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         result = obsolete || (notice.expiresAt && clock!.now >= notice.expiresAt)
           ? { kind: "skip", reasonCode: "EXPIRED", message: "Thông báo đã hết thời hạn gửi." }
           : hasRecipient
-            ? await provider.send({ userId: delivery.notification.userId, notificationId: delivery.notificationId, title: delivery.notification.title, body: delivery.notification.body, refType: delivery.notification.refType, refId: delivery.notification.refId, expiresAt: delivery.notification.expiresAt })
+            ? await provider.send({ userId: delivery.notification.userId, notificationId: delivery.notificationId, title: delivery.notification.title, body: delivery.notification.type === "EMAIL_EVENT_SUMMARY" ? emailEventBody(delivery.notification.body) : delivery.notification.body, refType: delivery.notification.refType, refId: delivery.notification.refId, expiresAt: delivery.notification.expiresAt })
             : { kind: "skip", reasonCode: "RECIPIENT_MISSING", message: "Người nhận chưa có địa chỉ hoặc thiết bị phù hợp." };
       } catch {
         result = { kind: "retry", reasonCode: "PROVIDER_ERROR", message: "Không thể gửi thông báo qua kênh này, hệ thống sẽ thử lại." };
       }
     }
     await this.finishClaim(claim, delivery.attemptCount, result);
+  }
+
+  /** Gom delivery của phiên bản cũ rồi kết thúc nó trong cùng transaction.
+   * Khóa theo claim trước khi cộng vào bản tổng hợp, nên crash/retry không cộng trùng.
+   */
+  private async foldLegacyEmail(claim: Claimed): Promise<void> {
+    await this.prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM notification_deliveries
+        WHERE id = ${claim.id}::uuid AND claim_token = ${claim.claim_token}::uuid AND status = 'PENDING' FOR UPDATE`;
+      if (!rows.length) return;
+      const delivery = await tx.notificationDelivery.findUniqueOrThrow({ where: { id: claim.id }, include: { notification: true } });
+      const notice = delivery.notification;
+      const evaluation = notice.refId ? await tx.evaluation.findUnique({ where: { id: notice.refId }, include: { period: true } }) : null;
+      const preference = await tx.notificationPreference.findUnique({ where: { userId_channel: { userId: notice.userId, channel: "EMAIL" } } });
+      const expired = notice.type === "SUPPLEMENT_EXPIRED";
+      if (evaluation && (!expired || evaluation.supplementDeadline) && preference?.enabled !== false) {
+        await queueEmailEvent(tx, { userId: notice.userId, title: notice.title, body: notice.body }, {
+          key: `${notice.type}:${evaluation.periodId}${expired ? `:${evaluation.supplementDeadline!.toISOString()}` : ""}`,
+          repeatable: !expired, title: `Tổng hợp ${notice.title.toLowerCase()} — ${evaluation.period.name}`, refType: "EVALUATION_PERIOD", refId: evaluation.periodId,
+        });
+      }
+      await tx.notificationDelivery.update({ where: { id: claim.id }, data: { status: "SKIPPED", reasonCode: "BATCHED_NOTIFICATION",
+        lastError: "Sự kiện được tổng hợp trong một thông báo chung.", attemptCount: { increment: 1 },
+        claimedAt: null, leaseUntil: null, claimToken: null, nextAttemptAt: null, updatedAt: new Date() } });
+      await this.audit.record({ actorId: null, action: "NOTIFICATION_DELIVERY", entity: "NotificationDelivery", entityId: claim.id,
+        after: { status: "SKIPPED", reasonCode: "BATCHED_NOTIFICATION" } }, tx);
+    });
   }
 
   /** Hoàn tất có điều kiện theo token để worker cũ không ghi đè kết quả sau khi lease bị nhận lại
@@ -335,7 +384,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       TEMPORARY_FAILURE: "Kênh gửi tạm thời gián đoạn, hệ thống sẽ thử lại.",
       PERMANENT_FAILURE: "Không thể gửi thông báo qua kênh này.",
       EXPIRED: "Thông báo đã hết thời hạn gửi.",
-      BATCHED_NOTIFICATION: "Sự kiện khóa hạn được thông báo chung theo kỳ.",
+      BATCHED_NOTIFICATION: "Sự kiện được tổng hợp trong một thông báo chung.",
     };
     const reasonCode = result.kind === "sent" ? null : result.reasonCode in safeMessages ? result.reasonCode : "PROVIDER_ERROR";
     const message = reasonCode ? safeMessages[reasonCode] : null;

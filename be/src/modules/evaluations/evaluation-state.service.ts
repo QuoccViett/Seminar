@@ -49,7 +49,7 @@ export class EvaluationStateService {
       const window = item.supplementStartAt && item.supplementDeadline ? ` từ ${formatter.format(item.supplementStartAt)} đến trước ${formatter.format(item.supplementDeadline)} theo giờ Việt Nam` : "";
       // Email kết thúc kỳ báo chung; chi tiết tự khóa chỉ vào hộp thư hệ thống để tránh dồn thư.
       return recipients.map((user) => ({ userId: user.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "SUPPLEMENT_EXPIRED",
-        ...(automatic ? { channels: [] } : {}),
+        ...(automatic ? { channels: [] } : user.role === "ADMIN" ? { emailEvent: { key: `SUPPLEMENT_EXPIRED:${period.id}:${item.supplementDeadline!.toISOString()}`, title: `Tổng hợp hết hạn bổ sung — ${period.name}`, refType: "EVALUATION_PERIOD", refId: period.id } } : {}),
         title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đã hết hạn bổ sung", body: automatic ? comment : `Hồ sơ kỳ ${period.name} đã hết thời gian bổ sung${window}`,
         dedupeKey: automatic ? `EVALUATION_PENDING_REVIEW:${item.id}` : `SUPPLEMENT_EXPIRED:${item.id}`, refType: "EVALUATION", refId: item.id }));
     }));
@@ -88,9 +88,10 @@ export class EvaluationStateService {
     const users = await tx.user.findMany({ where: { isActive: true, OR: [{ role: "ADMIN" }, { role: "UNIT", unitId: evaluation.unitId }] }, select: { id: true } });
     const formatter = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
     const window = evaluation.supplementStartAt ? ` từ ${formatter.format(evaluation.supplementStartAt)} đến trước ${formatter.format(evaluation.supplementDeadline)} theo giờ Việt Nam` : "";
-    for (const user of users) await this.notifications.notifyUser(tx, {
+    for (const user of users.sort((a, b) => a.id.localeCompare(b.id))) await this.notifications.notifyUser(tx, {
       userId: user.id, type: "SUPPLEMENT_EXPIRED", title: "Đã hết hạn bổ sung", body: `Hồ sơ kỳ ${period.name} đã hết thời gian bổ sung${window}`,
       dedupeKey: `SUPPLEMENT_EXPIRED:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
+      emailEvent: { key: `SUPPLEMENT_EXPIRED:${period.id}:${evaluation.supplementDeadline.toISOString()}`, title: `Tổng hợp hết hạn bổ sung — ${period.name}`, refType: "EVALUATION_PERIOD", refId: period.id },
     });
     return after;
   }
@@ -110,11 +111,12 @@ export class EvaluationStateService {
       before: { status: evaluation.status }, after: { status: after.status, submittedAt: after.submittedAt?.toISOString() ?? null, autoLockedAt: after.autoLockedAt?.toISOString() ?? null },
     }, tx);
     const admins = await tx.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
+    const unit = automatic ? null : await tx.unit.findUnique({ where: { id: evaluation.unitId }, select: { name: true } });
     // Cùng chính sách với scheduler: tự khóa không gửi email riêng cho từng hồ sơ.
-    for (const admin of admins) await this.notifications.notifyUser(tx, {
+    for (const admin of admins.sort((a, b) => a.id.localeCompare(b.id))) await this.notifications.notifyUser(tx, {
       userId: admin.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "EVALUATION_SUBMITTED",
-      ...(automatic ? { channels: [] } : {}),
-      title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đơn vị đã nộp hồ sơ", body: comment,
+      ...(automatic ? { channels: [] } : { emailEvent: { key: `EVALUATION_SUBMITTED:${evaluation.periodId}`, repeatable: true, title: "Tổng hợp đơn vị đã nộp hồ sơ", refType: "EVALUATION_PERIOD", refId: evaluation.periodId } }),
+      title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đơn vị đã nộp hồ sơ", body: unit ? `Đơn vị ${unit.name} đã nộp hồ sơ tự chấm` : comment,
       dedupeKey: `EVALUATION_PENDING_REVIEW:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
     });
     return after;
@@ -130,7 +132,9 @@ export class EvaluationStateService {
     await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: evaluation.id, actorId, fromStatus: evaluation.status, toStatus: after.status, comment: "Đơn vị đã nộp nội dung bổ sung", createdAt: now } });
     await this.audit.record({ actorId, action: "SUPPLEMENT_SUBMIT", entity: "Evaluation", entityId: evaluation.id, before: { status: evaluation.status }, after: { status: after.status, supplementSubmittedAt: now.toISOString() } }, tx);
     const admins = await tx.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
-    for (const admin of admins) await this.notifications.notifyUser(tx, { userId: admin.id, type: "SUPPLEMENT_SUBMITTED", title: "Đơn vị đã nộp bổ sung", body: "Hồ sơ đã được nộp bổ sung và chờ thẩm định", dedupeKey: `SUPPLEMENT_SUBMITTED:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id });
+    const unit = await tx.unit.findUnique({ where: { id: evaluation.unitId }, select: { name: true } });
+    for (const admin of admins.sort((a, b) => a.id.localeCompare(b.id))) await this.notifications.notifyUser(tx, { userId: admin.id, type: "SUPPLEMENT_SUBMITTED", title: "Đơn vị đã nộp bổ sung", body: `Đơn vị ${unit?.name ?? ""} đã nộp bổ sung và chờ thẩm định`, dedupeKey: `SUPPLEMENT_SUBMITTED:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
+      emailEvent: { key: `SUPPLEMENT_SUBMITTED:${evaluation.periodId}`, repeatable: true, title: "Tổng hợp đơn vị đã nộp bổ sung", refType: "EVALUATION_PERIOD", refId: evaluation.periodId } });
     return after;
   }
 }

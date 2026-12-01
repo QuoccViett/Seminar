@@ -38,6 +38,23 @@ test("cột tùy chọn có thể trống, mã văn bản và điểm thập ph�
   assert.equal(result.remainingScore, 292.5);
 });
 
+test("mẫu và kiểm tra dùng tổng cấu hình 100, 125.5, 500 thay vì cố định 300", async () => {
+  for (const max of [5, 15.01, 100, 125.5, 500]) {
+    const buffer = await createCriteriaTemplate(max);
+    const rows = await parseCriteriaWorkbook({ buffer, size: buffer.length, originalname: "template.xlsx" });
+    const result = validateCriteriaImport(rows, [], decimal(max));
+    assert.equal(result.invalidRows, 0);
+    assert.equal(result.periodMaxScore, max);
+    assert.ok(result.totalMaxScore <= max);
+    assert.equal(result.remainingScore, 0);
+  }
+  const rows = await parseCriteriaWorkbook(await spreadsheet([["X", "Tiêu chí", 10]]));
+  const over = validateCriteriaImport(rows, [{ id: "old", code: "old", parentId: null, maxScore: decimal(95) }], decimal(100));
+  assert.equal(over.totalMaxScore, 105);
+  assert.equal(over.invalidRows, 1);
+  assert.match(over.rows[0]!.errors.join(" "), /vượt 100/u);
+});
+
 test("từ chối công thức, điểm ngoài 5–15, mã trùng và vượt tổng 300", async () => {
   for (const data of [
     [["X", "Mục", 0]], [["X", "Mục", 4.99]], [["X", "Mục", 15.01]], [["X", "Mục", 10.001]],
