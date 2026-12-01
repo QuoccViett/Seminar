@@ -24,6 +24,13 @@ test("mẫu 30 tiêu chí phẳng tổng 300, minh chứng tùy chọn, đọc l
   assert.equal(result.totalMaxScore, 300);
   assert.equal(result.remainingScore, 0);
   assert.ok(rows.every((row) => row.maxScore === 10 && !row.parentCode && !row.evidenceRequired && row.allowText && row.allowFile && row.allowLink));
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer as never);
+  for (const sheet of workbook.worksheets) {
+    assert.equal(sheet.getCell("A1").font.color?.argb, "FF000000");
+    assert.equal((sheet.getCell("A1").fill as ExcelJS.FillPattern).pattern, "none");
+  }
+  assert.equal(workbook.getWorksheet("TieuChi")!.getCell("C2").numFmt ?? "General", "General");
 });
 
 test("cột tùy chọn có thể trống, mã văn bản và điểm thập phân giữ nguyên", async () => {

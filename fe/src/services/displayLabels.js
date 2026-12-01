@@ -1,7 +1,13 @@
 export const ROLE_LABELS = { ADMIN: "Quản trị viên", UNIT: "Đơn vị tự chấm", SYSTEM: "Hệ thống" };
 export const EVALUATION_STATUS_LABELS = { DRAFT: "Đang tự chấm", SUBMITTED: "Đã nộp hồ sơ", IN_REVIEW: "Đang thẩm định", PENDING_REVIEW: "Chờ duyệt", NEEDS_SUPPLEMENT: "Được yêu cầu bổ sung", SUPPLEMENT_REQUESTED: "Được yêu cầu bổ sung", SUPPLEMENT_SUBMITTED: "Đã nộp bổ sung", SUPPLEMENT_EXPIRED: "Đã hết hạn bổ sung", FINALIZED: "Đã chốt" };
 export const PHASE_LABELS = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_REVIEW: "Thẩm định lần đầu", SUPPLEMENT: "Bổ sung", FINAL_REVIEW: "Thẩm định cuối", CLOSED: "Đã đóng" };
-export const RATING_LABELS = { EXCELLENT: "Xuất sắc", GOOD: "Tốt", PASS: "Đạt", FAIL: "Chưa đạt" };
+export const RATING_LABELS = { EXCELLENT: "Xuất sắc", GOOD: "Tốt", PASS: "Khá", FAIL: "Trung bình" };
+export const RATING_TASK_LABELS = { EXCELLENT: "Hoàn thành xuất sắc nhiệm vụ", GOOD: "Hoàn thành tốt nhiệm vụ", PASS: "Hoàn thành nhiệm vụ", FAIL: "Không hoàn thành nhiệm vụ" };
+
+/** Cùng một mã cho tên ngắn, tên nhiệm vụ và nhãn của các kỳ cũ. */
+export function ratingCode(value) {
+  return Object.keys(RATING_LABELS).find((code) => [code, RATING_LABELS[code], RATING_TASK_LABELS[code], ...(code === "PASS" ? ["Đạt"] : code === "FAIL" ? ["Chưa đạt"] : [])].includes(value)) ?? null;
+}
 export const UNIT_TYPE_LABELS = { CONG_AN_QUAN_HUYEN: "Công an quận/huyện", PHONG_NGHIEP_VU: "Phòng nghiệp vụ", DON_VI_TRUC_THUOC: "Đơn vị trực thuộc" };
 export const CHANNEL_LABELS = { SYSTEM: "Hộp thư hệ thống", WEB_PUSH: "Thông báo trình duyệt", EMAIL: "Email", ZALO_ZNS: "Zalo ZNS" };
 export const FEEDBACK_TYPE_LABELS = { GENERAL: "Nhận xét chung", EXPLANATION_REQUEST: "Yêu cầu giải trình", UNIT_REPLY: "Đơn vị phản hồi", SUPPLEMENT_REQUEST: "Yêu cầu bổ sung" };
@@ -39,6 +45,7 @@ export function displayLabel(labels, value, fallback = "Chưa xác định") { r
 /** Ưu tiên nhãn tùy chỉnh của kỳ; dữ liệu cũ trả mã rating vẫn có tên mặc định dễ hiểu */
 export function ratingLabel(rating, label, thresholds = []) {
   const selected = label || thresholds.find((item) => item.rating === rating)?.label;
+  if (selected === "Đạt" && rating === "PASS" || selected === "Chưa đạt" && rating === "FAIL") return RATING_LABELS[rating];
   return selected ? displayLabel(RATING_LABELS, selected, /^[A-Z][A-Z0-9_]*$/u.test(selected) ? "Chưa có xếp loại" : selected) : displayLabel(RATING_LABELS, rating, "Chưa có xếp loại");
 }
 

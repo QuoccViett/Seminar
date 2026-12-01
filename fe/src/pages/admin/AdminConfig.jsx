@@ -1,7 +1,7 @@
 import PaginatedTable from "../../components/common/PaginatedTable";
 import CriteriaImport from "../../components/admin/CriteriaImport";
 import { useState, useEffect } from "react";
-import { RATING_LABELS, displayLabel } from "../../services/displayLabels";
+import { RATING_LABELS, RATING_TASK_LABELS, displayLabel } from "../../services/displayLabels";
 import { applyFormError } from "../../services/formErrors";
 import { allPages } from "../../services/pagination";
 import { 
@@ -28,10 +28,10 @@ const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_RE
  */
 function defaultThresholdValues() {
   return {
-    EXCELLENT: { label: "Xuất sắc", minPercent: 85, minExclusive: true, color: "#16a34a" },
-    GOOD: { label: "Tốt", minPercent: 65, minExclusive: false, color: "#2563eb" },
-    PASS: { label: "Đạt", minPercent: 50, minExclusive: false, color: "#d97706" },
-    FAIL: { label: "Chưa đạt", minPercent: 0, minExclusive: false, color: "#dc2626" },
+    EXCELLENT: { label: RATING_TASK_LABELS.EXCELLENT, minPercent: 85, minExclusive: true, color: "#16a34a" },
+    GOOD: { label: RATING_TASK_LABELS.GOOD, minPercent: 65, minExclusive: false, color: "#2563eb" },
+    PASS: { label: RATING_TASK_LABELS.PASS, minPercent: 50, minExclusive: false, color: "#d97706" },
+    FAIL: { label: RATING_TASK_LABELS.FAIL, minPercent: 0, minExclusive: false, color: "#dc2626" },
   };
 }
 
@@ -503,7 +503,7 @@ export default function AdminConfig() {
               </Form.Item>
               <Form.Item name={["thresholds", rating, "minPercent"]} label="Điểm tối thiểu (%)" dependencies={[["thresholds", "PASS", "minPercent"], ["thresholds", "GOOD", "minPercent"], ["thresholds", "EXCELLENT", "minPercent"]]} rules={[({ getFieldValue }) => ({ validator() {
                   const t = getFieldValue("thresholds");
-                  return t && t.FAIL.minPercent === 0 && t.PASS.minPercent > 0 && t.PASS.minPercent < t.GOOD.minPercent && t.GOOD.minPercent < t.EXCELLENT.minPercent && t.EXCELLENT.minPercent < 100 ? Promise.resolve() : Promise.reject(new Error("Cần 0 < Đạt < Tốt < Xuất sắc < 100"));
+                  return t && t.FAIL.minPercent === 0 && t.PASS.minPercent > 0 && t.PASS.minPercent < t.GOOD.minPercent && t.GOOD.minPercent < t.EXCELLENT.minPercent && t.EXCELLENT.minPercent < 100 ? Promise.resolve() : Promise.reject(new Error("Cần 0 < Khá < Tốt < Xuất sắc < 100"));
                 } })]}>
                 <InputNumber aria-label={`Ngưỡng ${displayLabel(RATING_LABELS, rating, "xếp loại")}`} min={0} max={rating === "EXCELLENT" ? 99.99 : 100} precision={2} style={{ width: "100%" }} disabled={rating === "FAIL" || !currentPeriodId || !!periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} />
               </Form.Item>
@@ -515,7 +515,7 @@ export default function AdminConfig() {
         </Row>
         <Space>
           <Button htmlType="submit" disabled={!currentPeriodId || periodsList.find((period) => period.id === currentPeriodId)?.publishedAt}>Lưu ngưỡng</Button>
-          <Text type="secondary">Mặc định 85/65/50/0. Cần 0 &lt; Đạt &lt; Tốt &lt; Xuất sắc &lt; 100; Xuất sắc dùng &gt;, các mức còn lại dùng ≥. Khóa sau công bố.</Text>
+          <Text type="secondary">Mặc định: Xuất sắc &gt; 85%; Tốt từ 65% đến 85%; Khá từ 50% đến dưới 65%; Trung bình dưới 50%. Khóa sau công bố.</Text>
         </Space>
       </Form>
     </div>

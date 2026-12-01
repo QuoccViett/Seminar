@@ -5,7 +5,6 @@ import CriteriaImport from "./CriteriaImport";
 import { criteriaService } from "../../services/criteriaService";
 
 vi.mock("../../services/criteriaService", () => ({ criteriaService: { downloadImportTemplate: vi.fn(), previewImport: vi.fn(), confirmImport: vi.fn() } }));
-vi.mock("../common/PaginatedTable", () => ({ default: ({ dataSource }) => <div>{dataSource.map((row) => <div key={row.rowNumber}>{row.code} {row.name} {row.errors.join(" ")}</div>)}</div> }));
 afterEach(() => { cleanup(); message.destroy(); vi.resetAllMocks(); });
 
 const row = { rowNumber: 2, code: "A", name: "Tiêu chí mẫu", maxScore: 10, parentCode: "", errors: [] };
@@ -69,10 +68,23 @@ test("lỗi xác nhận yêu cầu xem trước lại, không tự báo thành c
   expect(onImported).not.toHaveBeenCalled();
 });
 
-test("kỳ đã công bố khóa nút nhập, vẫn cho tải mẫu", () => {
+test("kỳ đã công bố khóa nút nhập và không hiện nút tải mẫu bên ngoài", () => {
   render(<CriteriaImport periodId="period" published onImported={vi.fn()} />);
   expect(screen.getByRole("button", { name: /Import Excel/u })).toBeDisabled();
-  expect(screen.getByRole("button", { name: /Tải mẫu Excel/u })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /Tải mẫu Excel/u })).not.toBeInTheDocument();
+});
+
+test("STT liên tục từ 1 qua trang sau dù Excel có tiêu đề và dòng trống", async () => {
+  criteriaService.previewImport.mockResolvedValue({ ...preview, totalRows: 12, validRows: 12, rows: Array.from({ length: 12 }, (_, index) => ({ ...row, code: `TC${index + 1}`, rowNumber: index * 2 + 2 })) });
+  render(<CriteriaImport periodId="period" onImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Import Excel/u }));
+  await selectFile();
+  fireEvent.click(screen.getByRole("button", { name: "Kiểm tra và xem trước" }));
+  expect(await screen.findByTitle("Dòng 2 trong Excel")).toHaveTextContent("1");
+  expect(screen.getByTitle("Dòng 20 trong Excel")).toHaveTextContent("10");
+  fireEvent.click(screen.getByRole("button", { name: "Trang tiếp theo" }));
+  expect(screen.getByTitle("Dòng 22 trong Excel")).toHaveTextContent("11");
+  expect(screen.getByTitle("Dòng 24 trong Excel")).toHaveTextContent("12");
 });
 
 test("xem trước theo tổng 100 đã cấu hình và chặn file vượt mức đó", async () => {
@@ -96,6 +108,8 @@ test("tải đúng mẫu Excel từ API", async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   try {
     render(<CriteriaImport periodId="period" onImported={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Tải mẫu Excel/u })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Import Excel/u }));
     fireEvent.click(screen.getByRole("button", { name: /Tải mẫu Excel/u }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(blob));
     expect(criteriaService.downloadImportTemplate).toHaveBeenCalledWith("period");

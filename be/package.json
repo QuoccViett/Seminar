@@ -26,6 +26,7 @@
     "test:vc17": "c8 --config .c8rc.vc17.json node scripts/run-vc17.mjs",
     "db:seed:base": "tsx prisma/seed-base.ts",
     "db:seed:demo": "tsx prisma/seed.ts",
+    "db:seed:dashboard": "tsx prisma/seed-dashboard.ts",
     "test:supabase": "node scripts/verify-supabase.mjs",
     "load:seed": "node scripts/load-test-fixture.mjs",
     "load:verify": "node scripts/load-test-fixture.mjs --verify",

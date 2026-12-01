@@ -14,8 +14,33 @@ import RatingTag from "../../components/common/RatingTag";
 import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 import { startVisiblePolling } from "../../services/visiblePolling";
 import { reconcileData } from "../../services/dataSnapshot";
+import { RATING_LABELS, RATING_TASK_LABELS, displayLabel, ratingLabel } from "../../services/displayLabels";
 
 const formatNumber = (value) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value ?? 0);
+const defaultRatingRanges = { EXCELLENT: "Trên 85%", GOOD: "Từ 65% đến 85%", PASS: "Từ 50% đến dưới 65%", FAIL: "Dưới 50%" };
+
+/** Trục tung dùng số hồ sơ, cùng một thang đo cho mọi cột, kể cả cột bằng 0. */
+function ScoreDistributionChart({ buckets, finalizedCount }) {
+  if (!finalizedCount) return <Empty description="Chưa có hồ sơ đã chốt để thống kê phổ điểm" />;
+  const step = Math.max(1, Math.ceil(Math.max(...buckets.map((bucket) => bucket.count), 1) / 4));
+  const maximum = step * 4;
+  return <figure className={styles.scoreChart} aria-label="Biểu đồ cột phổ điểm hồ sơ đã chốt">
+    <figcaption className={styles.chartAxisTitle}>Số hồ sơ</figcaption>
+    <div className={styles.chartPlot}>
+      <div className={styles.chartTicks} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick}>{tick * step}</span>)}</div>
+      <div className={styles.chartColumns} style={{ "--bucket-count": buckets.length }}>
+        <div className={styles.chartGrid} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick} />)}</div>
+        {buckets.map((bucket) => <div className={styles.chartColumn} key={bucket.key}>
+          <div className={styles.chartBarTrack} title={`${bucket.label}: ${bucket.count} hồ sơ (${formatNumber(bucket.percent)}%)`}>
+            <div className={styles.chartBar} style={{ height: `${bucket.count / maximum * 100}%` }}><strong className={styles.chartValue}>{bucket.count}</strong></div>
+          </div>
+          <div className={styles.chartLabel}>{bucket.label}</div>
+        </div>)}
+      </div>
+    </div>
+    <div className={styles.chartAxisCaption}>Tỷ lệ điểm trên tổng điểm của kỳ (%)</div>
+  </figure>;
+}
 
 /** Icon trang trí giúp phân biệt các chỉ số, nhãn và giá trị vẫn đọc được độc lập */
 function SummaryCard({ title, value, icon, tone = "primary" }) {
@@ -117,7 +142,7 @@ export default function AdminDashboard() {
     { title: "Đơn vị", dataIndex: "unitName" },
     { title: "Tự chấm", dataIndex: "selfTotal", render: formatNumber },
     { title: "Điểm hiệu lực", dataIndex: "currentTotal", render: formatNumber },
-    { title: "Xếp loại", render: (_, row) => <Space><RatingTag color={row.ratingLabel ? row.ratingColor : null}>{row.ratingLabel ?? "Chưa xếp loại"}</RatingTag>{!row.isFinal && <Tag>Tạm tính</Tag>}</Space> },
+    { title: "Xếp loại", render: (_, row) => <Space><RatingTag color={row.ratingLabel ? row.ratingColor : null}>{row.ratingLabel ? ratingLabel(row.finalRating ?? row.suggestedRating, row.ratingLabel) : "Chưa xếp loại"}</RatingTag>{!row.isFinal && <Tag>Tạm tính</Tag>}</Space> },
     { title: "Trạng thái", dataIndex: "status", render: (value) => <EvaluationStatusTag status={value}>{statusLabels[value] ?? "Chưa xác định"}</EvaluationStatusTag> },
     { title: "Hồ sơ", render: (_, row) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${row.evaluationId}`)}>Xem chi tiết</Button> },
   ];
@@ -160,14 +185,17 @@ export default function AdminDashboard() {
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12} className={styles.distributionColumn}><Card title="Phổ điểm hồ sơ đã chốt" className={styles.distributionCard}>
           <Typography.Paragraph className={styles.distributionCount}>Số hồ sơ đã chốt: {snapshot.distribution.finalizedCount}</Typography.Paragraph>
-          <div className={styles.distributionList}>{snapshot.distribution.buckets.map((bucket) => <div key={bucket.key} className={styles.bucketRow}>
-            <div className={styles.bucketLabel}><Typography.Text>{bucket.label}</Typography.Text><Typography.Text strong>{bucket.count} hồ sơ</Typography.Text></div>
-            <Progress aria-valuenow={bucket.percent} percent={bucket.percent} />
-          </div>)}</div>
+          <ScoreDistributionChart buckets={snapshot.distribution.buckets} finalizedCount={snapshot.distribution.finalizedCount} />
         </Card></Col>
         <Col xs={24} lg={12} className={styles.distributionColumn}><Card title="Xếp loại chính thức" className={styles.distributionCard}>
           <Typography.Paragraph className={styles.distributionCount}>Số hồ sơ đã chốt: {snapshot.distribution.finalizedCount}</Typography.Paragraph>
-          <div className={styles.distributionList}>{snapshot.distribution.items.map((item) => <div key={item.rating} className={styles.ratingRow}><RatingTag color={item.color}>{item.label}</RatingTag><Typography.Text>{item.count} hồ sơ ({formatNumber(item.percent)}%)</Typography.Text></div>)}</div>
+          <div className={styles.distributionList}>{snapshot.distribution.items.map((item) => <div key={item.rating} className={styles.ratingRow}>
+            <div className={styles.ratingDescription}>
+              <Space wrap><RatingTag color={item.color}>{displayLabel(RATING_LABELS, item.rating, item.label)}</RatingTag><Typography.Text type="secondary">{item.rangeLabel ?? defaultRatingRanges[item.rating]}</Typography.Text></Space>
+              <Typography.Text>{displayLabel(RATING_TASK_LABELS, item.rating, item.label)}</Typography.Text>
+            </div>
+            <Typography.Text className={styles.ratingCount}><strong>{item.count} hồ sơ</strong><br />{formatNumber(item.percent)}%</Typography.Text>
+          </div>)}</div>
         </Card></Col>
       </Row>
       <Card title="Tiêu chí bị trừ điểm ở hồ sơ đã chốt" style={{ marginTop: 16 }}><PaginatedTable key={periodId} rowKey="criterionId" dataSource={snapshot.deductions.items} columns={[{ title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" }, { title: "Số đơn vị", dataIndex: "unitsDeducted" }, { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", render: formatNumber }]} expandable={{ expandedRowRender: (row) => <DeductionDetail periodId={periodId} criterionId={row.criterionId} revision={row} /> }} locale={{ emptyText: "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>

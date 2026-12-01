@@ -305,6 +305,17 @@ test("phổ điểm giữ đúng cận 50, 65, 85 và không biến tỷ lệ th
   assert.equal(result.buckets.at(-1).label, "Chưa có tỷ lệ điểm");
 });
 
+test("khoảng xếp loại hiển thị theo ngưỡng của kỳ và giữ đúng cận trên", async () => {
+  const { service } = makeService({ prisma: { ratingThreshold: { findMany: async () => [
+    { rating: "EXCELLENT", minPercent: new Prisma.Decimal(90), minExclusive: true },
+    { rating: "GOOD", minPercent: new Prisma.Decimal(70), minExclusive: false },
+    { rating: "PASS", minPercent: new Prisma.Decimal(45), minExclusive: false },
+    { rating: "FAIL", minPercent: new Prisma.Decimal(0), minExclusive: false },
+  ] } } });
+  const result = await service.getScoreDistribution(period.id);
+  assert.deepEqual(result.items.map((item) => item.rangeLabel), ["Trên 90%", "Từ 70% đến 90%", "Từ 45% đến dưới 70%", "Dưới 45%"]);
+});
+
 /** Kỳ không có hồ sơ phải trả danh sách rỗng, tiến độ và số lượng mọi bucket bằng không
  * Fixture giữ các aggregate null như PostgreSQL để kiểm nhánh tránh chia cho không, không dựng dòng view giả
  */

@@ -209,10 +209,10 @@ export class EvaluationPeriodsController {
         },
       },
       example: [
-        { rating: "EXCELLENT", label: "Xuất sắc", minPercent: 85, minExclusive: true, color: "#16a34a" },
-        { rating: "GOOD", label: "Tốt", minPercent: 65, minExclusive: false, color: "#2563eb" },
-        { rating: "PASS", label: "Đạt", minPercent: 50, minExclusive: false, color: "#d97706" },
-        { rating: "FAIL", label: "Chưa đạt", minPercent: 0, minExclusive: false, color: "#dc2626" },
+        { rating: "EXCELLENT", label: "Hoàn thành xuất sắc nhiệm vụ", minPercent: 85, minExclusive: true, color: "#16a34a" },
+        { rating: "GOOD", label: "Hoàn thành tốt nhiệm vụ", minPercent: 65, minExclusive: false, color: "#2563eb" },
+        { rating: "PASS", label: "Hoàn thành nhiệm vụ", minPercent: 50, minExclusive: false, color: "#d97706" },
+        { rating: "FAIL", label: "Không hoàn thành nhiệm vụ", minPercent: 0, minExclusive: false, color: "#dc2626" },
       ],
     },
   })

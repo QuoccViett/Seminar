@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import AdminDashboard from "./AdminDashboard";
@@ -20,7 +20,7 @@ test("dashboard dùng số liệu API và đánh dấu thứ hạng chưa chốt
     { evaluationId: "eval-light", rank: 2, unitName: "Đơn vị màu sáng", ratingLabel: "Nhãn kỳ riêng", ratingColor: "#FFF4DA", isFinal: true, status: "FINALIZED" },
     { evaluationId: "eval-unrated", rank: 3, unitName: "Đơn vị chưa xếp loại", ratingLabel: null, ratingColor: null, isFinal: true, status: "FINALIZED" },
   ] });
-  dashboardService.getScoreDistribution.mockResolvedValue({ finalizedCount: 1, items: [{ rating: "GOOD", label: "Tốt", color: "#123456", count: 1, percent: 100 }], buckets: [{ key: "0-50", label: "Dưới 50%", count: 0, percent: 0 }] });
+  dashboardService.getScoreDistribution.mockResolvedValue({ finalizedCount: 1, items: [{ rating: "GOOD", label: "Tốt", rangeLabel: "Từ 70% đến 90%", color: "#123456", count: 1, percent: 100 }], buckets: [{ key: "0-50", label: "Dưới 50%", count: 0, percent: 0 }, { key: "65-85", label: "Từ 65% đến 85%", count: 1, percent: 100 }] });
   dashboardService.getCriteriaDeductions.mockResolvedValue({ items: [] });
   render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
   await screen.findByText("Đơn vị API");
@@ -36,6 +36,11 @@ test("dashboard dùng số liệu API và đánh dấu thứ hạng chưa chốt
   expect(screen.getByText("Chưa xếp loại").style.backgroundColor).toBe("");
   await waitFor(() => expect(dashboardService.getLeaderboard).toHaveBeenCalledWith("period-uuid", 1));
   expect(screen.getByLabelText("Tiến độ chốt hồ sơ")).toHaveAttribute("aria-valuenow", "0");
+  const chart = screen.getByRole("figure", { name: "Biểu đồ cột phổ điểm hồ sơ đã chốt" });
+  expect(within(chart).getByTitle("Dưới 50%: 0 hồ sơ (0%)")).toBeInTheDocument();
+  expect(within(chart).getByTitle("Từ 65% đến 85%: 1 hồ sơ (100%)")).toBeInTheDocument();
+  expect(screen.getByText("Hoàn thành tốt nhiệm vụ")).toBeInTheDocument();
+  expect(screen.getByText("Từ 70% đến 90%")).toBeInTheDocument();
 });
 
 /** Kỳ rỗng và lỗi mạng là hai trạng thái khác nhau, không được hiển thị số 0 như dữ liệu thật */
