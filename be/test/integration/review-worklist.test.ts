@@ -14,7 +14,7 @@ test("lối tắt ADMIN tính đủ tiến độ và loại hồ sơ chờ UNIT 
   const before = new Date(+closed - 60_000);
   const periodId = randomUUID(); const otherPeriod = randomUUID();
   const leaf = randomUUID(); const missingLeaf = randomUUID(); const parent = randomUUID();
-  const ids = Object.fromEntries(["partial", "confirm", "complete", "waiting", "submitted", "expired", "reviewed", "finalized", "draft", "other"].map((key) => [key, randomUUID()]));
+  const ids: Record<string, string> = Object.fromEntries(["partial", "confirm", "complete", "waiting", "submitted", "expired", "reviewed", "finalized", "draft", "other"].map((key) => [key, randomUUID()]));
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL search_path = pg_temp, public");
@@ -47,8 +47,8 @@ test("lối tắt ADMIN tính đủ tiến độ và loại hồ sơ chờ UNIT 
     };
     const prisma = { evaluation: { findMany: async () => [] }, $transaction: async (work: (value: typeof tx) => unknown) => work(tx) };
     const service = new EvaluationsService(prisma as never, {} as never, { databaseNow: async () => now } as never);
-    const admin = { id: randomUUID(), role: "ADMIN" as const };
-    const query = { periodId, page: 2, pageSize: 1, reviewQueue: "FIRST_REVIEW" as const };
+    const admin = { id: randomUUID(), role: "ADMIN" as const, unitId: null };
+    const query = { periodId, page: 2, pageSize: 1, sortOrder: "desc" as const, reviewQueue: "FIRST_REVIEW" as const };
     const first = await service.list(query, admin);
     assert.deepEqual(first.reviewQueueCounts, { firstReview: 2, supplementReview: 2 });
     assert.equal(first.total, 2);

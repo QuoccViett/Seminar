@@ -122,8 +122,8 @@ test("lối tắt ADMIN lọc trước phân trang, giữ bộ đếm cả hai n
   };
   const prisma = { evaluation: { findMany: async () => [] }, $transaction: async (work: (value: typeof tx) => unknown) => work(tx) };
   const service = new EvaluationsService(prisma as never, {} as never, { databaseNow: async () => now } as never);
-  const admin = { id: "admin", role: "ADMIN" as const };
-  const query = { page: 2, pageSize: 1, reviewQueue: "FIRST_REVIEW" as const };
+  const admin = { id: "admin", role: "ADMIN" as const, unitId: null };
+  const query = { page: 2, pageSize: 1, sortOrder: "desc" as const, reviewQueue: "FIRST_REVIEW" as const };
   const first = await service.list(query, admin);
   assert.deepEqual(selected, ["partial", "confirm"]);
   assert.deepEqual(paging, { skip: 1, take: 1 });
@@ -136,7 +136,7 @@ test("lối tắt ADMIN lọc trước phân trang, giữ bộ đếm cả hai n
   const unit = { id: "user", role: "UNIT" as const, unitId: "unit" };
   await assert.rejects(service.list(query, unit), /Chỉ quản trị viên/);
   assert.equal(reads, 2);
-  const unitList = await service.list({ page: 1, pageSize: 20 }, unit);
+  const unitList = await service.list({ page: 1, pageSize: 20, sortOrder: "desc" }, unit);
   assert.equal(reads, 2);
   assert.equal("reviewQueueCounts" in unitList, false);
   assert.equal("reviewProgress" in unitList.items[0], false);

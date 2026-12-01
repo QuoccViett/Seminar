@@ -202,8 +202,8 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
       for (const row of [second, third]) assert.equal((await h.request("POST", `admin/evaluations/${row.evaluationId}/finalize`, h.adminToken, {})).status, 200);
       const final = await create("XLSX");
       const sheet = (await readReportExcel((await download(final)).bytes)).getWorksheet("Tổng hợp")!;
-      assert.equal(sheet.getCell("G13").value, 85.01); assert.equal(sheet.getCell("H13").value, 85.01); assert.equal(sheet.getCell("I13").value, "Xuất sắc");
-      assert.equal(sheet.getCell("G14").value, 85); assert.equal(sheet.getCell("I14").value, "Tốt");
+      assert.equal(sheet.getCell("G12").value, 85.01); assert.equal(sheet.getCell("H12").value, 85.01); assert.equal(sheet.getCell("I12").value, "Xuất sắc");
+      assert.equal(sheet.getCell("G13").value, 85); assert.equal(sheet.getCell("I13").value, "Tốt");
     });
     await t.test("retry và hai worker dùng cùng exportId chỉ ghi một bản và một audit", async () => {
       const exportId = randomUUID();

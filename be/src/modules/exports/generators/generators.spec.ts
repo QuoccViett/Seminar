@@ -51,7 +51,9 @@ test("XLSX 34 đơn vị giữ số và chuỗi thuần, không cắt mất dòn
   assert.equal(sheet.getCell("A47").value, null, "Mẫu không có nhãn XÁC NHẬN ở trên hai khối ký");
   for (const row of [6, 7, 8]) assert.equal(sheet.getCell(`A${row}`).alignment.indent, 1);
   assert.deepEqual(sheet.columns.map((column) => column.width), approvedLayout.excel.columns);
-  for (const item of approvedLayout.excel.headerHeights.filter((item) => item.row !== 9)) assert.equal(sheet.getRow(item.row > 9 ? item.row - 1 : item.row).height, item.height);
+  for (const item of approvedLayout.excel.headerHeights) {
+    if (item.row !== 9) assert.equal(sheet.getRow(item.row > 9 ? item.row - 1 : item.row).height, item.height);
+  }
   assert.equal(sheet.pageSetup.scale, approvedLayout.excel.printScale);
   assert.equal(sheet.properties.defaultRowHeight, approvedLayout.excel.defaultRowHeight);
   assert.equal(sheet.getRow(11).height, 37.95);
