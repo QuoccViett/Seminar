@@ -51,10 +51,10 @@ export class EvidencesController {
   @ApiOperation({ summary: "[ADMIN, UNIT] Xem thông tin minh chứng và xin liên kết tải tệp theo quyền hồ sơ" })
   read(@Param("evaluationId", new ParseUUIDPipe({ version: "4" })) id: string, @Param("evidenceId", new ParseUUIDPipe({ version: "4" })) evidenceId: string, @GetCurrentUser() user: CurrentUser) { return this.service.read(id, evidenceId, user); }
 
-  /** Chỉ cấp URL preview cho ảnh/PDF, Word nhận thông báo tải xuống bằng tiếng Việt */
+  /** Ảnh/PDF xem trực tiếp, Word được chuyển thành nội dung xem trước riêng tư. */
   @Get(":evidenceId/preview")
   @Header("Cache-Control", "no-store")
-  @ApiOperation({ summary: "[ADMIN, UNIT] Xin liên kết xem trước ảnh hoặc PDF theo quyền hồ sơ" })
+  @ApiOperation({ summary: "[ADMIN, UNIT] Xem trước ảnh, PDF hoặc Word ngay trong hồ sơ" })
   preview(@Param("evaluationId", new ParseUUIDPipe({ version: "4" })) id: string, @Param("evidenceId", new ParseUUIDPipe({ version: "4" })) evidenceId: string, @GetCurrentUser() user: CurrentUser) { return this.service.read(id, evidenceId, user, true); }
 
   /** Xóa bằng quyền BE và tombstone sau commit, ADMIN không được thay nội dung UNIT */

@@ -51,7 +51,7 @@ export class CreateCriterionDto {
   @IsBoolean({ message: "allowLink phải là giá trị đúng hoặc sai" })
   allowLink?: boolean;
 
-  @ApiPropertyOptional({ default: true })
+  @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean({ message: "evidenceRequired phải là giá trị đúng hoặc sai" })
   evidenceRequired?: boolean;

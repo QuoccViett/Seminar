@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SchedulerService } from "./scheduler.service.js";
+import type { NotifyUserInput } from "../notifications/notifications.service.js";
 
 /** Dựng transaction tối thiểu để kiểm nhánh thời gian và số lần ghi của bộ quét
  * Thời điểm được truyền vào thay giờ DB, các hàng có thể đổi trạng thái sau mỗi lượt
@@ -10,6 +11,7 @@ function fixture(now: Date) {
   const period = { id: "period", name: "Năm học", phase: "SETUP", publishedAt: new Date("2026-11-01Z"), selfEvalStart: new Date("2026-11-18T00:00:00Z"), selfEvalDeadline: new Date("2026-11-20T00:00:00Z") };
   const evaluation = { id: "evaluation", unitId: "unit", status: "DRAFT", supplementStartAt: null as Date | null, supplementDeadline: null as Date | null };
   const events: string[] = [];
+  const notices: NotifyUserInput[] = [];
   const tx = {
     $queryRaw: async (sql: TemplateStringsArray) => {
       if (!sql.join("").includes("FROM evaluations")) return [];
@@ -26,10 +28,22 @@ function fixture(now: Date) {
     if (evaluation.status === "DRAFT") { evaluation.status = "PENDING_REVIEW"; events.push("lock"); }
     else if (evaluation.status === "SUPPLEMENT_REQUESTED") { evaluation.status = "SUPPLEMENT_EXPIRED"; events.push("history"); }
   } };
-  const notifications = { enqueueMany: async (_tx: unknown, items: { type: string }[]) => { for (const item of items) events.push(item.type); } };
+  const notifications = { enqueueMany: async (_tx: unknown, items: NotifyUserInput[]) => { notices.push(...items); for (const item of items) events.push(item.type); } };
   const audit = { record: async () => { events.push("audit"); } };
-  return { service: new SchedulerService(prisma as never, audit as never, state as never, notifications as never), period, evaluation, events };
+  return { service: new SchedulerService(prisma as never, audit as never, state as never, notifications as never), period, evaluation, events, notices, tx };
 }
+
+test("admin nhận một thông báo kết thúc kỳ thay email riêng từng hồ sơ, quét lại không xếp thêm", async () => {
+  const f = fixture(new Date("2026-11-20T00:00:00Z"));
+  f.tx.user.findMany = async () => [{ id: "admin", role: "ADMIN", unitId: "" }];
+  await f.service.processPeriod("period");
+  await f.service.processPeriod("period");
+  const notices = f.notices.filter((item) => item.userId === "admin" && item.type === "PERIOD_PHASE_CHANGED");
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!.body, /hồ sơ chưa nộp được tự động khóa/);
+  assert.equal(notices[0]!.channels, undefined);
+  assert.equal(notices[0]!.dedupeKey, "PERIOD_PHASE_CHANGED:period:FIRST_REVIEW");
+});
 
 /** Mất toàn bộ cửa sổ phải khóa trực tiếp và lượt quét lại không sinh thêm dấu vết
  * Biên deadline là thời điểm loại trừ, không được tạo thông báo mở kỳ đã muộn

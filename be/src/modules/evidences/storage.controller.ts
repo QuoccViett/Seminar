@@ -40,7 +40,7 @@ export class StorageController {
     response.setHeader("Content-Type", file.mimeType);
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
+    response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
     response.setHeader("Content-Disposition", `${operation === "preview" ? "inline" : "attachment"}; filename="minh-chung"; filename*=UTF-8''${encodeURIComponent(file.fileName).replace(/['()]/g, (value) => `%${value.charCodeAt(0).toString(16)}`)}`);
     response.send(file.bytes);
   }

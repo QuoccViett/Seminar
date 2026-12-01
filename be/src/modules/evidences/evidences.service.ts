@@ -14,6 +14,7 @@ import { checkFile, checkMetadata, invalidFile, MAX_RECORD_BYTES, safeExternalUr
 import { StorageProvider } from "./storage.provider.js";
 import { MalwareScannerService } from "./malware-scanner.service.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
+import { WORD_MIMES, wordPreview } from "./word-preview.js";
 
 const include = { period: { include: { criteria: true } }, criterionScores: { include: { evidences: true } } } satisfies Prisma.EvaluationInclude;
 type Context = Prisma.EvaluationGetPayload<{ include: typeof include }>;
@@ -272,31 +273,34 @@ export class EvidencesService implements OnModuleInit, OnModuleDestroy {
     return { evidence, score, canDelete };
   }
 
-  /** Cấp URL đọc ngắn sau kiểm quyền, Word chỉ được tải còn ảnh/PDF được xem inline
+  /** Cấp URL đọc ngắn sau kiểm quyền, ảnh/PDF/Word đều có bản xem trước.
    * Không trả key storage và không tạo URL cho LINK vì địa chỉ ngoài đã là metadata thuần
    */
   read(id: string, evidenceId: string, user: CurrentUser, preview = false) {
     return this.run(id, user, async (tx, context) => {
       const { evidence, canDelete } = await this.readable(tx, context, evidenceId, user);
-      if (preview && (evidence.kind !== "FILE" || !["image/jpeg", "image/png", "application/pdf"].includes(evidence.mimeType ?? ""))) throw this.rule("Loại minh chứng này không hỗ trợ xem trước, vui lòng tải tệp để mở", "PREVIEW_NOT_AVAILABLE");
+      if (preview && (evidence.kind !== "FILE" || !["image/jpeg", "image/png", "application/pdf", ...WORD_MIMES].includes(evidence.mimeType ?? ""))) throw this.rule("Loại minh chứng này không hỗ trợ xem trước", "PREVIEW_NOT_AVAILABLE");
       const expiresAt = new Date(Date.now() + 120000);
       const url = evidence.kind === "FILE" ? this.signedUrl(preview ? "preview" : "download", evidenceId, +expiresAt) : null;
-      return preview ? { url, mimeType: evidence.mimeType, expiresAt: expiresAt.toISOString() }
+      return preview ? { url, fileName: evidence.fileName, mimeType: WORD_MIMES.includes(evidence.mimeType ?? "") ? "text/html" : evidence.mimeType, expiresAt: expiresAt.toISOString() }
         : { ...this.present(evidence, canDelete), downloadUrl: url, expiresAt: url ? expiresAt.toISOString() : null };
     });
   }
 
   /** Đọc bytes bằng capability giới hạn operation, chỉ Evidence đã commit mới có đường tải
-   * Preview không nhận Word, metadata bị xóa làm URL cũ trả 404 dù chữ ký còn hạn
+   * Metadata bị xóa làm URL cũ trả 404 dù chữ ký còn hạn.
    */
   async bytes(id: string, operation: string, token: string) {
     if (!["download", "preview"].includes(operation)) throw this.missing();
     this.verifyToken(operation, id, token);
     const evidence = await this.prisma.evidence.findUnique({ where: { id } });
     if (!evidence?.storagePath || evidence.kind !== "FILE") throw this.missing();
-    if (operation === "preview" && !["image/jpeg", "image/png", "application/pdf"].includes(evidence.mimeType ?? "")) throw this.missing();
+    if (operation === "preview" && !["image/jpeg", "image/png", "application/pdf", ...WORD_MIMES].includes(evidence.mimeType ?? "")) throw this.missing();
     const bytes = await this.storage.get(evidence.storagePath);
     if (!bytes) throw this.missing();
+    if (operation === "preview" && WORD_MIMES.includes(evidence.mimeType!)) {
+      return { bytes: await wordPreview(bytes, evidence.fileName!, evidence.mimeType!), mimeType: "text/html; charset=utf-8", fileName: `${evidence.fileName}.html` };
+    }
     return { bytes, mimeType: evidence.mimeType!, fileName: evidence.fileName! };
   }
 

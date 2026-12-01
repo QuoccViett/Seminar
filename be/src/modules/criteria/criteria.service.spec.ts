@@ -6,6 +6,17 @@ import { Prisma } from "../../generated/prisma/client.js";
 const periodId = "11111111-1111-4111-8111-111111111111";
 const opening = new Date("2026-11-18T03:00:00.000Z");
 
+test("kỳ 300 điểm chỉ nhận tiêu chí phẳng 5–15, mặc định không bắt buộc minh chứng", async () => {
+  const { service, prisma, writes } = makeService({ findMany: async () => [] });
+  prisma.evaluationPeriod.findUnique = async () => ({ id: periodId, publishedAt: null, selfEvalStart: opening, maxTotalScore: new Prisma.Decimal(300), criteriaMode: "FLAT_300" });
+  for (const dto of [{ maxScore: 4.99 }, { maxScore: 15.01 }, { maxScore: 10.001 }, { maxScore: 10, parentId: "parent" }]) {
+    await assert.rejects(service.create(periodId, { code: "TC01", name: "Tiêu chí", sortOrder: 1, ...dto }, "admin"));
+  }
+  assert.equal(writes.length, 0);
+  await service.create(periodId, { code: "TC01", name: "Tiêu chí", sortOrder: 1, maxScore: 10 }, "admin");
+  assert.equal((writes[0]!.data as { evidenceRequired: boolean }).evidenceRequired, false);
+});
+
 /** Tạo service với các lời gọi Prisma được thay theo tình huống kiểm tra
  * overrides cho phép kiểm soát kỳ và kết quả query tiêu chí
  * Mảng audit xác nhận service chỉ ghi nhận thay đổi sau khi thao tác thành công

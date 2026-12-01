@@ -32,3 +32,14 @@ test("delivery đã xếp hàng vẫn được xử lý khi fanout gặp lỗi",
   assert.equal(await service.dispatchPending(), 1);
   assert.equal(processed, true);
 });
+
+test("email khóa hạn tồn trong hàng đợi cũ được bỏ qua, không gọi provider", async () => {
+  const delivery = { id: "delivery", claimToken: "claim", status: "PENDING", channel: "EMAIL", attemptCount: 0, notification: { type: "EVALUATION_AUTO_LOCKED" } };
+  let sent = false;
+  const service = new NotificationsService({ notificationDelivery: { findUnique: async () => delivery } } as never, new ConfigService({ EMAIL_ENABLED: true }), [{ channel: "EMAIL", send: async () => { sent = true; } }] as never, {} as never);
+  let result: unknown;
+  service.finishClaim = async (_claim, _attempts, value) => { result = value; return true; };
+  await service.processClaim({ id: "delivery", claim_token: "claim" });
+  assert.equal(sent, false);
+  assert.equal((result as { reasonCode: string }).reasonCode, "BATCHED_NOTIFICATION");
+});

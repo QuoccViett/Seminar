@@ -34,14 +34,14 @@ test("tải nhiều tệp giữ kết quả riêng và chỉ thành công sau x�
 /** Snapshot BE khóa thì không có vùng tải/link/xóa, Word chỉ tải và PDF có xem trước
  * Không thay giờ máy để quyết định quyền, chỉ thay canEditSelf từ response
  */
-test("quyền server khóa thao tác ghi và Word chỉ tải xuống", { timeout: 60000 }, async () => {
+test("quyền server khóa thao tác ghi; Word và PDF đều xem ngay trên web", { timeout: 60000 }, async () => {
   render(<EvidencePanel evaluationId="evaluation" row={{ ...row, canEditSelf: false, evidences: [{ id: "word", kind: "FILE", round: "INITIAL", fileName: "Biên bản.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", canDelete: false }, { id: "pdf", kind: "FILE", round: "SUPPLEMENT", fileName: "Báo cáo.pdf", mimeType: "application/pdf", canDelete: false }] }} />);
   expect(screen.queryByText("Kéo thả hoặc chọn nhiều tệp minh chứng")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Thêm liên kết" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Xóa" })).not.toBeInTheDocument();
-  expect(screen.getAllByRole("button", { name: "Xem trước" })).toHaveLength(1);
-  expect(screen.getAllByRole("button", { name: "Tải xuống" })).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Xem trước" })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Tải xuống" })).not.toBeInTheDocument();
   readEvidenceBlob.mockRejectedValue(new Error("Liên kết tệp đã hết hạn"));
-  fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Xem trước" })[0]);
   expect(await screen.findByText("Liên kết tệp đã hết hạn")).toBeInTheDocument();
 });

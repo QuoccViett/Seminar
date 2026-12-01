@@ -1,6 +1,9 @@
 import apiClient from "./apiClient";
 
 export const criteriaService = {
+  downloadImportTemplate: (periodId) => apiClient.get(`/evaluation-periods/${periodId}/criteria/import/template`, { responseType: "blob" }),
+  previewImport: (periodId, file) => uploadCriteria(periodId, file, "preview"),
+  confirmImport: (periodId, file) => uploadCriteria(periodId, file, "confirm"),
   /** Lấy cây tiêu chí của kỳ, quyền hiển thị trước giờ mở do backend quyết định
    * periodId là UUID kỳ và params là tùy chọn dự phòng cho bộ lọc API
    * UI không so sánh giờ máy với lịch để mở nội dung
@@ -29,3 +32,9 @@ export const criteriaService = {
    */
   deleteCriteria: (periodId, criterionId) => apiClient.delete(`/evaluation-periods/${periodId}/criteria/${criterionId}`),
 };
+
+function uploadCriteria(periodId, file, action) {
+  const data = new FormData();
+  data.append("file", file);
+  return apiClient.post(`/evaluation-periods/${periodId}/criteria/import/${action}`, data, { headers: { "Content-Type": "multipart/form-data" } });
+}

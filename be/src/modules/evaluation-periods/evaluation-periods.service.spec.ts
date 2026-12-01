@@ -18,11 +18,12 @@ const thresholds = [
 function makeService(overrides: Record<string, unknown> = {}) {
   const updates: Array<Record<string, unknown>> = [];
   const audits: Array<Record<string, unknown>> = [];
+  const scores: Array<{ selfScore: number }> = [];
   const period = {
-    id: periodId, year: 2026, name: "Đợt năm 2026", phase: "SETUP", maxTotalScore: 300,
+    id: periodId, year: 2026, name: "Đợt năm 2026", phase: "SETUP", maxTotalScore: 300, criteriaMode: "FLAT_300",
     selfEvalStart: new Date("2026-11-18T03:00:00.000Z"), selfEvalDeadline: new Date("2026-11-20T03:00:00.000Z"),
     publishedAt: null, finalizedAt: null, createdById: "22222222-2222-4222-8222-222222222222",
-    ratingThresholds: thresholds, criteria: [{ id: "criterion-1", parentId: null, maxScore: 300, allowText: true, allowFile: true, allowLink: true }], createdAt: now, updatedAt: now,
+    ratingThresholds: thresholds, criteria: Array.from({ length: 30 }, (_, i) => ({ id: `criterion-${i}`, parentId: null, maxScore: 10, allowText: true, allowFile: true, allowLink: true })), createdAt: now, updatedAt: now,
   };
   const prisma = {
     evaluationPeriod: {
@@ -46,7 +47,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
         findUniqueOrThrow: async () => period,
       },
       evaluation: { createMany: async () => ({ count: 1 }) },
-      criterionScore: { createMany: async () => ({ count: 1 }) },
+      criterionScore: { createMany: async ({ data }: { data: typeof scores }) => { scores.push(...data); return { count: data.length }; } },
       unit: { count: async () => 1, findMany: async () => [{ id: "unit-1", user: { id: "unit-user", isActive: true } }] },
     }),
     ...overrides,
@@ -54,7 +55,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
   const clock = { now: () => new Date(now) };
   const audit = { record: async (payload: Record<string, unknown>) => { audits.push(payload); } };
   const notifications = { enqueueMany: async (_transaction: unknown, inputs: Record<string, unknown>[]) => { for (const input of inputs) audits.push({ action: "NOTIFY", ...input }); } };
-  return { service: new EvaluationPeriodsService(prisma as never, audit as never, clock as never, notifications as never), period, updates, audits };
+  return { service: new EvaluationPeriodsService(prisma as never, audit as never, clock as never, notifications as never), period, updates, audits, scores };
 }
 
 /** Ép kiểu lỗi HTTP để so sánh trạng thái và thông điệp tiếng Việt ổn định
@@ -110,7 +111,7 @@ test("UNIT chỉ thấy cấu hình khi kỳ đã công bố và giờ server đ
   assert.equal(result.maxTotalScore, undefined);
   (period as { selfEvalStart: Date | null }).selfEvalStart = new Date(now);
   const visible = await service.findOne(periodId, { id: "unit", role: "UNIT", unitId: "unit-1" }) as unknown as typeof result;
-  assert.equal(visible.criteria.length, 1);
+  assert.equal(visible.criteria.length, 30);
   assert.equal(visible.ratingThresholds.length, 4);
   assert.equal(visible.criteriaVisible, true);
   assert.equal(visible.selfEvalState, "OPEN");
@@ -162,10 +163,12 @@ test("PATCH lịch tự chấm kiểm thứ tự sau khi ghép và cho phép cu�
  * Xác nhận thời gian do service cấp thay vì nhận từ request
  */
 test("công bố tự cấp dấu thời gian theo server sau khi đủ cấu hình", async () => {
-  const { service, updates, audits } = makeService();
+  const { service, updates, audits, scores } = makeService();
   await service.publish(periodId, "admin-1");
   assert.equal((updates[0]?.data as { publishedAt: Date }).publishedAt.getTime(), now.getTime());
   assert.equal(audits[0]?.action, "PUBLISH");
+  assert.equal(scores.length, 30);
+  assert.ok(scores.every((score) => score.selfScore === 0));
 });
 
 /** Buộc lịch đã công bố phải có lý do, audit và thông báo SYSTEM đồng bộ

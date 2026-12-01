@@ -99,7 +99,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
           const users = await tx.user.findMany({ where: { isActive: true, OR: [{ role: "ADMIN" }, { role: "UNIT", unit: { evaluations: { some: { periodId } } } }] }, select: { id: true } });
           await this.notifications.enqueueMany(tx, users.map((user) => ({
             userId: user.id, type: "PERIOD_PHASE_CHANGED", title: target === "SELF_EVAL" ? "Kỳ tự chấm đã mở" : "Kỳ tự chấm đã kết thúc",
-            body: target === "SELF_EVAL" ? `Kỳ ${period.name} đã mở tự chấm ${displayWindow(start, deadline)}` : `Kỳ ${period.name} đã kết thúc tự chấm ${displayWindow(start, deadline)} và chuyển sang thẩm định lần đầu`,
+            body: target === "SELF_EVAL" ? `Kỳ ${period.name} đã mở tự chấm ${displayWindow(start, deadline)}` : `Kỳ ${period.name} đã kết thúc tự chấm ${displayWindow(start, deadline)} và chuyển sang thẩm định lần đầu. Các hồ sơ chưa nộp được tự động khóa để chờ duyệt. Vui lòng xem danh sách hồ sơ trên hệ thống; chi tiết từng hồ sơ có trong mục thông báo.`,
             dedupeKey: `PERIOD_PHASE_CHANGED:${periodId}:${target}`, refType: "EVALUATION_PERIOD", refId: periodId,
             ...(target === "SELF_EVAL" ? { expiresAt: deadline } : {}),
           })));

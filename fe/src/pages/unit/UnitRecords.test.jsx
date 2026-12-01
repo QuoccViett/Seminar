@@ -9,6 +9,10 @@ vi.mock("../../services/evaluationPeriodService", () => ({ evaluationPeriodServi
 vi.mock("../../services/evaluationService", () => ({ createEvaluation: vi.fn(), getEvaluation: vi.fn(), getScoreSummary: vi.fn(), listEvaluations: vi.fn(), saveSelfScores: vi.fn(), submitEvaluation: vi.fn() }));
 // Cô lập trao đổi để test trang chỉ kiểm quyền tự chấm, FeedbackPanel có bộ test và nghiệm thu HTTP riêng
 vi.mock("../../components/records/FeedbackPanel", () => ({ default: () => null }));
+// Bộ này kiểm lưu điểm và giữ nháp; trình soạn thảo được kiểm trong trình duyệt thật.
+vi.mock("../../components/records/NoteEditor", () => ({ default: ({ label, value, disabled, onChange }) => <textarea aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} /> }));
+// Chỉ tắt polling của trang; giữ timer thật cho Ant Tabs và trình soạn thảo.
+vi.mock("../../services/visiblePolling", () => ({ startVisiblePolling: (task) => { void task(); return () => {}; } }));
 
 /** JSDOM không có ResizeObserver, adapter rỗng chỉ thay API đo bố cục trình duyệt
  * Không giả nghiệp vụ hoặc quyền, ba phương thức nhận/bỏ theo dõi mà không phát sự kiện kích thước
@@ -31,7 +35,6 @@ afterAll(() => { vi.unstubAllGlobals(); });
 function setup() {
   // Các ca này làm mới bằng nút có chủ đích, tắt interval nền để số request không đổi khi JSDOM dựng bảng chậm
   // Timer chỉ bị thay ở biên browser của unit test, kiểm đồng bộ quyền/focus/mốc giờ thật nằm trong browser E2E
-  vi.spyOn(globalThis, "setInterval").mockImplementation(() => 0);
   const period = { id: "period-1", name: "Kỳ kiểm thử", selfEvalStart: "2026-11-24T17:00:00Z", selfEvalDeadline: "2026-11-28T17:00:00Z", serverTime: "2026-11-24T16:00:00Z", criteriaVisible: true };
   const record = { id: "evaluation-1", status: "DRAFT", period, criteriaVisible: true, canSubmit: true, criteria: [{ criterionId: "leaf", code: "1", name: "Tiêu chí đã mở", maxScore: 300, children: [], canEditSelf: true, selfScore: null, selfNote: null, allowText: true }] };
   evaluationPeriodService.getEvaluationPeriods.mockReset().mockResolvedValue({ items: [period] });
@@ -94,9 +97,11 @@ test("giữ nháp qua refresh, lưu bằng API rồi nhận tổng và quyền t
   render(<UnitRecords />);
   const input = await screen.findByRole("spinbutton", { name: "Điểm 1" });
   fireEvent.change(input, { target: { value: "8" } });
+  expect(screen.getByText(/Tổng tự chấm tạm tính: 8\/300/u)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Nộp hồ sơ" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /Làm mới/u }));
   await waitFor(() => expect(getEvaluation).toHaveBeenCalledTimes(2));
+  expect(screen.getByText(/Tổng tự chấm tạm tính: 8\/300/u)).toBeInTheDocument();
   // InputNumber định dạng precision=2 khi mất focus, kiểm đúng bản nháp thay vì bỏ qua định dạng
   expect(screen.getByRole("spinbutton", { name: "Điểm 1" })).toHaveValue("8.00");
   fireEvent.click(screen.getByRole("button", { name: "Lưu tiêu chí 1" }));
@@ -115,7 +120,9 @@ test("lỗi từng ô không xóa nháp và nộp thành công chỉ sau xác nh
   saveSelfScores.mockResolvedValueOnce({ results: [{ criterionId: "leaf", ok: false, error: { message: "Điểm không hợp lệ" } }] }).mockResolvedValueOnce({ results: [{ criterionId: "leaf", ok: true }] });
   submitEvaluation.mockImplementation(async () => { record.status = "PENDING_REVIEW"; record.canSubmit = false; record.criteria[0].canEditSelf = false; });
   render(<UnitRecords />);
-  fireEvent.change(await screen.findByRole("spinbutton", { name: "Điểm 1" }), { target: { value: "0" } });
+  const scoreInput = await screen.findByRole("spinbutton", { name: "Điểm 1" });
+  fireEvent.change(scoreInput, { target: { value: "1" } });
+  fireEvent.change(scoreInput, { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu tiêu chí 1" }));
   expect(await screen.findByText("Điểm không hợp lệ")).toBeInTheDocument();
   // Số 0 vẫn được giữ và hiển thị hai chữ số, không bị coi là ô chưa nhập sau lỗi lưu

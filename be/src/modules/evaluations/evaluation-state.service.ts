@@ -47,7 +47,9 @@ export class EvaluationStateService {
       const unitUser = unitUsers.get(item.unitId);
       const recipients = automatic || !unitUser ? admins : [...admins, unitUser];
       const window = item.supplementStartAt && item.supplementDeadline ? ` từ ${formatter.format(item.supplementStartAt)} đến trước ${formatter.format(item.supplementDeadline)} theo giờ Việt Nam` : "";
+      // Email kết thúc kỳ báo chung; chi tiết tự khóa chỉ vào hộp thư hệ thống để tránh dồn thư.
       return recipients.map((user) => ({ userId: user.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "SUPPLEMENT_EXPIRED",
+        ...(automatic ? { channels: [] } : {}),
         title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đã hết hạn bổ sung", body: automatic ? comment : `Hồ sơ kỳ ${period.name} đã hết thời gian bổ sung${window}`,
         dedupeKey: automatic ? `EVALUATION_PENDING_REVIEW:${item.id}` : `SUPPLEMENT_EXPIRED:${item.id}`, refType: "EVALUATION", refId: item.id }));
     }));
@@ -108,8 +110,10 @@ export class EvaluationStateService {
       before: { status: evaluation.status }, after: { status: after.status, submittedAt: after.submittedAt?.toISOString() ?? null, autoLockedAt: after.autoLockedAt?.toISOString() ?? null },
     }, tx);
     const admins = await tx.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
+    // Cùng chính sách với scheduler: tự khóa không gửi email riêng cho từng hồ sơ.
     for (const admin of admins) await this.notifications.notifyUser(tx, {
       userId: admin.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "EVALUATION_SUBMITTED",
+      ...(automatic ? { channels: [] } : {}),
       title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đơn vị đã nộp hồ sơ", body: comment,
       dedupeKey: `EVALUATION_PENDING_REVIEW:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
     });
