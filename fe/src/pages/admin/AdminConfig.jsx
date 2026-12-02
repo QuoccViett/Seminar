@@ -377,7 +377,6 @@ export default function AdminConfig() {
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
         <div>
           <Title level={5} style={{ margin: 0 }}>Danh sách Kỳ thi đua</Title>
-          <Text type="secondary">Quản lý các đợt đánh giá thi đua của hệ thống</Text>
         </div>
         <Button type="primary" size="large" icon={<PlusOutlined />} onClick={handleCreateNew}>
           Tạo kỳ thi mới
@@ -462,7 +461,7 @@ export default function AdminConfig() {
       </Form>
 
       {/* Bộ ngưỡng cố định theo quy ước được lưu nguyên bộ trước công bố */}
-      <Form disabled={!!periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} name="vc08-thresholds" form={formThresholds} layout="vertical" initialValues={{ thresholds: defaultThresholdValues() }} onFinish={onFinishThresholds}>
+      <Form className={styles.thresholdForm} disabled={!!periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} name="vc08-thresholds" form={formThresholds} layout="vertical" initialValues={{ thresholds: defaultThresholdValues() }} onFinish={onFinishThresholds}>
         <Space align="center" style={{ marginBottom: 16 }}>
           <SettingOutlined style={{ color: "var(--app-primary)", fontSize: 18 }} />
           <Title level={5} style={{ margin: 0 }}>Ngưỡng xếp loại</Title>

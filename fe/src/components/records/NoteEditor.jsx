@@ -1,10 +1,39 @@
-import { useRef, useState } from "react";
+import { createElement, Fragment, useMemo, useRef, useState } from "react";
 import { Button, Input, Space, Tabs, Typography } from "antd";
 
-/** Hiển thị định dạng cơ bản bằng React; nội dung nhập không được diễn giải thành HTML. */
+const noteTags = new Set(["p", "div", "span", "strong", "b", "em", "i", "u", "s", "del", "br", "ul", "ol", "li", "blockquote", "pre", "code"]);
+const blockedTags = new Set(["script", "style", "iframe", "object", "embed", "svg", "math", "template", "noscript", "form", "input", "textarea", "select", "button", "img", "video", "audio", "source", "link", "meta", "base"]);
+
+function inlineNote(text) {
+  return text.split(/(\*\*[^*\n]+\*\*|_[^_\n]+_)/g).map((part, i) => part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith("_") && part.endsWith("_") ? <em key={i}>{part.slice(1, -1)}</em> : part);
+}
+
+/** Chỉ tạo lại thẻ định dạng đã cho phép, không chuyển thuộc tính từ HTML sang React. */
+function htmlNote(nodes) {
+  return Array.from(nodes, (node, index) => {
+    if (node.nodeType === Node.TEXT_NODE) return <Fragment key={index}>{inlineNote(node.textContent ?? "")}</Fragment>;
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    const tag = node.tagName.toLowerCase();
+    if (blockedTags.has(tag)) return null;
+    if (tag === "br") return <br key={index} />;
+    const children = htmlNote(node.childNodes);
+    return noteTags.has(tag) ? createElement(tag, { key: index }, children) : <Fragment key={index}>{children}</Fragment>;
+  });
+}
+
+/** Hỗ trợ Markdown hiện hành và HTML cũ bằng các phần tử React chỉ có định dạng cơ bản. */
 export function NoteContent({ value }) {
-  const inline = (text) => text.split(/(\*\*[^*\n]+\*\*|_[^_\n]+_)/g).map((part, i) => part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith("_") && part.endsWith("_") ? <em key={i}>{part.slice(1, -1)}</em> : part);
-  return <div style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{(value || "").split("\n").map((line, i) => <div key={i}>{line ? inline(line.startsWith("- ") ? `• ${line.slice(2)}` : line) : "\u00a0"}</div>)}</div>;
+  const content = useMemo(() => {
+    const text = value ?? "";
+    if (/<\/?[a-z][^>]*>/i.test(text)) {
+      // Nội dung template không hoạt động và không được gắn vào DOM của trang.
+      const template = document.createElement("template");
+      template.innerHTML = text;
+      return htmlNote(template.content.childNodes);
+    }
+    return text.split("\n").map((line, i) => <div key={i}>{line ? inlineNote(line.startsWith("- ") ? `• ${line.slice(2)}` : line) : "\u00a0"}</div>);
+  }, [value]);
+  return <div className="note-content" style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{content}</div>;
 }
 
 export default function NoteEditor({ label, value = "", disabled, onChange }) {

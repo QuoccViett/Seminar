@@ -49,6 +49,9 @@ html, body, #root {
 .records-toolbar { padding-block: 4px; }
 .review-card .ant-card-body { padding: 28px; }
 .review-criteria { width: 100%; min-width: 0; scroll-margin-top: 96px; }
+.note-content p { margin: 0; }
+.note-content p + p { margin-top: 8px; }
+.note-content :is(ul, ol) { margin-block: 4px; padding-inline-start: 24px; }
 .phase-transition-options .ant-select-item-option:not(.ant-select-item-option-disabled) { color: var(--app-text); cursor: pointer; }
 .phase-transition-options .ant-select-item-option:not(.ant-select-item-option-disabled):is(:hover, .ant-select-item-option-active) { background: var(--app-selected); color: var(--app-primary-hover); }
 .phase-transition-options .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { background: var(--app-selected); color: var(--app-primary); font-weight: 600; }

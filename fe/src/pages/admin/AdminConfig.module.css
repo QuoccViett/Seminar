@@ -38,6 +38,10 @@
   border-radius: 8px;
 }
 
+.thresholdForm {
+  margin-top: 24px;
+}
+
 /* Nút Lưu */
 .btnSave {
   border-radius: 8px;
