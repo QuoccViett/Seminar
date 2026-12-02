@@ -17,21 +17,21 @@ const open = () => fireEvent.mouseDown(screen.getByRole("combobox", { name: "Gia
 test("hiển thị và đánh dấu giai đoạn hiện tại ngay cả khi mọi bước đều đang khóa", async () => {
   const change = vi.fn();
   const view = mount({ onChange: change });
-  expect(view.container.querySelector(".phase-current-label")).toHaveTextContent("Bổ sungHiện tại");
+  expect(view.container.querySelector(".phase-current-label")).toHaveTextContent(/^Bổ sung$/);
   open();
   await screen.findByText("Bổ sung", { selector: ".phase-option-content > span" });
   const current = document.querySelector(".phase-transition-options .phase-option-current");
-  expect(current).toHaveTextContent("Bổ sungHiện tại");
+  expect(current).toHaveTextContent(/^Bổ sung$/);
   expect(current).toHaveClass("ant-select-item-option-selected", "ant-select-item-option-disabled");
   fireEvent.click(current);
   expect(change).not.toHaveBeenCalled();
   const locked = document.querySelector('[title="Còn hồ sơ đang bổ sung"]');
-  expect(locked).toHaveTextContent("Đang khóa");
+  expect(locked).toHaveTextContent(/^Thẩm định cuối$/);
   fireEvent.click(locked);
   expect(change).not.toHaveBeenCalled();
 });
 
-test("chỉ chọn được giai đoạn máy chủ cho phép và ghi rõ có thể chuyển", async () => {
+test("chỉ chọn được giai đoạn máy chủ cho phép", async () => {
   const change = vi.fn();
   mount({ onChange: change, options: options.map((option) => option.phase === "FINAL_REVIEW" ? { ...option, allowed: true, message: "Có thể chuyển" } : option) });
   open();
@@ -39,14 +39,14 @@ test("chỉ chọn được giai đoạn máy chủ cho phép và ghi rõ có th
   const allowed = label.closest(".ant-select-item-option");
   expect(allowed).toHaveClass("phase-option-available");
   expect(allowed).not.toHaveClass("ant-select-item-option-disabled");
-  expect(allowed).toHaveTextContent("Có thể chuyển");
+  expect(allowed).toHaveTextContent(/^Thẩm định cuối$/);
   fireEvent.click(allowed);
   expect(change).toHaveBeenCalledWith("FINAL_REVIEW", expect.objectContaining({ value: "FINAL_REVIEW" }));
 });
 
 test("bổ sung Thiết lập vào danh sách để vẫn nhận biết được giai đoạn đầu", () => {
   const view = mount({ phase: "SETUP" });
-  expect(view.container.querySelector(".phase-current-label")).toHaveTextContent("Thiết lậpHiện tại");
+  expect(view.container.querySelector(".phase-current-label")).toHaveTextContent(/^Thiết lập$/);
   open();
-  expect(document.querySelector(".phase-option-current")).toHaveTextContent("Thiết lậpHiện tại");
+  expect(document.querySelector(".phase-option-current")).toHaveTextContent(/^Thiết lập$/);
 });
