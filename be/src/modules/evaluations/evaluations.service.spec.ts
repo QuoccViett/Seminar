@@ -99,7 +99,7 @@ test("lối tắt ADMIN lọc trước phân trang, giữ bộ đếm cả hai n
   const worklist = [
     { id: "partial", firstReview: true, reviewed: 1, total: 2, supplementRemaining: 0 },
     { id: "confirm", firstReview: true, reviewed: 2, total: 2, supplementRemaining: 0 },
-    { id: "waiting", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 0 },
+    { id: "waiting", pendingSupplement: 2, firstReview: false, reviewed: 2, total: 2, supplementRemaining: 0 },
     { id: "submitted", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 1 },
     { id: "expired", firstReview: false, reviewed: 2, total: 2, supplementRemaining: 1 },
   ];
@@ -130,14 +130,16 @@ test("lối tắt ADMIN lọc trước phân trang, giữ bộ đếm cả hai n
   assert.equal(first.total, 2);
   assert.equal(first.items[0].id, "confirm");
   assert.equal(first.items[0].reviewProgress?.reviewed, 2);
-  assert.deepEqual(first.reviewQueueCounts, { firstReview: 2, supplementReview: 2 });
+  assert.deepEqual(first.reviewQueueCounts, { firstReview: 2, pendingSupplement: 1, supplementReview: 2 });
   await service.list({ ...query, reviewQueue: "SUPPLEMENT_REVIEW" }, admin);
   assert.deepEqual(selected, ["submitted", "expired"]);
+  await service.list({ ...query, reviewQueue: "PENDING_SUPPLEMENT" }, admin);
+  assert.deepEqual(selected, ["waiting"]);
   const unit = { id: "user", role: "UNIT" as const, unitId: "unit" };
   await assert.rejects(service.list(query, unit), /Chỉ quản trị viên/);
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
   const unitList = await service.list({ page: 1, pageSize: 20, sortOrder: "desc" }, unit);
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
   assert.equal("reviewQueueCounts" in unitList, false);
   assert.equal("reviewProgress" in unitList.items[0], false);
 });

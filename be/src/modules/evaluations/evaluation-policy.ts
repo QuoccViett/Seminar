@@ -15,7 +15,7 @@ export function selfLockedReason(period: EvaluationPeriod, evaluation: Evaluatio
     return null;
   }
   if (evaluation.status === "SUPPLEMENT_REQUESTED") {
-    if (!["FIRST_REVIEW", "SUPPLEMENT"].includes(period.phase)) return "Kỳ đánh giá không còn trong giai đoạn bổ sung";
+    if (period.phase !== "SUPPLEMENT") return "Kỳ đánh giá không còn trong giai đoạn bổ sung";
     if (!needsSupplement) return "Tiêu chí này không được yêu cầu bổ sung";
     if (!evaluation.supplementStartAt || !evaluation.supplementDeadline) return "Hồ sơ chưa có lịch bổ sung hợp lệ";
     if (now < evaluation.supplementStartAt) return "Chưa đến giờ mở bổ sung";

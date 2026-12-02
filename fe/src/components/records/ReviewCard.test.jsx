@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import ReviewCard from "./ReviewCard";
-import { reviewScores } from "../../services/evaluationService";
+import { requestSupplement, reviewScores } from "../../services/evaluationService";
 
 vi.mock("../../services/evaluationService", () => ({ reviewScores: vi.fn(), acceptAllScores: vi.fn(), completeFirstReview: vi.fn(), requestSupplement: vi.fn() }));
 vi.mock("./EvidencePanel", () => ({ default: () => <span>Minh chứng chỉ đọc</span> }));
@@ -30,6 +30,19 @@ function record() {
 }
 
 describe("thẩm định giữ nháp và quyền từ backend", () => {
+  it("khôi phục yêu cầu đã lưu và cho bỏ đánh dấu mà không đặt lịch từng hồ sơ", async () => {
+    const snapshot = record(); snapshot.permissions.canRequestSupplement = true;
+    snapshot.criteria[0].needsSupplement = true; snapshot.criteria[0].supplementNote = "Bổ sung kế hoạch";
+    requestSupplement.mockResolvedValue({ pending: true });
+    render(<ReviewCard record={snapshot} summary={{}} onReload={vi.fn()} onBusyChange={vi.fn()} onFinalize={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Chọn bổ sung A" })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Yêu cầu bổ sung A" })).toHaveValue("Bổ sung kế hoạch");
+    expect(screen.queryByLabelText(/Ngày giờ mở bổ sung/u)).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Chọn bổ sung A" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu yêu cầu chờ mở bổ sung" }));
+    await waitFor(() => expect(requestSupplement).toHaveBeenCalledWith(snapshot.id, { items: [] }));
+  });
+
   it("chỉ cho xem trước chốt khi kỳ đến thẩm định cuối", () => {
     const snapshot = record(); snapshot.permissions.canFinalize = true; const onFinalize = vi.fn();
     const props = { summary: {}, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize };

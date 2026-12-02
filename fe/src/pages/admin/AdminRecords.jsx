@@ -7,6 +7,7 @@ import viVN from "antd/locale/vi_VN";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { finalizeEvaluations, getReview, getScoreSummary, listEvaluations, previewFinalize } from "../../services/evaluationService";
 import { statusLabels } from "../../components/records/SelfEvaluationCard";
+import SupplementTransitionModal from "../../components/records/SupplementTransitionModal";
 import ReviewCard from "../../components/records/ReviewCard";
 import FeedbackPanel from "../../components/records/FeedbackPanel";
 import { usePeriodSelection } from "../../services/periodSelection";
@@ -33,6 +34,7 @@ export default function AdminRecords() {
   const [selected, setSelected] = useState([]); const [phaseOptions, setPhaseOptions] = useState(null);
   const [selectionRecords, setSelectionRecords] = useState([]); const [dirtyRecords, setDirtyRecords] = useState({});
   const [phaseTarget, setPhaseTarget] = useState(); const [finalize, setFinalize] = useState(null);
+  const [supplementDialog, setSupplementDialog] = useState(false);
   const activeId = useRef(null); const sending = useRef(false);
   const busy = recordBusy || actionBusy || detailLoading;
 
@@ -175,10 +177,11 @@ export default function AdminRecords() {
     <Typography.Title level={2} style={{ margin: 0 }}>Thẩm định hồ sơ đơn vị</Typography.Title>
     <Space className="records-toolbar" wrap size={[16, 16]}><Select aria-label="Lọc kỳ đánh giá" allowClear disabled={busy} placeholder="Tất cả kỳ" style={{ width: 300 }} value={periodId} options={periods.map((period) => ({ value: period.id, label: period.name }))} onChange={(value) => { setPeriodId(value); setPage(1); setSelected([]); setSelectionRecords([]); activeId.current = null; setDetail(null); }} /><Button aria-label="Làm mới" loading={listLoading} disabled={busy} onClick={() => { setRefresh((value) => value + 1); if (activeId.current) void reloadDetail(activeId.current).catch(() => {}); }}>Làm mới</Button><Button disabled={busy || listLoading || !canPreviewSelected} onClick={() => openFinalize(selected)}>Xem trước và chốt đã chọn ({selected.length})</Button>
       <Button type={reviewQueue === "FIRST_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "FIRST_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("FIRST_REVIEW")}>Chấm lần đầu ({rows.reviewQueueCounts?.firstReview ?? "—"})</Button>
+      <Button type={reviewQueue === "PENDING_SUPPLEMENT" ? "primary" : "default"} aria-pressed={reviewQueue === "PENDING_SUPPLEMENT"} disabled={busy || listLoading} onClick={() => changeReviewQueue("PENDING_SUPPLEMENT")}>Chờ mở bổ sung ({rows.reviewQueueCounts?.pendingSupplement ?? "—"})</Button>
       <Button type={reviewQueue === "SUPPLEMENT_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "SUPPLEMENT_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("SUPPLEMENT_REVIEW")}>Chấm hồ sơ bổ sung ({rows.reviewQueueCounts?.supplementReview ?? "—"})</Button>
     </Space>
-    {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
-    {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn: {phaseLabels[phaseOptions.phase] || "Chưa xác định"}</Typography.Text><Select aria-label="Giai đoạn muốn chuyển" placeholder="Chọn giai đoạn" disabled={busy} style={{ width: 280 }} value={phaseTarget} options={phaseOptions.options.map((item) => ({ value: item.phase, label: phaseLabels[item.phase], disabled: !item.allowed, title: item.message }))} onChange={setPhaseTarget} /><Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={busy || !phaseTarget}>Chuyển giai đoạn</Button></Popconfirm></Space>}
+    {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : reviewQueue === "PENDING_SUPPLEMENT" ? "Đang xem hồ sơ đã hoàn tất lượt đầu, có tiêu chí yêu cầu bổ sung và chưa được kích hoạt." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
+    {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn: {phaseLabels[phaseOptions.phase] || "Chưa xác định"}</Typography.Text><Select aria-label="Giai đoạn muốn chuyển" placeholder="Chọn giai đoạn" disabled={busy} style={{ width: 280 }} value={phaseTarget} options={phaseOptions.options.map((item) => ({ value: item.phase, label: phaseLabels[item.phase], disabled: !item.allowed, title: item.message }))} onChange={setPhaseTarget} />{phaseTarget === "SUPPLEMENT" ? <Button disabled={busy || Object.values(dirtyRecords).some(Boolean)} onClick={() => setSupplementDialog(true)}>Chuyển giai đoạn</Button> : <Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={busy || !phaseTarget || Object.values(dirtyRecords).some(Boolean)}>Chuyển giai đoạn</Button></Popconfirm>}</Space>}
     {error && <Alert type="error" showIcon title={error} />}
     <PaginatedTable rowKey="id" loading={listLoading} dataSource={rows.items} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, onChange: (ids, records) => { setSelected(ids); setSelectionRecords(records); }, getCheckboxProps: (row) => ({ disabled: busy || listLoading || !hasFinalizePermission(row) }) }} locale={{ emptyText: <Empty description="Chưa có hồ sơ" /> }} pagination={{ current: page, pageSize: PAGE_SIZE, total: rows.total, onChange: setPage, disabled: busy }} columns={[
       { title: "Đơn vị", render: (_, row) => row.unit.name }, { title: "Kỳ", render: (_, row) => row.period.name },
@@ -187,12 +190,14 @@ export default function AdminRecords() {
         <Typography.Text>Đã chấm {row.reviewProgress.reviewed}/{row.reviewProgress.total} tiêu chí</Typography.Text>
         {row.reviewProgress.firstReview && row.reviewProgress.total > 0 && row.reviewProgress.reviewed === row.reviewProgress.total && <Typography.Text type="warning">Cần xác nhận hoàn tất</Typography.Text>}
         {row.reviewProgress.supplementRemaining > 0 && <Typography.Text type="warning">Còn {row.reviewProgress.supplementRemaining} tiêu chí cần chấm lại</Typography.Text>}
+        {row.reviewProgress.pendingSupplement > 0 && <Typography.Text type="warning">Chờ mở bổ sung: {row.reviewProgress.pendingSupplement} tiêu chí</Typography.Text>}
         {row.firstReviewedAt && <Typography.Text type="secondary">Đã hoàn tất thẩm định lần đầu</Typography.Text>}
       </Space> : "—" },
       { title: "Chi tiết", render: (_, row) => <Button disabled={busy} onClick={() => inspect(row.id)}>Thẩm định {row.unit.code}</Button> },
     ]} />
     {detail && <ReviewCard key={detail.record.id} record={detail.record} summary={detail.summary} ratingThresholds={periods.find((period) => period.id === detail.record.period.id)?.ratingThresholds} disconnected={detailError || actionBusy} onReload={afterWrite} onBusyChange={(value) => { sending.current = value; setRecordBusy(value); }} onDirtyChange={onDirtyChange} onFinalize={openFinalize} />}
     {detail && <FeedbackPanel key={`feedback-${detail.record.id}`} evaluationId={detail.record.id} status={detail.record.status} />}
+    {supplementDialog && phaseOptions && <SupplementTransitionModal periodId={periodId} options={phaseOptions} onClose={() => setSupplementDialog(false)} onChanged={afterWrite} />}
     <Modal title={finalize?.done ? "Kết quả chốt từng hồ sơ" : "Xem trước kết quả chốt"} open={Boolean(finalize)} width={900} onCancel={() => { if (!actionBusy) setFinalize(null); }} footer={<Space><Button disabled={actionBusy} onClick={() => setFinalize(null)}>{finalize?.done ? "Đóng" : "Quay lại"}</Button>{!finalize?.done && <Button danger type="primary" loading={actionBusy} disabled={!finalize?.results.some((item) => item.ok && item.data.canFinalize)} onClick={confirmFinalize}>Xác nhận chốt ({finalize?.ids.length})</Button>}</Space>}>
       <Typography.Paragraph>Mỗi hồ sơ có kết quả riêng; máy chủ kiểm lại điều kiện tại lúc chốt</Typography.Paragraph>
       <PaginatedTable rowKey="evaluationId" dataSource={finalize?.results ?? []} columns={[

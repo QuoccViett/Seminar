@@ -1,25 +1,23 @@
-import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
+import { ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client.js";
 import { randomUUID } from "node:crypto";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { AllExceptionsFilter } from "../../common/filters/all-exceptions.filter.js";
 import { lockPeriod } from "../../common/services/period-lock.js";
-import { DeadlineCalculator } from "../../common/services/deadline-calculator.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { afterCommit } from "../../prisma/commit-effects.js";
 import { EvaluationStateService } from "./evaluation-state.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
-import { PeriodWorkflowService } from "../evaluation-periods/period-workflow.service.js";
-import { captureSupplementBaseline } from "./review-policy.js";
+import { reviewPermissions, supplementChanged } from "./review-policy.js";
 import type { BatchFinalizeDto, BatchReviewDto, ReviewScoreDto, SupplementRequestDto } from "./dto/review.dto.js";
 
 /** Thẩm định một lá từ snapshot đã khóa, ghi audit trong cùng giao dịch */
 @Injectable()
 export class ReviewService {
   /** Tiêm DB, audit và đồng bộ trạng thái dùng chung với scheduler */
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditService) private readonly audit: AuditService, @Inject(EvaluationStateService) private readonly state: EvaluationStateService, @Inject(NotificationsService) private readonly notifications: NotificationsService, @Inject(DeadlineCalculator) private readonly deadlines: DeadlineCalculator, @Inject(PeriodWorkflowService) private readonly workflow: PeriodWorkflowService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(AuditService) private readonly audit: AuditService, @Inject(EvaluationStateService) private readonly state: EvaluationStateService, @Inject(NotificationsService) private readonly notifications: NotificationsService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache) {}
 
   /** Khóa kỳ rồi hồ sơ, kiểm phase, trạng thái, tiêu chí và lý do trước khi lưu
    * Giờ và người duyệt lấy từ DB và phiên, điểm tối đa lấy từ tiêu chí cùng kỳ
@@ -38,7 +36,7 @@ export class ReviewService {
       if (!evaluation) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       const now = await this.state.databaseNow(tx);
       const current = await this.state.reconcileSupplement(tx, evaluation, evaluation.period, now);
-      if (!["FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW"].includes(evaluation.period.phase) || !["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(current.status)) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
+      if (!reviewPermissions(evaluation.period, current, now).canReview) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
       const score = await tx.criterionScore.findUnique({ where: { evaluationId_criterionId: { evaluationId: id, criterionId } }, include: { criterion: { include: { children: { select: { id: true } } } } } });
       if (!score || score.criterion.periodId !== ref.periodId || score.criterion.children.length) return { error: new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy tiêu chí lá trong hồ sơ" }) };
       const value = new Prisma.Decimal(dto.adminScore);
@@ -69,7 +67,7 @@ export class ReviewService {
       if (!evaluation) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       const now = await this.state.databaseNow(tx);
       const current = await this.state.reconcileSupplement(tx, evaluation, evaluation.period, now);
-      if (!["FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW"].includes(evaluation.period.phase) || !["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(current.status)) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
+      if (!reviewPermissions(evaluation.period, current, now).canReview) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
       const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, adminScore: null, selfScore: { not: null }, criterion: { children: { none: {} } } }, orderBy: { id: "asc" } });
       for (const score of scores) {
         await tx.criterionScore.update({ where: { id: score.id }, data: { adminScore: score.selfScore, adminComment: null, reviewedById: user.id, reviewedAt: now, updatedAt: now } });
@@ -97,7 +95,7 @@ export class ReviewService {
       const evaluation = await tx.evaluation.findUnique({ where: { id }, include: { period: true } });
       if (!evaluation) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
       if (evaluation.firstReviewedAt) return { evaluationId: id, firstReviewedAt: evaluation.firstReviewedAt.toISOString() };
-      if (!["FIRST_REVIEW", "SUPPLEMENT"].includes(evaluation.period.phase) || evaluation.status !== "PENDING_REVIEW") throw new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép hoàn tất thẩm định lần đầu" });
+      if (evaluation.period.phase !== "FIRST_REVIEW" || evaluation.status !== "PENDING_REVIEW") throw new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép hoàn tất thẩm định lần đầu" });
       const scores = await tx.criterionScore.findMany({ where: { evaluationId: id }, select: { adminScore: true } });
       const leafCount = await tx.criterion.count({ where: { periodId: ref.periodId, children: { none: {} } } });
       if (!leafCount || scores.length !== leafCount || scores.some((score) => score.adminScore === null)) throw new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Cần thẩm định điểm cho mọi tiêu chí trước khi hoàn tất" });
@@ -126,6 +124,7 @@ export class ReviewService {
       const now = await this.state.databaseNow(tx);
       const current = await this.state.reconcileSupplement(tx, evaluation, evaluation.period, now);
       if (evaluation.period.phase !== "FINAL_REVIEW" || !current.firstReviewedAt || !["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(current.status)) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa đủ điều kiện để chốt kết quả" }) };
+      if (!await this.scoresReady(tx, id, ref.periodId)) return { error: new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Cần thẩm định đầy đủ các tiêu chí và chấm lại nội dung đã thay đổi sau bổ sung trước khi chốt" }) };
       const [totals] = await tx.$queryRaw<{ current_total: Prisma.Decimal; current_percent: Prisma.Decimal; suggested_rating: string | null }[]>`SELECT current_total, current_percent, suggested_rating FROM v_evaluation_totals WHERE evaluation_id = ${id}::uuid`;
       if (!totals?.suggested_rating) return { error: new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Kỳ đánh giá chưa có ngưỡng xếp loại phù hợp" }) };
       // Lấy nhãn cùng snapshot chốt để kết quả FE không giữ nhãn từ preview đã cũ
@@ -142,51 +141,40 @@ export class ReviewService {
     return result.value;
   }
 
-  /** Tạo một vòng bổ sung với lịch Việt Nam được tính và lưu duy nhất sau khi khóa
-   * Danh sách phải gồm các lá của hồ sơ, mỗi lá có ghi chú riêng không trắng
-   * Lệnh lặp trả lịch và phản hồi đã lưu, không kéo dài hạn hoặc tạo thông báo trùng
-   * Cờ, feedback, lịch sử, audit và hộp thư được ghi cùng giao dịch, không gọi provider
+  /** Lưu thay thế toàn bộ tiêu chí chờ mở, chưa cấp quyền UNIT hoặc gửi thông báo.
+   * Danh sách rỗng bỏ các đánh dấu; khóa cùng kỳ để tuần tự với lệnh mở bổ sung chung.
    */
   async requestSupplement(id: string, dto: SupplementRequestDto, user: CurrentUser) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được yêu cầu bổ sung" });
     return this.prisma.$transaction(async (tx) => {
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
       const ref = await tx.evaluation.findUnique({ where: { id }, select: { periodId: true } });
       if (!ref) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
-      await lockPeriod(tx, ref.periodId);
+      await lockPeriod(tx, ref.periodId, "shared");
       await tx.$queryRaw`SELECT id FROM evaluations WHERE id = ${id}::uuid FOR UPDATE`;
       const evaluation = await tx.evaluation.findUnique({ where: { id }, include: { period: true } });
       if (!evaluation) throw new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy hồ sơ" });
-      if (evaluation.supplementRequestedAt) {
-        // Chỉ retry đúng nội dung mới trả snapshot cũ, payload khác phải báo đã có vòng bổ sung
-        // Không dùng khóa thời gian mới hoặc reset baseline để mở vòng thứ hai bằng request lặp
-        const existing = await tx.criterionScore.findMany({ where: { evaluationId: id, needsSupplement: true }, orderBy: { criterionId: "asc" } });
-        const expected = existing.map((score) => ({ criterionId: score.criterionId, note: score.supplementNote }));
-        const requested = [...dto.items].sort((a, b) => a.criterionId.localeCompare(b.criterionId)).map((item) => ({ criterionId: item.criterionId, note: item.note.trim() }));
-        if (evaluation.supplementStartAt?.getTime() !== new Date(dto.supplementStartAt).getTime() || evaluation.supplementDeadline?.getTime() !== new Date(dto.supplementDeadline).getTime() || JSON.stringify(expected) !== JSON.stringify(requested)) throw new ConflictException({ code: "SUPPLEMENT_ALREADY_REQUESTED", message: "Hồ sơ đã có một vòng bổ sung, không được tạo vòng mới hoặc thay đổi lịch" });
-        const feedback = await tx.evaluationFeedback.findFirst({ where: { evaluationId: id, type: "SUPPLEMENT_REQUEST" }, orderBy: { createdAt: "asc" } });
-        return { evaluationId: id, status: evaluation.status, supplementRequestedAt: evaluation.supplementRequestedAt.toISOString(), supplementStartAt: evaluation.supplementStartAt?.toISOString() ?? null, supplementDeadline: evaluation.supplementDeadline?.toISOString() ?? null, feedbackId: feedback?.id ?? null };
-      }
-      if (!["FIRST_REVIEW", "SUPPLEMENT"].includes(evaluation.period.phase) || evaluation.status !== "PENDING_REVIEW" || !evaluation.firstReviewedAt) throw new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa đủ điều kiện yêu cầu bổ sung" });
-      const now = await this.state.databaseNow(tx);
-      const start = new Date(dto.supplementStartAt);
-      const deadline = this.deadlines.supplementDeadline(start, new Date(dto.supplementDeadline));
-      if (start < now) throw new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Thời gian mở bổ sung không được trước thời điểm yêu cầu" });
-      const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, criterionId: { in: dto.items.map((item) => item.criterionId) }, criterion: { children: { none: {} }, periodId: ref.periodId } }, include: { evidences: true, criterion: { select: { code: true } } } });
+      if (evaluation.period.phase !== "FIRST_REVIEW" || evaluation.status !== "PENDING_REVIEW" || evaluation.supplementRequestedAt) throw new ForbiddenException({ code: "REVIEW_LOCKED", message: "Chỉ được sửa yêu cầu chờ mở trong thẩm định lần đầu" });
+      const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, criterionId: { in: dto.items.map((item) => item.criterionId) }, criterion: { children: { none: {} }, periodId: ref.periodId } } });
       if (scores.length !== dto.items.length || dto.items.some((item) => !item.note.trim())) throw new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Mỗi tiêu chí lá được chọn phải thuộc hồ sơ và có yêu cầu bổ sung" });
+      const now = await this.state.databaseNow(tx);
+      await tx.criterionScore.updateMany({ where: { evaluationId: id, needsSupplement: true }, data: { needsSupplement: false, supplementNote: null, updatedAt: now } });
       for (const item of dto.items) {
         const score = scores.find((row) => row.criterionId === item.criterionId)!;
-        await tx.criterionScore.update({ where: { id: score.id }, data: { needsSupplement: true, supplementNote: item.note.trim(), supplementedAt: null, supplementBaseline: captureSupplementBaseline(score, now), updatedAt: now } });
+        await tx.criterionScore.update({ where: { id: score.id }, data: { needsSupplement: true, supplementNote: item.note.trim(), updatedAt: now } });
       }
-      const feedback = await tx.evaluationFeedback.create({ data: { id: randomUUID(), evaluationId: id, authorId: user.id, type: "SUPPLEMENT_REQUEST", content: dto.items.map((item) => `Mã ${scores.find((score) => score.criterionId === item.criterionId)!.criterion.code} - ${item.note.trim()}`).join("\n"), createdAt: now } });
-      await tx.evaluation.update({ where: { id }, data: { status: "SUPPLEMENT_REQUESTED", supplementRequestedAt: now, supplementStartAt: start, supplementDeadline: deadline, updatedAt: now } });
-      if (evaluation.period.phase === "FIRST_REVIEW") await this.workflow.transitionInTransaction(tx, ref.periodId, "SUPPLEMENT", user.id);
-      await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: id, actorId: user.id, fromStatus: evaluation.status, toStatus: "SUPPLEMENT_REQUESTED", comment: "Yêu cầu đơn vị bổ sung minh chứng", createdAt: now } });
-      await this.audit.record({ actorId: user.id, action: "SUPPLEMENT_REQUEST", entity: "Evaluation", entityId: id, before: { status: evaluation.status }, after: { status: "SUPPLEMENT_REQUESTED", supplementStartAt: start.toISOString(), supplementDeadline: deadline.toISOString(), items: dto.items.map((item) => ({ criterionId: item.criterionId, note: item.note.trim() })) } }, tx);
-      const recipients = await tx.user.findMany({ where: { role: "UNIT", unitId: evaluation.unitId, isActive: true }, select: { id: true } });
-      const format = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
-      for (const recipient of recipients) await this.notifications.notifyUser(tx, { userId: recipient.id, type: "SUPPLEMENT_REQUESTED", title: "Yêu cầu bổ sung hồ sơ", body: `Kỳ ${evaluation.period.name} mở bổ sung từ ${format.format(start)} đến trước ${format.format(deadline)} theo giờ Việt Nam`, dedupeKey: `SUPPLEMENT_REQUESTED:${id}`, refType: "EVALUATION", refId: id });
-      return { evaluationId: id, status: "SUPPLEMENT_REQUESTED", supplementRequestedAt: now.toISOString(), supplementStartAt: start.toISOString(), supplementDeadline: deadline.toISOString(), feedbackId: feedback.id };
+      await this.audit.record({ actorId: user.id, action: "SUPPLEMENT_REQUEST", entity: "Evaluation", entityId: id, after: { pending: true, items: dto.items.map((item) => ({ criterionId: item.criterionId, note: item.note.trim() })) } }, tx);
+      return { evaluationId: id, status: evaluation.status, pending: true, criteriaCount: dto.items.length };
     }, { timeout: 30_000, maxWait: 10_000 });
+  }
+
+  /** Chốt chỉ khi mọi tiêu chí đã được thẩm định, kể cả nội dung thay đổi sau bổ sung. */
+  private async scoresReady(tx: Prisma.TransactionClient, id: string, periodId: string) {
+    const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, criterion: { children: { none: {} } } }, include: { evidences: true } });
+    const leafCount = await tx.criterion.count({ where: { periodId, children: { none: {} } } });
+    return leafCount > 0 && scores.length === leafCount && scores.every((score) => score.adminScore !== null
+      && (!score.needsSupplement || !supplementChanged(score) || Boolean(score.reviewedAt && score.supplementBaseline
+        && score.reviewedAt > new Date((score.supplementBaseline as { capturedAt: string }).capturedAt))));
   }
 
   /** Gọi use-case thẩm định đơn tuần tự để từng ô có transaction và audit riêng
@@ -232,7 +220,7 @@ export class ReviewService {
         const expired = evaluation.status === "SUPPLEMENT_REQUESTED" && evaluation.supplementDeadline !== null && now >= evaluation.supplementDeadline;
         const eligibleStatus = ["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(evaluation.status) || expired;
         const [totals] = await tx.$queryRaw<{ current_total: Prisma.Decimal; current_percent: Prisma.Decimal; suggested_rating: string | null }[]>`SELECT current_total, current_percent, suggested_rating FROM v_evaluation_totals WHERE evaluation_id = ${evaluationId}::uuid`;
-        const canFinalize = evaluation.period.phase === "FINAL_REVIEW" && Boolean(evaluation.firstReviewedAt) && eligibleStatus && Boolean(totals?.suggested_rating);
+        const canFinalize = evaluation.period.phase === "FINAL_REVIEW" && Boolean(evaluation.firstReviewedAt) && eligibleStatus && Boolean(totals?.suggested_rating) && await this.scoresReady(tx, evaluationId, evaluation.periodId);
         return { evaluationId, ok: true, data: { unitName: evaluation.unit.name, periodName: evaluation.period.name, score: totals?.current_total.toNumber() ?? null, percent: totals?.current_percent.toNumber() ?? null, rating: totals?.suggested_rating ?? null, ratingLabel: evaluation.period.ratingThresholds.find((item) => item.rating === totals?.suggested_rating)?.label ?? null, canFinalize, message: canFinalize ? "Hồ sơ đủ điều kiện chốt tại thời điểm xem" : "Hồ sơ chưa đủ điều kiện chốt", serverTime: now.toISOString() } };
       }, { isolationLevel: "RepeatableRead" });
       results.push(entry);

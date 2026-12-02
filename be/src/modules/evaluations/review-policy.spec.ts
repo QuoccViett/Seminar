@@ -16,14 +16,14 @@ test("ma trận quyền thẩm định và bổ sung tại các biên mili giây
   assert.equal(selfLockedReason(period, evaluation, new Date(+deadline - 1), true), null);
   assert.ok(selfLockedReason(period, evaluation, deadline, true));
   assert.equal(reviewPermissions(period, evaluation, new Date(+deadline - 1)).canReview, false);
-  assert.equal(reviewPermissions(period, evaluation, deadline).canReview, true);
+  assert.equal(reviewPermissions(period, evaluation, deadline).canReview, false);
   for (const phase of ["SETUP", "SELF_EVAL", "FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW", "CLOSED"]) {
     period.phase = phase;
     for (const status of ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"]) {
       evaluation.status = status;
       const permissions = reviewPermissions(period, evaluation, start);
       const ready = ["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(status);
-      assert.equal(permissions.canReview, ["FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW"].includes(phase) && ready, `${phase}/${status}`);
+      assert.equal(permissions.canReview, (phase === "FIRST_REVIEW" && status === "PENDING_REVIEW" || phase === "FINAL_REVIEW" && ready), `${phase}/${status}`);
       assert.equal(permissions.canFinalize, phase === "FINAL_REVIEW" && ready, `${phase}/${status}`);
     }
   }

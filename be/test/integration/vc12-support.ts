@@ -160,10 +160,13 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
 
   /** Tạo yêu cầu qua API thật rồi mở cửa sổ fixture riêng để kiểm mà không phải chờ nhiều ngày */
   async function supplement(s: Awaited<ReturnType<typeof scenario>>, position = 0, both = false) {
-    const { evaluationId } = s.records[position]; await firstReview(evaluationId);
-    const body = { supplementStartAt: futureWeekday(6), supplementDeadline: new Date(Date.parse(futureWeekday(6)) + 90 * 60000).toISOString(), items: (both ? [s.leaf1, s.leaf2] : [s.leaf1]).map((criterionId) => ({ criterionId, note: "Bổ sung báo cáo và minh chứng" })) };
+    const { evaluationId } = s.records[position];
+    const unfinished = await prisma.evaluation.findMany({ where: { periodId: s.periodId, status: "PENDING_REVIEW", firstReviewedAt: null } });
+    for (const item of unfinished) await firstReview(item.id);
+    const body = { items: (both ? [s.leaf1, s.leaf2] : [s.leaf1]).map((criterionId) => ({ criterionId, note: "Bổ sung báo cáo và minh chứng" })) };
     const response = await request("POST", `admin/evaluations/${evaluationId}/supplement-request`, adminToken, body);
     assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal((await request("POST", `evaluation-periods/${s.periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: futureWeekday(6) })).status, 200);
     await prisma.evaluation.update({ where: { id: evaluationId }, data: { supplementStartAt: new Date(Date.now() - 60000), supplementDeadline: new Date(Date.now() + 3600000) } });
     return body;
   }

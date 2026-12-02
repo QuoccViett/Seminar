@@ -1,3 +1,4 @@
+import SupplementTransitionModal from "../../components/records/SupplementTransitionModal";
 import PaginatedTable from "../../components/common/PaginatedTable";
 import CriteriaImport from "../../components/admin/CriteriaImport";
 import { useState, useEffect } from "react";
@@ -80,11 +81,8 @@ export default function AdminConfig() {
   const [isCriteriaModalOpen, setIsCriteriaModalOpen] = useState(false);
   const [selectedCriterion, setSelectedCriterion] = useState(null);
   const [phaseDialog, setPhaseDialog] = useState(null);
+  const [supplementDialog, setSupplementDialog] = useState(null);
   const [deletingPeriodId, setDeletingPeriodId] = useState(null);
-  const [supplementStart, setSupplementStart] = useState(null);
-  const [supplementEnd, setSupplementEnd] = useState(null);
-  const [supplementPreview, setSupplementPreview] = useState(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
 
   // ================= STATE FORM =================
   const [formPeriod] = Form.useForm();
@@ -329,18 +327,6 @@ export default function AdminConfig() {
     } catch (error) { message.error(error.message || "Không thể chuyển giai đoạn"); }
   };
 
-  /** Xin hạn xem trước theo lựa chọn hiện tại, giữ kết quả backend làm nguồn duy nhất
-   * Lựa chọn bị xóa thì xóa preview, lỗi không giữ hạn cũ khiến Admin hiểu nhầm
-   */
-  const previewSupplement = async () => {
-    if (!supplementStart || !supplementEnd) return;
-    setPreviewLoading(true);
-    setSupplementPreview(null);
-    try { setSupplementPreview(await evaluationPeriodService.previewSupplementSchedule(fromVietnamDatePicker(supplementStart), fromVietnamDatePicker(supplementEnd))); }
-    catch (error) { message.error(error.message || "Không thể xem trước lịch bổ sung"); }
-    finally { setPreviewLoading(false); }
-  };
-
   /** Liệt kê các nút cha theo cây đang hiển thị để Admin tạo hoặc di chuyển tiêu chí
    * Backend vẫn kiểm cùng kỳ, vòng lặp và độ sâu khi gửi, kể cả cấu hình đổi đồng thời
    */
@@ -398,20 +384,7 @@ export default function AdminConfig() {
         </Button>
       </div>
       <PaginatedTable columns={periodColumns} dataSource={periodsList} rowKey="id" loading={loadingPeriods} scroll={{ x: 850 }} />
-      <Divider />
-      <Space orientation="vertical">
-        <Title level={5}>Lịch bổ sung</Title>
-        <Text>Chỉ xem trước; gửi yêu cầu tại màn thẩm định hồ sơ</Text>
-        <Text>Chọn ngày giờ bắt đầu và kết thúc bất kỳ, kể cả cuối tuần (giờ Việt Nam)</Text>
-        <Space wrap>
-          <DatePicker aria-label="Ngày giờ mở bổ sung" placeholder="Chọn ngày giờ mở bổ sung" showTime={{ format: "HH:mm" }} format="DD/MM/YYYY HH:mm"
-            value={supplementStart} disabled={previewLoading}
-            onChange={(value) => { setSupplementStart(value); setSupplementPreview(null); }} />
-          <DatePicker aria-label="Ngày giờ kết thúc bổ sung" placeholder="Chọn ngày giờ kết thúc bổ sung" showTime={{ format: "HH:mm" }} format="DD/MM/YYYY HH:mm" value={supplementEnd} disabled={previewLoading} onChange={(value) => { setSupplementEnd(value); setSupplementPreview(null); }} />
-          <Button onClick={previewSupplement} loading={previewLoading} disabled={!supplementStart || !supplementEnd}>Xem trước hạn bổ sung</Button>
-        </Space>
-        {supplementPreview && <Alert type="info" title={`${supplementPreview.notice}: ${supplementPreview.displayUntil} (giờ Việt Nam)`} />}
-      </Space>
+
     </div>
   );
 
@@ -674,13 +647,14 @@ export default function AdminConfig() {
           ]}
         />
       </Card>
+      {supplementDialog && <SupplementTransitionModal {...supplementDialog} onClose={() => setSupplementDialog(null)} onChanged={fetchPeriods} />}
       <Modal title={`Chuyển giai đoạn: ${phaseDialog?.record.name || ""}`} open={!!phaseDialog} onCancel={() => setPhaseDialog(null)} footer={null}>
         <Space orientation="vertical" style={{ width: "100%" }}>
           <Text>Giai đoạn hiện tại: {phaseLabels[phaseDialog?.phase]}</Text>
           {phaseDialog?.options.map((option) => <Space key={option.phase}>
-            <Popconfirm title={`Chuyển sang ${phaseLabels[option.phase]}?`} description="Hệ thống sẽ kiểm tra lại điều kiện và lưu lịch sử" onConfirm={() => changePhase(option.phase)} okText="Chuyển giai đoạn" cancelText="Hủy" disabled={!option.allowed}>
+            {option.phase === "SUPPLEMENT" ? <Button disabled={!option.allowed} onClick={() => { setSupplementDialog({ periodId: phaseDialog.record.id, options: phaseDialog }); setPhaseDialog(null); }}>Bổ sung</Button> : <Popconfirm title={`Chuyển sang ${phaseLabels[option.phase]}?`} description="Hệ thống sẽ kiểm tra lại điều kiện và lưu lịch sử" onConfirm={() => changePhase(option.phase)} okText="Chuyển giai đoạn" cancelText="Hủy" disabled={!option.allowed}>
               <Button disabled={!option.allowed}>{phaseLabels[option.phase]}</Button>
-            </Popconfirm>
+            </Popconfirm>}
             <Text type="secondary">{option.message}</Text>
           </Space>)}
         </Space>

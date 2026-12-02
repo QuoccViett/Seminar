@@ -138,12 +138,14 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
   assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, h.adminToken, { phase: "FIRST_REVIEW" })).status, 200);
   const records = await h.prisma.evaluation.findMany({ where: { periodId }, orderBy: { unitId: "asc" } });
   assert.deepEqual(records.map((record) => record.unitId).sort(), units.map((unit) => unit.id).sort(), "Kỳ golden path chỉ được có hai đơn vị đã import, cần database riêng không có fixture từ bộ tài khoản");
+  for (const record of records) {
+    await h.firstReview(record.id);
+    assert.equal((await request("POST", `admin/evaluations/${record.id}/supplement-request`, h.adminToken, { items: [{ criterionId, note: "Bổ sung báo cáo cho tiêu chí VC17" }] })).status, 200);
+  }
+  assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, h.adminToken, { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6) })).status, 200);
   for (let index = 0; index < records.length; index++) {
     const record = records[index]; const unit = units.find((item) => item.id === record.unitId)!;
-    await h.firstReview(record.id);
     const path = `admin/evaluations/${record.id}`;
-    const requested = await request("POST", `${path}/supplement-request`, h.adminToken, { supplementStartAt: h.futureWeekday(6), supplementDeadline: new Date(Date.parse(h.futureWeekday(6)) + 90 * 60000).toISOString(), items: [{ criterionId, note: "Bổ sung báo cáo cho tiêu chí VC17" }] });
-    assert.equal(requested.status, 200);
     const snapshot = await h.prisma.evaluation.findUniqueOrThrow({ where: { id: record.id } });
     assert.ok(snapshot.supplementRequestedAt! < snapshot.supplementStartAt!);
     assert.equal((await request("PUT", `evaluations/${record.id}/scores/${criterionId}/self`, unit.token, { selfNote: "Chưa được mở" })).status, 403);
@@ -151,7 +153,7 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
     if (index === 0) {
       assert.equal((await request("PUT", `evaluations/${record.id}/scores/${criterionId}/self`, unit.token, { selfNote: "Nội dung bổ sung đã kiểm chứng" })).status, 200);
       assert.equal((await request("POST", `evaluations/${record.id}/supplement-submit`, unit.token, {})).status, 200);
-      assert.equal((await request("POST", `${path}/accept-all`, h.adminToken, {})).status, 200);
+      assert.equal((await request("POST", `${path}/accept-all`, h.adminToken, {})).status, 403);
     } else {
       await h.scheduler.run();
       assert.equal((await h.prisma.evaluation.findUniqueOrThrow({ where: { id: record.id } })).status, "SUPPLEMENT_EXPIRED");
@@ -160,6 +162,7 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
   }
   assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, h.adminToken, { phase: "FINAL_REVIEW" })).status, 200);
   for (const record of records) {
+    assert.equal((await request("POST", `admin/evaluations/${record.id}/accept-all`, h.adminToken, {})).status, 200);
     assert.equal((await request("POST", `admin/evaluations/${record.id}/finalize`, h.adminToken, {})).status, 200);
     const saved = await h.prisma.evaluation.findUniqueOrThrow({ where: { id: record.id } });
     assert.equal(saved.finalScore?.toNumber(), 85.01); assert.equal(saved.finalRating, "EXCELLENT");

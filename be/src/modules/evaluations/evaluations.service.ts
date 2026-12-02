@@ -167,11 +167,13 @@ export class EvaluationsService {
     return this.prisma.$transaction(async (tx) => {
       const now = await this.state.databaseNow(tx);
       const worklist = user.role === "ADMIN" ? await tx.$queryRaw<{
-        id: string; firstReview: boolean; reviewed: number; total: number; supplementRemaining: number;
+        id: string; firstReview: boolean; reviewed: number; total: number; supplementRemaining: number; pendingSupplement: number;
       }[]>(Prisma.sql`
         SELECT e.id, (e.status = 'PENDING_REVIEW' AND e.first_reviewed_at IS NULL) AS "firstReview",
           COUNT(c.id) FILTER (WHERE cs.admin_score IS NOT NULL)::int AS reviewed,
           COUNT(c.id)::int AS total,
+          COUNT(c.id) FILTER (WHERE cs.needs_supplement AND e.status = 'PENDING_REVIEW'
+            AND e.first_reviewed_at IS NOT NULL AND e.supplement_requested_at IS NULL)::int AS "pendingSupplement",
           COUNT(c.id) FILTER (WHERE cs.needs_supplement AND
             (e.status IN ('SUPPLEMENT_SUBMITTED', 'SUPPLEMENT_EXPIRED') OR
               (e.status = 'SUPPLEMENT_REQUESTED' AND e.supplement_deadline <= ${now})) AND
@@ -188,10 +190,11 @@ export class EvaluationsService {
       `) : null;
       const progress = new Map(worklist?.map((item) => [item.id, item]));
       const reviewQueueCounts = worklist && {
+        pendingSupplement: worklist.filter((item) => item.pendingSupplement > 0).length,
         firstReview: worklist.filter((item) => item.firstReview).length,
         supplementReview: worklist.filter((item) => item.supplementRemaining > 0).length,
       };
-      const filteredWhere = query.reviewQueue ? { AND: [where, { id: { in: worklist!.filter((item) => query.reviewQueue === "FIRST_REVIEW" ? item.firstReview : item.supplementRemaining > 0).map((item) => item.id) } }] } : where;
+      const filteredWhere = query.reviewQueue ? { AND: [where, { id: { in: worklist!.filter((item) => query.reviewQueue === "FIRST_REVIEW" ? item.firstReview : query.reviewQueue === "PENDING_SUPPLEMENT" ? item.pendingSupplement > 0 : item.supplementRemaining > 0).map((item) => item.id) } }] } : where;
       // Một interactive transaction dùng một connection, đọc tuần tự tránh hai query chồng trên pg
       const items = await tx.evaluation.findMany({ where: filteredWhere, include: { period: true, unit: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize });
       const total = await tx.evaluation.count({ where: filteredWhere });
@@ -251,7 +254,7 @@ export class EvaluationsService {
           children, canEditSelf: reason === null, lockedReason: reason, serverTime: now.toISOString(),
           ...(!children.length ? {
             selfScore: score?.selfScore?.toNumber() ?? null, selfNote: score?.selfNote ?? null,
-            needsSupplement: score?.needsSupplement ?? false,
+            needsSupplement: (user.role === "ADMIN" || context.supplementRequestedAt !== null) && (score?.needsSupplement ?? false),
             ...((user.role === "ADMIN" || context.status === "SUPPLEMENT_REQUESTED") && score?.needsSupplement ? { supplementNote: score.supplementNote } : {}),
             ...(user.role === "ADMIN" ? { adminScore: score?.adminScore?.toNumber() ?? null, adminComment: score?.adminComment ?? null, reviewedById: score?.reviewedById ?? null, reviewedByName: score?.reviewedBy?.fullName ?? null, reviewedAt: score?.reviewedAt?.toISOString() ?? null, supplementedAt: score?.supplementedAt?.toISOString() ?? null, supplementBaseline: score?.supplementBaseline ?? null, supplementChanged: score ? supplementChanged(score) : false } : {}),
             // Quyền xóa lấy từ snapshot server, INITIAL được giữ bất biến khi đang bổ sung

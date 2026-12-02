@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import type { Evaluation, EvaluationPeriod, Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
@@ -10,6 +11,7 @@ import { DeadlineCalculator } from "../../common/services/deadline-calculator.js
 import { lockPeriod } from "../../common/services/period-lock.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { PHASE_TARGETS, type PhaseTarget } from "./dto/transition-phase.dto.js";
+import { captureSupplementBaseline } from "../evaluations/review-policy.js";
 import { EvaluationStateService } from "../evaluations/evaluation-state.service.js";
 
 const PHASE_LABELS: Record<string, string> = {
@@ -41,11 +43,14 @@ export class PeriodWorkflowService {
    * POST luôn khóa và kiểm lại để chống thay đổi điều kiện sau khi mở hộp xác nhận
    */
   async options(periodId: string) {
-    const period = await this.prisma.evaluationPeriod.findUnique({ where: { id: periodId }, include: { evaluations: true } });
+    const period = await this.prisma.evaluationPeriod.findUnique({ where: { id: periodId }, include: { evaluations: { include: { unit: true, criterionScores: { where: { needsSupplement: true }, include: { criterion: { select: { code: true, name: true } } } } } } } });
     if (!period) throw this.notFound();
     const now = this.clock.now();
     return {
-      periodId, phase: period.phase, serverTime: now.toISOString(),
+      periodId, phase: period.phase, serverTime: now.toISOString(), supplementHours: period.supplementHours,
+      pendingSupplements: period.evaluations.filter((item) => this.pending(item)).map((item) => ({
+        evaluationId: item.id, unitName: item.unit.name, criteria: item.criterionScores.map((score) => ({ criterionId: score.criterionId, code: score.criterion.code, name: score.criterion.name, note: score.supplementNote })),
+      })),
       options: PHASE_TARGETS.map((phase) => {
         const reason = this.rejection(period, period.evaluations, phase, now);
         return { phase, allowed: reason === null, message: reason ?? `Có thể chuyển sang ${PHASE_LABELS[phase]}` };
@@ -59,15 +64,15 @@ export class PeriodWorkflowService {
    * Mọi thay đổi giai đoạn, khóa hồ sơ, history, audit và hộp thư commit cùng nhau
    * Lệnh lặp hoặc chuyển lùi bị từ chối, vì vậy không tạo dấu vết hoặc thông báo trùng
    */
-  async transition(periodId: string, target: PhaseTarget, actorId: string | null) {
-    return this.prisma.$transaction((tx) => this.transitionInTransaction(tx, periodId, target, actorId), { timeout: 30_000, maxWait: 10_000 });
+  async transition(periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string) {
+    return this.prisma.$transaction((tx) => this.transitionInTransaction(tx, periodId, target, actorId, supplementStartAt), { timeout: 30_000, maxWait: 10_000 });
   }
 
   /** Dùng chung đồ thị chuyển phase trong transaction của yêu cầu bổ sung hoặc endpoint chuyên dụng
    * Caller giữ cùng kết nối và thứ tự khóa kỳ trước hồ sơ, không mở transaction lồng nhau
    * Trạng thái, history và outbox commit hoặc rollback cùng nghiệp vụ gọi, giờ lấy từ DB sau khóa
    */
-  async transitionInTransaction(tx: Prisma.TransactionClient, periodId: string, target: PhaseTarget, actorId: string | null) {
+  async transitionInTransaction(tx: Prisma.TransactionClient, periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string) {
       if (this.cache) {
         afterCommit(tx, `period:${periodId}`, () => this.cache!.invalidatePeriod(periodId));
         afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
@@ -77,10 +82,30 @@ export class PeriodWorkflowService {
       if (!period) throw this.notFound();
       // Khóa cùng connection trước khi đọc để không chạy song song với lưu/nộp/chốt hồ sơ
       await tx.$queryRaw`SELECT id FROM evaluations WHERE period_id = ${periodId}::uuid ORDER BY id FOR UPDATE`;
-      const evaluations = await tx.evaluation.findMany({ where: { periodId }, orderBy: { id: "asc" } });
+      const evaluations = await tx.evaluation.findMany({ where: { periodId }, orderBy: { id: "asc" }, include: { criterionScores: { where: { needsSupplement: true }, include: { evidences: true, criterion: { select: { code: true, name: true } } } } } });
       const now = await this.evaluationState.databaseNow(tx);
       const reason = this.rejection(period, evaluations, target, now);
       if (reason) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: reason });
+
+      if (target === "SUPPLEMENT") {
+        if (!actorId) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Quản trị viên cần xác nhận mở bổ sung" });
+        const start = new Date(supplementStartAt ?? "");
+        const deadline = new Date(start.getTime() + period.supplementHours * 3_600_000);
+        this.deadlines.supplementDeadline(start, deadline);
+        if (start < now) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Giờ mở bổ sung đã ở quá khứ, vui lòng chọn lại lịch chung" });
+        const pending = evaluations.filter((item) => this.pending(item));
+        if (pending.some((item) => item.criterionScores.some((score) => !score.supplementNote?.trim()))) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Mỗi tiêu chí chờ mở phải có hướng dẫn bổ sung" });
+        for (const item of pending) {
+          for (const score of item.criterionScores) await tx.criterionScore.update({ where: { id: score.id }, data: { supplementBaseline: captureSupplementBaseline(score, now), supplementedAt: null, updatedAt: now } });
+          await tx.evaluation.update({ where: { id: item.id }, data: { status: "SUPPLEMENT_REQUESTED", supplementRequestedAt: now, supplementStartAt: start, supplementDeadline: deadline, updatedAt: now } });
+          await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: item.id, actorId, fromStatus: item.status, toStatus: "SUPPLEMENT_REQUESTED", comment: "Mở bổ sung theo lịch chung của kỳ", createdAt: now } });
+          await tx.evaluationFeedback.create({ data: { id: randomUUID(), evaluationId: item.id, authorId: actorId, type: "SUPPLEMENT_REQUEST", content: item.criterionScores.map((score) => `Mã ${score.criterion.code} - ${score.supplementNote}`).join("\n"), createdAt: now } });
+          await this.audit.record({ actorId, action: "SUPPLEMENT_REQUEST", entity: "Evaluation", entityId: item.id, after: { status: "SUPPLEMENT_REQUESTED", supplementStartAt: start.toISOString(), supplementDeadline: deadline.toISOString() } }, tx);
+          const recipients = await tx.user.findMany({ where: { role: "UNIT", unitId: item.unitId, isActive: true }, select: { id: true } });
+          const format = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
+          for (const user of recipients) await this.notifications.notifyUser(tx, { userId: user.id, type: "SUPPLEMENT_REQUESTED", title: "Yêu cầu bổ sung hồ sơ", body: `Kỳ ${period.name} mở bổ sung từ ${format.format(start)} đến trước ${format.format(deadline)} theo giờ Việt Nam`, dedupeKey: `SUPPLEMENT_REQUESTED:${item.id}`, refType: "EVALUATION", refId: item.id });
+        }
+      }
 
       // Các chuyển trạng thái theo hạn chỉ chạy sau khi đích đã hợp lệ để lệnh sai không ghi dở dang
       if (target === "FIRST_REVIEW" || target === "FINAL_REVIEW") {
@@ -123,7 +148,7 @@ export class PeriodWorkflowService {
    * Yêu cầu bổ sung hết hạn được coi là sẵn sàng chuyển cuối và sẽ reconcile lúc ghi
    * Không cho kỳ CLOSED hoặc kỳ review quay lại tự chấm dù lịch bị thay đổi ngoài API
    */
-  private rejection(period: EvaluationPeriod, evaluations: Evaluation[], target: PhaseTarget, now: Date): string | null {
+  private rejection(period: EvaluationPeriod, evaluations: (Evaluation & { criterionScores?: { needsSupplement: boolean }[] })[], target: PhaseTarget, now: Date): string | null {
     if (!period.publishedAt) return "Kỳ đánh giá chưa được công bố";
     const edges: Record<string, readonly string[]> = {
       SETUP: ["SELF_EVAL", "FIRST_REVIEW"], SELF_EVAL: ["FIRST_REVIEW"],
@@ -134,17 +159,19 @@ export class PeriodWorkflowService {
     if (!evaluations.length) return "Kỳ đánh giá chưa có hồ sơ để chuyển giai đoạn";
     if (target === "SELF_EVAL" && !(now >= period.selfEvalStart && now < period.selfEvalDeadline)) return "Chỉ được mở tự chấm trong cửa sổ đã cấu hình";
     if (target === "FIRST_REVIEW" && now < period.selfEvalDeadline) return "Chưa đến thời hạn kết thúc tự chấm";
-    if (target === "SUPPLEMENT" && !evaluations.some((item) => item.status === "SUPPLEMENT_REQUESTED" && item.firstReviewedAt
-      && item.supplementStartAt && item.supplementDeadline && item.supplementStartAt < item.supplementDeadline && now < item.supplementDeadline)) {
-      return "Cần có hồ sơ đã thẩm định lần đầu với lịch bổ sung còn hiệu lực";
-    }
+    if (["SUPPLEMENT", "FINAL_REVIEW"].includes(target) && evaluations.some((item) => item.status === "DRAFT" || (!item.firstReviewedAt && item.status !== "FINALIZED"))) return "Cần hoàn tất thẩm định lần đầu cho mọi hồ sơ";
+    if (target === "SUPPLEMENT" && !evaluations.some((item) => this.pending(item))) return "Không có hồ sơ chờ mở bổ sung; hãy chuyển sang Thẩm định cuối";
+    if (target === "FINAL_REVIEW" && evaluations.some((item) => this.pending(item))) return "Còn hồ sơ chờ mở bổ sung; cần mở giai đoạn Bổ sung trước";
     if (target === "FINAL_REVIEW") {
-      if (evaluations.some((item) => item.status === "DRAFT" || (!item.firstReviewedAt && item.status !== "FINALIZED"))) return "Cần hoàn tất thẩm định lần đầu cho mọi hồ sơ";
       if (evaluations.some((item) => item.status === "SUPPLEMENT_REQUESTED" && (!item.supplementDeadline || now < item.supplementDeadline))) return "Còn hồ sơ đang trong vòng bổ sung chưa kết thúc";
     }
     if (target === "CLOSED" && evaluations.some((item) => item.status !== "FINALIZED" || !item.finalizedAt || !item.finalizedById
       || item.finalScore === null || item.finalPercent === null || !item.finalRating)) return "Chỉ được đóng kỳ khi mọi hồ sơ đã chốt đủ kết quả";
     return null;
+  }
+
+  private pending(item: Evaluation & { criterionScores?: { needsSupplement: boolean }[] }) {
+    return item.status === "PENDING_REVIEW" && Boolean(item.firstReviewedAt) && !item.supplementRequestedAt && Boolean(item.criterionScores?.some((score) => score.needsSupplement));
   }
 
   /** Tạo lỗi 404 tiếng Việt, không trả chi tiết Prisma cho mã kỳ không tồn tại */

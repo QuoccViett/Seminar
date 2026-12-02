@@ -195,10 +195,10 @@ test("VC15 báo cáo, quyền, scope, tệp và phục hồi trên HTTP/PostgreS
 
     await t.test("biên 85 phần trăm và 85,01 phần trăm dùng đúng nhãn chính thức", async () => {
       // Hai hồ sơ cùng kỳ có điểm gần nhau, chốt qua API thật để không tự gán finalRating trong fixture
-      await h.firstReview(third.evaluationId);
+      assert.ok((await h.prisma.evaluation.findUniqueOrThrow({ where: { id: third.evaluationId } })).firstReviewedAt);
+      assert.equal((await h.request("POST", `evaluation-periods/${sample.periodId}/transition-phase`, h.adminToken, { phase: "FINAL_REVIEW" })).status, 200);
       assert.equal((await h.request("POST", `admin/evaluations/${second.evaluationId}/accept-all`, h.adminToken, {})).status, 200);
       assert.equal((await h.request("PUT", `admin/evaluations/${second.evaluationId}/scores/${sample.leaf1}/review`, h.adminToken, { adminScore: 50.26, adminComment: "Đối chiếu ranh giới xếp loại" })).status, 200);
-      await h.prisma.evaluationPeriod.update({ where: { id: sample.periodId }, data: { phase: "FINAL_REVIEW" } });
       for (const row of [second, third]) assert.equal((await h.request("POST", `admin/evaluations/${row.evaluationId}/finalize`, h.adminToken, {})).status, 200);
       const final = await create("XLSX");
       const sheet = (await readReportExcel((await download(final)).bytes)).getWorksheet("Tổng hợp")!;
