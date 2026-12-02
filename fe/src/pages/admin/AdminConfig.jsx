@@ -488,7 +488,6 @@ export default function AdminConfig() {
         </Row>
         <Space>
           <Button htmlType="submit" disabled={!currentPeriodId || periodsList.find((period) => period.id === currentPeriodId)?.publishedAt}>Lưu ngưỡng</Button>
-          <Text type="secondary">Mặc định: Xuất sắc &gt; 85%; Tốt từ 65% đến 85%; Khá từ 50% đến dưới 65%; Trung bình dưới 50%. Khóa sau công bố.</Text>
         </Space>
       </Form>
     </div>
