@@ -51,7 +51,7 @@ export default function UnitLayout() {
   };
 
   return <Layout className={styles.layoutContainer}>
-    <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={260} collapsedWidth={64} className={styles.sider}>
+    <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
       <div className={styles.siderHeader}>
         {!collapsed && <span className={styles.logoText}><span>Hệ Thống Đánh Giá</span><span>Xếp Loại</span></span>}
         <button aria-label={collapsed ? "Mở menu đơn vị" : "Thu gọn menu đơn vị"} aria-expanded={!collapsed} aria-controls="workspace-menu" className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>

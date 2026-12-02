@@ -34,7 +34,7 @@ export class EvaluationsController {
   @ApiQuery({ name: "sortOrder", required: false, type: String, enum: ["asc", "desc"], example: "desc" })
   @ApiQuery({ name: "periodId", required: false, type: String, format: "uuid" })
   @ApiQuery({ name: "status", required: false, type: String, enum: ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"] })
-  @ApiQuery({ name: "reviewQueue", required: false, enum: ["FIRST_REVIEW", "SUPPLEMENT_REVIEW"], description: "Lối tắt công việc ADMIN, không thay đổi trạng thái hồ sơ" })
+  @ApiQuery({ name: "reviewQueue", required: false, enum: ["FIRST_REVIEW", "PENDING_SUPPLEMENT", "SUPPLEMENT_REVIEW"], description: "Lối tắt công việc ADMIN, không thay đổi trạng thái hồ sơ" })
   list(@Query() query: EvaluationQueryDto, @GetCurrentUser() user: CurrentUser) { return this.service.list(query, user); }
 
   /** Tạo bù idempotent, trả 200 cho cả lần đầu và retry để không ngụ ý tạo bản trùng */

@@ -23,8 +23,8 @@ test("ma trận HTTP quyền thẩm định, validation, IDOR và projection ri�
   for (const phase of ["SETUP", "SELF_EVAL", "FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW", "CLOSED"]) {
     await h.prisma.evaluationPeriod.update({ where: { id: s.periodId }, data: { phase } });
     for (const status of ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"]) {
-      await h.prisma.evaluation.update({ where: { id: r.evaluationId }, data: { status, supplementRequestedAt: new Date(), supplementStartAt: new Date(Date.now() - 1000), supplementDeadline: new Date(Date.now() + 3600000), finalizedAt: new Date(), finalizedById: h.adminId, finalScore: 0, finalPercent: 0, finalRating: "FAIL" } });
-      const allowed = ["FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW"].includes(phase) && ["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(status);
+      await h.prisma.evaluation.update({ where: { id: r.evaluationId }, data: { status, firstReviewedAt: new Date(), supplementRequestedAt: new Date(), supplementStartAt: new Date(Date.now() - 1000), supplementDeadline: new Date(Date.now() + 3600000), finalizedAt: new Date(), finalizedById: h.adminId, finalScore: 0, finalPercent: 0, finalRating: "FAIL" } });
+      const allowed = phase === "FIRST_REVIEW" && status === "PENDING_REVIEW" || phase === "FINAL_REVIEW" && ["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(status);
       const result = await h.request("PUT", `${path}/scores/${s.leaf1}/review`, h.adminToken, { adminScore: 49, adminComment: "Minh chứng chưa đầy đủ" });
       assert.equal(result.status, allowed ? 200 : 403, `${phase}/${status}`);
       assert.equal((await h.request("PUT", `${path}/scores/${s.leaf1}/review`, r.token, { adminScore: 49, adminComment: "Không có quyền" })).status, 403);
@@ -42,38 +42,41 @@ test("ma trận HTTP quyền thẩm định, validation, IDOR và projection ri�
   assert.equal(JSON.stringify((await h.request("GET", `evaluations/${r.evaluationId}`, r.token)).body).includes("adminComment"), false);
 });
 
-/** Thử lỗi audit trong transaction yêu cầu để chứng minh baseline, phase và outbox cùng rollback
- * Hai request cùng payload sau đó chỉ tạo một vòng, payload khác bị chặn thay vì kéo dài lịch
+/** Lưu chờ mở không gửi UNIT; kích hoạt chung rollback khi audit lỗi.
+ * Hai lệnh chuyển cạnh tranh chỉ có một lệnh thành công, không tạo lịch hoặc thông báo trùng.
  */
-test("yêu cầu bổ sung nguyên tử, cạnh tranh, một vòng và lịch thứ Sáu", async () => {
+test("lưu chờ mở rồi kích hoạt lịch chung nguyên tử, từ chối lịch cũ và lệnh cạnh tranh", async () => {
   const s = await h.scenario(2); const r = s.records[0]; const path = `admin/evaluations/${r.evaluationId}`;
   await h.firstReview(r.evaluationId);
-  const start = h.futureWeekday(6);
-  const body = { supplementStartAt: start, supplementDeadline: new Date(Date.parse(start) + 90 * 60000).toISOString(), items: [{ criterionId: s.leaf1, note: "Bổ sung báo cáo riêng mục A" }] };
+  const body = { items: [{ criterionId: s.leaf1, note: "Bổ sung báo cáo riêng mục A" }] };
+  assert.equal((await h.request("POST", `${path}/supplement-request`, h.adminToken, body)).status, 200);
+  assert.equal((await h.prisma.evaluation.findUniqueOrThrow({ where: { id: r.evaluationId } })).supplementRequestedAt, null);
+  assert.equal(await h.prisma.evaluationFeedback.count({ where: { evaluationId: r.evaluationId } }), 0);
+  assert.equal(await h.prisma.notification.count({ where: { refId: r.evaluationId, type: "SUPPLEMENT_REQUESTED" } }), 0);
+  const queued = await h.request("GET", `evaluations?periodId=${s.periodId}&reviewQueue=PENDING_SUPPLEMENT`, h.adminToken);
+  assert.deepEqual(queued.body.items.map((item) => item.id), [r.evaluationId]);
+  const phasePath = `evaluation-periods/${s.periodId}/transition-phase`;
+  const schedule = { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6) };
+  assert.equal((await h.request("POST", phasePath, h.adminToken, schedule)).status, 400);
+  await h.firstReview(s.records[1].evaluationId);
+  assert.equal((await h.request("POST", phasePath, h.adminToken, { phase: "FINAL_REVIEW" })).status, 400);
+  assert.equal((await h.request("POST", phasePath, h.adminToken, { ...schedule, supplementStartAt: new Date(Date.now() - 1000).toISOString() })).status, 400);
   const originalAudit = h.audit.record.bind(h.audit);
-  h.audit.record = async (input, tx) => { if (input.action === "SUPPLEMENT_REQUEST") throw new Error("Lỗi audit được chủ động tạo để kiểm rollback"); return originalAudit(input, tx); };
-  try { assert.equal((await h.request("POST", `${path}/supplement-request`, h.adminToken, body)).status, 500); }
+  h.audit.record = async (input, tx) => { if (input.action === "SUPPLEMENT_REQUEST") throw new Error("Lỗi audit kiểm rollback kích hoạt"); return originalAudit(input, tx); };
+  try { assert.equal((await h.request("POST", phasePath, h.adminToken, schedule)).status, 500); }
   finally { h.audit.record = originalAudit; }
   assert.equal((await h.prisma.evaluationPeriod.findUniqueOrThrow({ where: { id: s.periodId } })).phase, "FIRST_REVIEW");
   assert.equal((await h.prisma.evaluation.findUniqueOrThrow({ where: { id: r.evaluationId } })).supplementRequestedAt, null);
-  assert.equal(await h.prisma.criterionScore.count({ where: { evaluationId: r.evaluationId, needsSupplement: true } }), 0);
   assert.equal(await h.prisma.evaluationFeedback.count({ where: { evaluationId: r.evaluationId } }), 0);
-  assert.equal(await h.prisma.notification.count({ where: { refId: r.evaluationId, type: "SUPPLEMENT_REQUESTED" } }), 0);
-  const race = await Promise.all([h.request("POST", `${path}/supplement-request`, h.adminToken, body), h.request("POST", `${path}/supplement-request`, h.adminToken, body)]);
-  assert.deepEqual(race.map((item) => item.status), [200, 200]);
-  assert.equal(race[0].body.supplementDeadline, race[1].body.supplementDeadline);
-  assert.equal(race[0].body.supplementDeadline, body.supplementDeadline);
-  assert.equal((await h.prisma.evaluationPeriod.findUniqueOrThrow({ where: { id: s.periodId } })).phase, "SUPPLEMENT");
+  const race = await Promise.all([h.request("POST", phasePath, h.adminToken, schedule), h.request("POST", phasePath, h.adminToken, schedule)]);
+  assert.deepEqual(race.map((item) => item.status).sort(), [200, 400]);
+  const saved = await h.prisma.evaluation.findUniqueOrThrow({ where: { id: r.evaluationId } });
+  assert.equal(saved.supplementDeadline!.getTime() - saved.supplementStartAt!.getTime(), 48 * 3600000);
   assert.equal(await h.prisma.statusHistory.count({ where: { evaluationId: r.evaluationId, toStatus: "SUPPLEMENT_REQUESTED" } }), 1);
   assert.equal(await h.prisma.evaluationFeedback.count({ where: { evaluationId: r.evaluationId, type: "SUPPLEMENT_REQUEST" } }), 1);
-  const notice = await h.prisma.notification.findFirstOrThrow({ where: { refId: r.evaluationId, type: "SUPPLEMENT_REQUESTED", userId: r.userId }, include: { deliveries: true } });
-  assert.equal(notice.deliveries.some((item) => item.channel === "ZALO_ZNS"), false);
-  assert.ok(notice.deliveries.length > 0);
-  assert.equal((await h.request("POST", `${path}/supplement-request`, h.adminToken, { ...body, items: [{ criterionId: s.leaf2, note: "Vòng thứ hai" }] })).body.code, "SUPPLEMENT_ALREADY_REQUESTED");
+  assert.equal((await h.request("POST", `${path}/supplement-request`, h.adminToken, body)).status, 403);
   assert.equal((await h.request("POST", `evaluations/${r.evaluationId}/supplement-submit`, r.token, {})).status, 403);
-  assert.equal((await h.request("PUT", `evaluations/${r.evaluationId}/scores/${s.leaf1}/self`, r.token, { selfNote: "Chưa mở" })).status, 403);
-  // Phase SUPPLEMENT vẫn cho thẩm định hồ sơ khác đã sẵn sàng
-  assert.equal((await h.request("PUT", `admin/evaluations/${s.records[1].evaluationId}/scores/${s.leaf1}/review`, h.adminToken, { adminScore: 50 })).status, 200);
+  assert.equal((await h.request("PUT", `admin/evaluations/${s.records[1].evaluationId}/scores/${s.leaf1}/review`, h.adminToken, { adminScore: 50 })).status, 403);
 });
 
 /** Kiểm nội dung cuối khác baseline qua điểm, diễn giải và file/link xác nhận thật
@@ -203,9 +206,9 @@ test("race chờ khóa qua deadline giữa lưu, nộp và scheduler", async () 
 /** Kiểm đồ thị thật khi một hồ sơ đang bổ sung và hồ sơ khác đã sẵn sàng
  * Đóng kỳ bị chặn tới khi mọi hồ sơ chốt, expiry được đồng bộ trong chuyển phase không tự chốt
  */
-test("phase SUPPLEMENT vẫn thẩm định hồ sơ sẵn sàng và CLOSED đợi mọi kết quả", async () => {
+test("phase SUPPLEMENT khóa thẩm định và CLOSED đợi mọi kết quả", async () => {
   const s = await h.scenario(2); const [one, two] = s.records;
-  await h.supplement(s); await h.firstReview(two.evaluationId);
+  await h.supplement(s);
   assert.equal((await h.request("POST", `evaluation-periods/${s.periodId}/transition-phase`, h.adminToken, { phase: "FINAL_REVIEW" })).status, 400);
   await h.prisma.evaluation.update({ where: { id: one.evaluationId }, data: { supplementDeadline: new Date(Date.now() - 1) } });
   assert.equal((await h.request("POST", `evaluation-periods/${s.periodId}/transition-phase`, h.adminToken, { phase: "FINAL_REVIEW" })).status, 200);

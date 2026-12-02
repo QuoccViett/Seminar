@@ -89,7 +89,7 @@ export default function AdminLayout() {
   return (
     <Layout className={styles.layoutContainer}>
       {/* SIDEBAR TRẮNG */}
-      <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={260} collapsedWidth={64} className={styles.sider}>
+      <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
         <div className={styles.siderHeader}>
           {!collapsed && <span className={styles.logoText}><span>Hệ Thống Đánh Giá</span><span>Xếp Loại</span></span>}
           <button aria-label={collapsed ? "Mở menu quản trị" : "Thu gọn menu quản trị"} aria-expanded={!collapsed} aria-controls="workspace-menu" className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>

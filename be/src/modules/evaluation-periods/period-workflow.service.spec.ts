@@ -10,6 +10,7 @@ import { DeadlineCalculator } from "../../common/services/deadline-calculator.js
 function fixture() {
   const clock = { now: () => new Date("2026-11-18T17:00:00Z") };
   const evaluation = {
+    id: "evaluation", unit: { name: "Đơn vị" }, criterionScores: [] as { needsSupplement: boolean; criterion: { code: string; name: string }; criterionId: string; supplementNote: string }[], supplementRequestedAt: null as Date | null,
     status: "PENDING_REVIEW", firstReviewedAt: null as Date | null,
     supplementStartAt: null as Date | null, supplementDeadline: null as Date | null,
     finalizedAt: null as Date | null, finalizedById: null as string | null,
@@ -53,10 +54,15 @@ test("giai đoạn cuối chờ thẩm định lần đầu và mọi vòng bổ
   assert.equal((await service.options("period")).options.some((item) => item.allowed), false);
   evaluation.firstReviewedAt = clock.now();
   assert.deepEqual((await service.options("period")).options.filter((item) => item.allowed).map((item) => item.phase), ["FINAL_REVIEW"]);
+  evaluation.criterionScores.push({ needsSupplement: true, criterionId: "criterion", criterion: { code: "1", name: "Tiêu chí" }, supplementNote: "Bổ sung minh chứng" });
+  const pending = await service.options("period");
+  assert.deepEqual(pending.options.filter((item) => item.allowed).map((item) => item.phase), ["SUPPLEMENT"]);
+  assert.equal(pending.pendingSupplements[0].criteria.length, 1);
   evaluation.status = "SUPPLEMENT_REQUESTED";
+  evaluation.supplementRequestedAt = clock.now();
   evaluation.supplementStartAt = new Date(clock.now().getTime() + 1);
   evaluation.supplementDeadline = new Date(clock.now().getTime() + 1000);
-  assert.deepEqual((await service.options("period")).options.filter((item) => item.allowed).map((item) => item.phase), ["SUPPLEMENT"]);
+  assert.equal((await service.options("period")).options.some((item) => item.allowed), false);
   period.phase = "SUPPLEMENT";
   assert.equal((await service.options("period")).options.some((item) => item.allowed), false);
   evaluation.supplementDeadline = clock.now();
@@ -86,4 +92,41 @@ test("preview lịch bổ sung tùy chọn trả hai mốc UTC", () => {
   assert.equal(result.supplementDeadline, "2026-11-22T01:15:00.000Z");
   assert.equal(result.policy, "ADMIN_DEFINED");
   assert.throws(() => service.previewSupplement("2026-11-21T08:00:00Z", "2026-11-21T08:00:00Z"));
+});
+
+test("mở bổ sung kiểm lịch chung sau khóa và kích hoạt toàn bộ danh sách cùng hạn", async () => {
+  const { clock } = fixture();
+  const now = clock.now();
+  const period = { id: "period", name: "Kỳ", phase: "FIRST_REVIEW", publishedAt: now, selfEvalStart: new Date(+now - 1000), selfEvalDeadline: now, supplementHours: 48 };
+  const rows = ["a", "b"].map((id) => ({ id, unitId: id, status: "PENDING_REVIEW", firstReviewedAt: now, supplementRequestedAt: null, criterionScores: [{ id: `score-${id}`, criterionId: id, needsSupplement: true, supplementNote: `Hướng dẫn ${id}`, selfScore: null, selfNote: null, adminScore: null, adminComment: null, reviewedAt: now, reviewedById: "admin", evidences: [], criterion: { code: id, name: id } }] }));
+  const writes: Array<{ where: { id: string }; data: Record<string, unknown> }> = [];
+  const notifications: unknown[] = []; const feedback: string[] = [];
+  const tx = {
+    $queryRaw: async () => [],
+    evaluationPeriod: { findUnique: async () => period, update: async ({ data }: { data: object }) => ({ ...period, ...data }) },
+    evaluation: { findMany: async () => rows, update: async (args: typeof writes[number]) => { writes.push(args); } },
+    criterionScore: { update: async () => {} },
+    statusHistory: { create: async () => {} },
+    evaluationFeedback: { create: async ({ data }: { data: { content: string } }) => { feedback.push(data.content); } },
+    user: { findMany: async () => [{ id: "unit-user" }] },
+  };
+  const prisma = { $transaction: async (callback: (value: typeof tx) => unknown) => callback(tx) };
+  const service = new PeriodWorkflowService(prisma as never, { record: async () => {} } as never, clock as never, new DeadlineCalculator(clock as never), { notifyUser: async (_tx: unknown, value: unknown) => { notifications.push(value); }, enqueueMany: async () => {} } as never, { databaseNow: async () => now } as never);
+  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", new Date(+now - 1).toISOString()), /quá khứ/);
+  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin"));
+  assert.equal(writes.length, 0);
+  rows[1].firstReviewedAt = null as never;
+  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", now.toISOString()), /mọi hồ sơ/);
+  assert.equal(writes.length, 0);
+  rows[1].firstReviewedAt = now;
+  const result = await service.transition("period", "SUPPLEMENT", "admin", now.toISOString());
+  assert.equal(result.phase, "SUPPLEMENT");
+  assert.deepEqual(writes.map((item) => item.where.id), ["a", "b"]);
+  for (const item of writes) {
+    assert.equal(item.data.status, "SUPPLEMENT_REQUESTED");
+    assert.equal(+(item.data.supplementStartAt as Date), +now);
+    assert.equal(+(item.data.supplementDeadline as Date), +now + 48 * 3_600_000);
+  }
+  assert.deepEqual(feedback, ["Mã a - Hướng dẫn a", "Mã b - Hướng dẫn b"]);
+  assert.equal(notifications.length, 2);
 });

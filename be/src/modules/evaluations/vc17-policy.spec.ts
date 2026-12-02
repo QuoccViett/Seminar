@@ -13,7 +13,7 @@ test("VC17 ma trận policy 864 tổ hợp không mở lại quyền tại biên
   const start = new Date("2026-11-20T00:00:00Z"); const deadline = new Date("2026-11-20T17:00:00Z");
   const instants = [new Date(+start - 1), start, new Date("2026-11-20T16:59:00Z"), new Date(+deadline - 1), deadline, new Date(+deadline + 1)];
   const initial = new Set(["SETUP/DRAFT", "SELF_EVAL/DRAFT"]);
-  const supplement = new Set(["FIRST_REVIEW/SUPPLEMENT_REQUESTED", "SUPPLEMENT/SUPPLEMENT_REQUESTED"]);
+  const supplement = new Set(["SUPPLEMENT/SUPPLEMENT_REQUESTED"]);
   let checked = 0;
   for (const phase of ["SETUP", "SELF_EVAL", "FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW", "CLOSED"]) {
     for (const status of ["DRAFT", "PENDING_REVIEW", "SUPPLEMENT_REQUESTED", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED", "FINALIZED"]) {

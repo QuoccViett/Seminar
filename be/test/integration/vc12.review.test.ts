@@ -87,15 +87,15 @@ test("VC12 kiểm quyền, lý do, accept-all, hoàn tất và chốt cạnh tra
     // Chọn cuối tuần tương lai với cửa sổ 90 phút do Admin quyết định
     let start = new Date(Date.now() + 86400000);
     while (new Date(+start + 7 * 3600000).getUTCDay() !== 6) start = new Date(+start + 86400000);
-    const requestBody = { supplementStartAt: start.toISOString(), supplementDeadline: new Date(+start + 90 * 60000).toISOString(), items: [{ criterionId: leaf1, note: "Bổ sung báo cáo" }] };
-    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, { ...requestBody, supplementDeadline: start.toISOString() })).status, 400);
-    const supplement = await request("POST", `${path}/supplement-request`, adminToken, requestBody);
-    assert.equal(supplement.status, 200, JSON.stringify(supplement.body));
-    assert.equal(supplement.body.supplementDeadline, requestBody.supplementDeadline);
-    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, { ...requestBody, supplementDeadline: new Date(+start + 91 * 60000).toISOString() })).status, 409);
-    const retried = await request("POST", `${path}/supplement-request`, adminToken, requestBody);
-    assert.equal(retried.body.supplementDeadline, supplement.body.supplementDeadline);
-    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, { ...requestBody, supplementStartAt: new Date(+start + 604800000).toISOString() })).status, 409);
+    const requestBody = { items: [{ criterionId: leaf1, note: "Bổ sung báo cáo" }] };
+    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, { ...requestBody, supplementStartAt: start.toISOString() })).status, 400);
+    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, requestBody)).status, 200);
+    assert.equal((await prisma.evaluation.findUniqueOrThrow({ where: { id: evaluationId } })).supplementRequestedAt, null);
+    assert.equal((await request("POST", `admin/evaluations/${batchEvaluationId}/accept-all`, adminToken, {})).status, 200);
+    assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: start.toISOString() })).status, 200);
+    const snapshot = await prisma.evaluation.findUniqueOrThrow({ where: { id: evaluationId } });
+    assert.equal(snapshot.supplementDeadline!.getTime() - snapshot.supplementStartAt!.getTime(), 48 * 3600000);
+    assert.equal((await request("POST", `${path}/supplement-request`, adminToken, requestBody)).status, 403);
     assert.equal(await prisma.evaluationFeedback.count({ where: { evaluationId, type: "SUPPLEMENT_REQUEST" } }), 1);
     assert.equal((await request("POST", `evaluations/${evaluationId}/supplement-submit`, unitToken, {})).status, 403);
     await prisma.evaluation.update({ where: { id: evaluationId }, data: { supplementStartAt: new Date(Date.now() - 60000), supplementDeadline: new Date(Date.now() + 3600000) } });
@@ -104,8 +104,10 @@ test("VC12 kiểm quyền, lý do, accept-all, hoàn tất và chốt cạnh tra
     assert.equal((await request("PUT", `evaluations/${evaluationId}/scores/${leaf1}/self`, unitToken, { selfNote: "Báo cáo đã được bổ sung" })).status, 200);
     assert.equal((await prisma.criterionScore.findUniqueOrThrow({ where: { evaluationId_criterionId: { evaluationId, criterionId: leaf1 } } })).adminScore, null);
     assert.equal((await request("POST", `evaluations/${evaluationId}/supplement-submit`, unitToken, {})).status, 200);
+    assert.equal((await request("PUT", `${path}/scores/${leaf1}/review`, adminToken, { adminScore: 40, adminComment: "Thiếu minh chứng" })).status, 403);
+    assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, adminToken, { phase: "FINAL_REVIEW" })).status, 200);
+    assert.equal((await request("POST", `${path}/finalize`, adminToken, {})).status, 422);
     assert.equal((await request("PUT", `${path}/scores/${leaf1}/review`, adminToken, { adminScore: 40, adminComment: "Thiếu minh chứng" })).status, 200);
-    await prisma.evaluationPeriod.update({ where: { id: periodId }, data: { phase: "FINAL_REVIEW" } });
     const preview = await request("POST", "admin/evaluations/finalize-preview", adminToken, { evaluationIds: [evaluationId] });
     assert.equal(preview.status, 200, JSON.stringify(preview.body));
     assert.equal(((preview.body.results as { data: { score: number; canFinalize: boolean } }[])[0]).data.score, 75);

@@ -30,6 +30,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
+test("Chờ mở bổ sung dùng bộ đếm từ server và lọc đúng nhóm hồ sơ", async () => {
+  evaluations.listEvaluations.mockResolvedValue({ items: [record], total: 1, reviewQueueCounts: { firstReview: 0, pendingSupplement: 3, supplementReview: 0 } });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Chờ mở bổ sung (3)" }));
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ reviewQueue: "PENDING_SUPPLEMENT", page: 1 })));
+  fireEvent.click(screen.getByRole("button", { name: "Chờ mở bổ sung (3)" }));
+  await waitFor(() => expect(evaluations.listEvaluations).toHaveBeenLastCalledWith(expect.objectContaining({ reviewQueue: undefined, page: 1 })));
+});
+
 test.each(["SETUP", "SELF_EVAL", "FIRST_REVIEW", "SUPPLEMENT", "CLOSED"])("khóa chọn và nút chốt phía trên khi kỳ ở %s", async (phase) => {
   evaluations.listEvaluations.mockResolvedValue({ items: [{ ...record, period: { ...record.period, phase }, permissions: { canFinalize: false } }], total: 1 });
   mount();

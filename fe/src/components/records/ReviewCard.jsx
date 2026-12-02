@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ratingLabel, systemMessage } from "../../services/displayLabels";
-import { Alert, Button, Card, Checkbox, DatePicker, Input, InputNumber, Modal, Space, Table, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Input, InputNumber, Modal, Space, Table, Typography } from "antd";
 import { acceptAllScores, completeFirstReview, requestSupplement, reviewScores } from "../../services/evaluationService";
-import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { statusLabels, tableRows, vietnamTime } from "./SelfEvaluationCard";
 import EvidencePanel from "./EvidencePanel";
 import { useRecordDrafts } from "../../contexts/WorkspaceContext";
@@ -18,12 +17,18 @@ const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_RE
  */
 export default function ReviewCard({ record, summary, ratingThresholds = [], disconnected, onReload, onBusyChange, onDirtyChange, onFinalize }) {
   const [drafts, setDrafts] = useRecordDrafts(`review:${record.id}`); const [states, setStates] = useState({});
-  const [selected, setSelected] = useState([]); const [notes, setNotes] = useState({});
-  const [start, setStart] = useState(null); const [end, setEnd] = useState(null); const [schedule, setSchedule] = useState(null);
+  const leaves = (items) => items.flatMap((item) => item.children?.length ? leaves(item.children) : [item]);
+  const savedItems = leaves(record.criteria).filter((item) => item.needsSupplement).map((item) => ({ criterionId: item.criterionId, note: item.supplementNote ?? "" }));
+  const [supplementDraft, setSupplementDraft] = useState(null);
+  const items = supplementDraft ?? savedItems;
+  const selected = items.map((item) => item.criterionId);
+  const notes = Object.fromEntries(items.map((item) => [item.criterionId, item.note]));
+  const supplementDirty = supplementDraft !== null && JSON.stringify(supplementDraft) !== JSON.stringify(savedItems);
   const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(null);
   const busyRef = useRef(false);
   const permissions = record.permissions ?? {};
-  const dirty = Object.keys(drafts).length > 0;
+  const scoreDirty = Object.keys(drafts).length > 0;
+  const dirty = scoreDirty || supplementDirty;
   const selfTotal = totalPoints(record.criteria);
   const adminTotal = totalPoints(record.criteria, drafts, "adminScore");
   useEffect(() => { onDirtyChange?.(record.id, dirty); }, [record.id, dirty, onDirtyChange]);
@@ -77,23 +82,15 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
     finally { finish(); }
   }
 
-  /** Xem lịch do backend tính từ giờ Việt Nam, đổi ngày chọn sẽ xóa preview cũ
-   * Lưu mốc backend đã xác nhận để lệnh yêu cầu không tự tính lại deadline trên FE
-   */
-  async function previewSchedule() {
-    if (!start || !end || !begin()) return;
-    try { setSchedule(await evaluationPeriodService.previewSupplementSchedule(`${start.format("YYYY-MM-DDTHH:mm:ss")}+07:00`, `${end.format("YYYY-MM-DDTHH:mm:ss")}+07:00`)); }
-    catch (failure) { setNotice({ type: "error", text: failure.message || "Không thể xem lịch bổ sung" }); }
-    finally { finish(); }
-  }
-
-  /** Tạo một vòng từ các checkbox và ghi chú riêng, chỉ gửi sau khi đã xem lịch backend
-   * Không suy ra lựa chọn từ việc gõ ghi chú, mỗi mục chọn bắt buộc có yêu cầu không trắng
-   */
+  /** Lưu hướng dẫn chờ mở; không đặt lịch hoặc gửi yêu cầu tới UNIT tại hồ sơ này. */
   async function supplement() {
-    if (!schedule || !selected.length) return;
-    const body = { supplementStartAt: schedule.supplementStartAt, supplementDeadline: schedule.supplementDeadline, items: selected.map((criterionId) => ({ criterionId, note: notes[criterionId] ?? "" })) };
-    await execute(() => requestSupplement(record.id, body), "Đã gửi yêu cầu bổ sung theo lịch đã chọn");
+    if (!begin()) return;
+    try {
+      await requestSupplement(record.id, { items });
+      await onReload(); setSupplementDraft(null);
+      setNotice({ type: "success", text: "Đã lưu yêu cầu chờ mở bổ sung. Lịch chung được thiết lập khi chuyển giai đoạn kỳ." });
+    } catch (failure) { setNotice({ type: "error", text: failure.message || "Không thể lưu yêu cầu chờ mở" }); }
+    finally { finish(); }
   }
 
   const disabled = busy || disconnected;
@@ -109,8 +106,8 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
     { title: "Bình luận / Ý kiến thẩm định", width: 330, render: (_, row) => row.children?.length ? null : <Space orientation="vertical" size={12} style={{ width: "100%" }}>
       <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} aria-label={`Lý do thẩm định ${row.code}`} maxLength={5000} placeholder="Ghi lý do khi thay đổi điểm, ví dụ: Trừ 2 điểm do thiếu kế hoạch quý 3" value={drafts[row.criterionId] ? drafts[row.criterionId].adminComment : row.adminComment ?? ""} disabled={disabled || !permissions.canReview} onChange={(event) => change(row, "adminComment", event.target.value)} />
       <Button disabled={disabled || !permissions.canReview} onClick={() => save(row)}>Lưu tiêu chí {row.code}</Button><Typography.Text role="status">{states[row.criterionId]}</Typography.Text>
-      <Checkbox aria-label={`Chọn bổ sung ${row.code}`} checked={selected.includes(row.criterionId)} disabled={disabled || !permissions.canRequestSupplement || dirty} onChange={(event) => setSelected((current) => event.target.checked ? [...current, row.criterionId] : current.filter((id) => id !== row.criterionId))}>Yêu cầu bổ sung</Checkbox>
-      {selected.includes(row.criterionId) && <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} aria-label={`Yêu cầu bổ sung ${row.code}`} disabled={disabled || !permissions.canRequestSupplement} maxLength={5000} value={notes[row.criterionId] ?? ""} onChange={(event) => setNotes((current) => ({ ...current, [row.criterionId]: event.target.value }))} />}
+      <Checkbox aria-label={`Chọn bổ sung ${row.code}`} checked={selected.includes(row.criterionId)} disabled={disabled || !permissions.canRequestSupplement || scoreDirty} onChange={(event) => setSupplementDraft(event.target.checked ? [...items, { criterionId: row.criterionId, note: "" }] : items.filter((item) => item.criterionId !== row.criterionId))}>Yêu cầu bổ sung</Checkbox>
+      {selected.includes(row.criterionId) && <Input.TextArea autoSize={{ minRows: 3, maxRows: 8 }} aria-label={`Yêu cầu bổ sung ${row.code}`} disabled={disabled || !permissions.canRequestSupplement} maxLength={5000} value={notes[row.criterionId] ?? ""} onChange={(event) => setSupplementDraft(items.map((item) => item.criterionId === row.criterionId ? { ...item, note: event.target.value } : item))} />}
     </Space> },
   ];
 
@@ -123,10 +120,12 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
       {record.finalResult && <Alert type="success" title={`Đã chốt: ${record.finalResult.score} điểm · ${record.finalResult.percent}% · ${ratingLabel(record.finalResult.rating, record.finalResult.ratingLabel, ratingThresholds)}`} />}
       {disconnected && <Alert type="warning" title="Chưa tải lại được quyền từ máy chủ, vui lòng làm mới" />}
       <Table className="review-table" tableLayout="fixed" rowKey="criterionId" dataSource={tableRows(record.criteria)} columns={columns} pagination={false} expandable={{ indentSize: 12 }} defaultExpandAllRows scroll={{ x: 1200 }} summary={() => <Table.Summary.Row><Table.Summary.Cell index={0}><strong>Tổng điểm</strong></Table.Summary.Cell><Table.Summary.Cell index={1}><strong>{selfTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={2}><strong>{adminTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={3} /></Table.Summary.Row>} />
-      <div className="review-action-grid"><Button type="primary" loading={busy} disabled={disabled || !dirty || !permissions.canReview} onClick={() => save()}>Lưu tất cả thẩm định</Button><Button disabled={disabled || dirty || !permissions.canReview} onClick={() => confirm(() => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"), "Chấp nhận toàn bộ ô chưa duyệt?")}>Chấp nhận các ô chưa duyệt</Button><Button disabled={disabled || dirty || !permissions.canCompleteFirstReview} onClick={() => confirm(() => execute(() => completeFirstReview(record.id), "Đã hoàn tất thẩm định lần đầu"), "Hoàn tất thẩm định lần đầu?")}>Hoàn tất thẩm định lần đầu</Button><Button disabled={disabled || dirty || record.period.phase !== "FINAL_REVIEW" || !permissions.canFinalize} title={record.period.phase !== "FINAL_REVIEW" ? "Chỉ có thể xem trước và chốt khi kỳ ở giai đoạn thẩm định cuối" : undefined} onClick={() => onFinalize([record.id])}>Xem trước và chốt hồ sơ</Button></div>
+      <div className="review-action-grid"><Button type="primary" loading={busy} disabled={disabled || !dirty || !permissions.canReview} onClick={() => save()}>Lưu tất cả thẩm định</Button><Button disabled={disabled || dirty || !permissions.canReview} onClick={() => confirm(() => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"), "Chấp nhận toàn bộ ô chưa duyệt?")}>Chấp nhận các ô chưa duyệt</Button><Button disabled={disabled || dirty || !permissions.canCompleteFirstReview} onClick={() => confirm(() => execute(() => completeFirstReview(record.id), "Đã hoàn tất thẩm định lần đầu"), savedItems.length ? "Hoàn tất thẩm định lần đầu và đưa vào Chờ mở bổ sung?" : "Hoàn tất thẩm định lần đầu không có yêu cầu bổ sung?")}>Hoàn tất thẩm định lần đầu</Button><Button disabled={disabled || dirty || record.period.phase !== "FINAL_REVIEW" || !permissions.canFinalize} title={record.period.phase !== "FINAL_REVIEW" ? "Chỉ có thể xem trước và chốt khi kỳ ở giai đoạn thẩm định cuối" : undefined} onClick={() => onFinalize([record.id])}>Xem trước và chốt hồ sơ</Button></div>
       {dirty && <Typography.Text type="warning">Có nháp chưa lưu, cần xử lý trước khi hoàn tất lượt đầu, yêu cầu bổ sung hoặc chốt</Typography.Text>}
-      <div className="review-action-grid"><DatePicker aria-label="Ngày giờ mở bổ sung theo giờ Việt Nam" showTime format="DD/MM/YYYY HH:mm" placeholder="Giờ mở theo giờ Việt Nam" value={start} disabled={disabled || !permissions.canRequestSupplement || dirty} onChange={(value) => { setStart(value); setSchedule(null); }} /><DatePicker showTime={{ format: "HH:mm" }} format="DD/MM/YYYY HH:mm" aria-label="Ngày giờ kết thúc bổ sung" placeholder="Giờ kết thúc theo giờ Việt Nam" value={end} disabled={disabled || !permissions.canRequestSupplement || dirty} onChange={(value) => { setEnd(value); setSchedule(null); }} /><Button disabled={disabled || !start || !end || !permissions.canRequestSupplement || dirty} onClick={previewSchedule}>Xem trước lịch bổ sung</Button><Button disabled={disabled || !schedule || !permissions.canRequestSupplement || dirty || !selected.length || selected.some((id) => !notes[id]?.trim())} onClick={() => confirm(supplement, "Gửi yêu cầu bổ sung theo lịch đã xem?")}>Gửi yêu cầu bổ sung</Button></div>
-      {schedule && <Alert type="info" title={`Mở ${vietnamTime(schedule.supplementStartAt)}, ${schedule.displayUntil}`} description={schedule.notice} />}
+      {permissions.canRequestSupplement && <Space wrap size={16}>
+        <Button disabled={disabled || scoreDirty || !supplementDirty || items.some((item) => !item.note.trim())} onClick={supplement}>Lưu yêu cầu chờ mở bổ sung</Button>
+        <Typography.Text>{savedItems.length} tiêu chí đã lưu yêu cầu. Sau khi hoàn tất lượt đầu, hồ sơ có yêu cầu sẽ vào Chờ mở bổ sung.</Typography.Text>
+      </Space>}
       {notice && <Alert type={notice.type} showIcon title={notice.text} />}
     </Space>
   </Card>;

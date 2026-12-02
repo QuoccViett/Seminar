@@ -31,11 +31,11 @@ export function supplementChanged(score: Pick<CriterionScore, "selfScore" | "sel
 export function reviewPermissions(period: EvaluationPeriod, evaluation: Evaluation, now: Date) {
   const expired = evaluation.status === "SUPPLEMENT_REQUESTED" && evaluation.supplementDeadline !== null && now >= evaluation.supplementDeadline;
   const ready = ["PENDING_REVIEW", "SUPPLEMENT_SUBMITTED", "SUPPLEMENT_EXPIRED"].includes(evaluation.status) || expired;
-  const reviewPhase = ["FIRST_REVIEW", "SUPPLEMENT", "FINAL_REVIEW"].includes(period.phase);
+  const reviewPhase = period.phase === "FIRST_REVIEW" && evaluation.status === "PENDING_REVIEW" || period.phase === "FINAL_REVIEW" && Boolean(evaluation.firstReviewedAt);
   return {
     canReview: Boolean(period.publishedAt) && reviewPhase && ready,
-    canCompleteFirstReview: ["FIRST_REVIEW", "SUPPLEMENT"].includes(period.phase) && evaluation.status === "PENDING_REVIEW" && !evaluation.firstReviewedAt,
-    canRequestSupplement: ["FIRST_REVIEW", "SUPPLEMENT"].includes(period.phase) && evaluation.status === "PENDING_REVIEW" && Boolean(evaluation.firstReviewedAt) && !evaluation.supplementRequestedAt,
+    canCompleteFirstReview: period.phase === "FIRST_REVIEW" && evaluation.status === "PENDING_REVIEW" && !evaluation.firstReviewedAt,
+    canRequestSupplement: period.phase === "FIRST_REVIEW" && evaluation.status === "PENDING_REVIEW" && !evaluation.supplementRequestedAt,
     canFinalize: period.phase === "FINAL_REVIEW" && Boolean(evaluation.firstReviewedAt) && ready,
   };
 }

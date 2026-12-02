@@ -38,6 +38,7 @@ html, body, #root {
 .ant-layout { min-width: 0; }
 .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
 .ant-table-wrapper .ant-table-thead > tr > th {
+  text-align: center !important;
   background: var(--app-table-header) !important;
   color: var(--app-text);
 }
@@ -106,3 +107,11 @@ html, body, #root {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Căn cả cụm tiêu đề có sắp xếp/lọc, giữ nguyên cách căn nội dung các ô dữ liệu. */
+.ant-table-thead .ant-table-column-sorters { justify-content: center; }
+.ant-table-thead .ant-table-column-title { flex: none; }
+.ant-table-thead .ant-table-column-sorter { margin-inline-start: 8px; }
+.ant-table-thead .ant-table-filter-column { justify-content: center; gap: 8px; }
+
+.report-create-card .ant-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }

@@ -78,7 +78,7 @@ export class EvaluationPeriodsController {
   @HttpCode(200)
   @ApiOperation({ summary: "[ADMIN] Chuyển giai đoạn kỳ đánh giá khi đáp ứng các điều kiện nghiệp vụ" })
   transition(@Param("id", ParseUUIDPipe) id: string, @Body() dto: TransitionPhaseDto, @GetCurrentUser() user: CurrentUser) {
-    return this.workflow.transition(id, dto.phase, user.id);
+    return this.workflow.transition(id, dto.phase, user.id, dto.supplementStartAt);
   }
 
   @Get()

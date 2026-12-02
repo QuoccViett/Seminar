@@ -9,7 +9,7 @@ export const evaluationPeriodService = {
   /** Yêu cầu chuyển tới một giai đoạn cụ thể và nhận kết quả đã commit
    * Backend kiểm đồ thị, giờ và hồ sơ, không cho FE tự cấp phase hoặc finalizedAt
    */
-  transitionPhase: (periodId, phase) => apiClient.post(`/evaluation-periods/${periodId}/transition-phase`, { phase }),
+  transitionPhase: (periodId, phase, schedule = {}) => apiClient.post(`/evaluation-periods/${periodId}/transition-phase`, { phase, ...schedule }),
 
   /** Kiểm hai mốc bổ sung tự chọn có offset rõ ràng
    * Không tạo yêu cầu, hạn hiển thị do backend trả và không cộng supplementHours trên FE

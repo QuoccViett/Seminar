@@ -23,11 +23,12 @@
 
 .logoText {
   color: var(--app-text);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: normal;
   min-width: 0;
-  line-height: 1.4;
+  line-height: 26px;
+  justify-content: center;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -35,6 +36,8 @@
   text-align: center;
   white-space: nowrap;
 }
+
+.logoText > span { white-space: nowrap; }
 
 .collapseBtn:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 

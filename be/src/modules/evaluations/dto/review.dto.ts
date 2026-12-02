@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from "class-validator";
-import { PreviewSupplementScheduleDto } from "../../evaluation-periods/dto/preview-supplement-schedule.dto.js";
 
 /** Nhận điểm và lý do cho một lá, không nhận danh tính hoặc trạng thái từ client
  * Service kiểm giới hạn tối đa và lý do sau khi khóa snapshot hồ sơ
@@ -33,13 +32,12 @@ export class SupplementItemDto {
   note!: string;
 }
 
-/** Nhận lịch có múi giờ cùng danh sách lá, không cho lặp hoặc gửi danh sách rỗng
- * Hai mốc Admin chọn được service kiểm lại, giữ snapshot khi retry
+/** Nhận danh sách tiêu chí chờ mở, không nhận lịch riêng cho từng hồ sơ.
+ * Danh sách rỗng bỏ đánh dấu đã lưu; service kiểm phase và quyền sở hữu từng lá.
  */
-export class SupplementRequestDto extends PreviewSupplementScheduleDto {
-  @ApiProperty({ type: [SupplementItemDto], minItems: 1, maxItems: 100 })
+export class SupplementRequestDto {
+  @ApiProperty({ type: [SupplementItemDto], minItems: 0, maxItems: 100 })
   @IsArray({ message: "Danh sách tiêu chí phải là mảng" })
-  @ArrayMinSize(1, { message: "Cần chọn ít nhất một tiêu chí bổ sung" })
   @ArrayMaxSize(100, { message: "Mỗi yêu cầu chỉ được chọn tối đa 100 tiêu chí" })
   @ArrayUnique((item: SupplementItemDto) => item?.criterionId, { message: "Không được lặp tiêu chí trong yêu cầu bổ sung" })
   @ValidateNested({ each: true, message: "Thông tin từng tiêu chí bổ sung không hợp lệ" })

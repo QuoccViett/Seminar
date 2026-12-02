@@ -7,6 +7,8 @@ import { AUTHORIZED_ROLES } from "../../common/decorators/roles.decorator.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
 import { EvaluationsController } from "./evaluations.controller.js";
 import { BatchSelfScoreDto, EvaluationQueryDto, SelfScoreDto, SubmitEvaluationDto } from "./dto/evaluation.dto.js";
+import { SupplementRequestDto } from "./dto/review.dto.js";
+import { TransitionPhaseDto } from "../evaluation-periods/dto/transition-phase.dto.js";
 
 /** Dùng pipe sản phẩm để kiểm kiểu và whitelist thật, không chỉ gọi class-validator đơn lẻ
  * Chỉ UUID/field ổn định được truyền vào lỗi, không đưa target/value có nội dung người dùng ra API
@@ -16,9 +18,18 @@ async function validate(type: new () => object, body: unknown) {
 }
 
 test("DTO nhóm công việc độc lập với trạng thái hồ sơ", async () => {
-  for (const reviewQueue of ["FIRST_REVIEW", "SUPPLEMENT_REVIEW"]) await validate(EvaluationQueryDto, { reviewQueue });
+  for (const reviewQueue of ["FIRST_REVIEW", "PENDING_SUPPLEMENT", "SUPPLEMENT_REVIEW"]) await validate(EvaluationQueryDto, { reviewQueue });
   await assert.rejects(validate(EvaluationQueryDto, { reviewQueue: "SUPPLEMENT_REQUESTED" }));
   await assert.rejects(validate(EvaluationQueryDto, { status: "FIRST_REVIEW" }));
+});
+
+test("lịch chỉ được gửi ở lệnh chuyển kỳ, yêu cầu chờ mở cho phép bỏ toàn bộ đánh dấu", async () => {
+  await validate(SupplementRequestDto, { items: [] });
+  const items = [{ criterionId: randomUUID(), note: "Bổ sung minh chứng" }];
+  await validate(SupplementRequestDto, { items });
+  await assert.rejects(validate(SupplementRequestDto, { items, supplementStartAt: "2099-01-01T00:00:00Z" }));
+  await validate(TransitionPhaseDto, { phase: "SUPPLEMENT", supplementStartAt: "2099-01-01T00:00:00+07:00" });
+  await assert.rejects(validate(TransitionPhaseDto, { phase: "SUPPLEMENT", supplementStartAt: "2099-01-01T00:00:00" }));
 });
 
 /** Kiểm DTO đơn chấp nhận xóa null/điểm 0, từ chối số âm/chuỗi/độ chính xác và trường Admin */

@@ -16,8 +16,8 @@ export default function SecurityPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
-  if (user?.mfaAvailable === false) return <div className={styles.container}><Card className={styles.card}>
-    <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
+  if (user?.mfaAvailable === false) return <div className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
+    <Typography.Title level={3} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
     <Alert type="info" showIcon title="Xác thực hai bước đang tạm tắt" description="Bạn có thể đăng nhập bằng tên đăng nhập và mật khẩu." />
     <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Quay lại</Button>
   </Card></div>;
@@ -29,15 +29,15 @@ export default function SecurityPage() {
     finally { setBusy(false); }
   };
   const enabled = user?.mfaEnabled && !codes && !setup;
-  return <div className={styles.container}><Card className={styles.card}>
-    <Typography.Title level={3}>Xác thực hai bước</Typography.Title>
+  return <div className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
+    <Typography.Title level={3} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
     {error && <Alert type="error" showIcon title={error} className={securityStyles.error} />}
-    {codes ? <Space orientation="vertical" style={{ width: "100%" }}>
+    {codes ? <Space className={securityStyles.steps} orientation="vertical" style={{ width: "100%" }}>
       <Alert type="success" showIcon title="Đã bật xác thực hai bước" description="Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này." />
       <pre role="region" tabIndex={0} aria-label="Mã khôi phục" className={securityStyles.recoveryCodes}>{codes.join("\n")}</pre>
       <Checkbox checked={saved} onChange={event => setSaved(event.target.checked)}>Tôi đã lưu mã khôi phục ở nơi an toàn</Checkbox>
       <Button type="primary" disabled={!saved} onClick={() => { setCodes(null); setSetup(null); logout(); }}>Đăng nhập lại</Button>
-    </Space> : enabled ? <Space orientation="vertical">
+    </Space> : enabled ? <Space className={securityStyles.steps} orientation="vertical">
       <Alert type="success" title="Tài khoản đã bật xác thực hai bước" />
       <Typography.Paragraph>Giữ ứng dụng xác thực và các mã khôi phục ở nơi riêng tư. Chính sách quản trị có thể yêu cầu luôn bật tính năng này.</Typography.Paragraph>
       <Form name="mfa-replace" onFinish={values => perform(async () => setSetup(await authService.mfaReplace(values.password, values.otp)))} layout="vertical">
@@ -51,7 +51,7 @@ export default function SecurityPage() {
         <Button htmlType="submit" danger loading={busy}>Tắt xác thực hai bước</Button>
       </Form>}
       <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Hủy</Button>
-    </Space> : <Space orientation="vertical" style={{ width: "100%" }}>
+    </Space> : <Space className={securityStyles.steps} orientation="vertical" style={{ width: "100%" }}>
       <Alert type="info" showIcon title={user?.mfaEnrollmentRequired ? "Tài khoản này cần bật xác thực hai bước để tiếp tục" : "Thêm lớp bảo vệ cho tài khoản"} description="Dùng ứng dụng xác thực hỗ trợ mã thay đổi mỗi 30 giây. Không chia sẻ mã QR hoặc khóa thiết lập với người khác." />
       {!setup ? <Form name="mfa-setup" layout="vertical" onFinish={values => perform(async () => setSetup(await authService.mfaSetup(values.password)))}>
         <Form.Item name="password" label="Xác nhận mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>

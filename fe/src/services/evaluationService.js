@@ -20,7 +20,7 @@ export const reviewScore = (id, criterionId, body) => apiClient.put(`/admin/eval
 export const acceptAllScores = (id) => apiClient.post(`/admin/evaluations/${id}/accept-all`, {});
 /** Hoàn tất lượt đầu sau khi server kiểm đủ các lá */
 export const completeFirstReview = (id) => apiClient.post(`/admin/evaluations/${id}/first-review-complete`, {});
-/** Yêu cầu bổ sung với lịch và ghi chú từng lá, server tính hạn */
+/** Lưu thay thế tiêu chí và hướng dẫn chờ mở; đặt lịch chung khi chuyển giai đoạn kỳ. */
 export const requestSupplement = (id, body) => apiClient.post(`/admin/evaluations/${id}/supplement-request`, body);
 /** Chốt kết quả chính thức sau khi server kiểm giai đoạn và trạng thái */
 export const finalizeEvaluation = (id) => apiClient.post(`/admin/evaluations/${id}/finalize`, {});

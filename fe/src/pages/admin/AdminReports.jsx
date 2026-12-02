@@ -103,8 +103,8 @@ export default function AdminReports() {
     <Typography.Title level={2}>Báo cáo Excel, PDF và Word</Typography.Title>
     {periodError && <Alert type="error" title={periodError} action={<Button onClick={() => setPeriodRetry((value) => value + 1)}>Thử tải lại kỳ</Button>} />}
     {!periodLoading && !periodError && !periods.length && <Empty description="Chưa có kỳ đánh giá" />}
-    <Card title="Tạo báo cáo">
-      <Space wrap>
+    <Card title="Tạo báo cáo" className="report-create-card">
+      <Space wrap size={[16, 16]}>
         <label htmlFor="report-period">Kỳ đánh giá</label><Select id="report-period" aria-label="Kỳ đánh giá" style={{ minWidth: 260 }} value={periodId} loading={periodLoading} disabled={creating || periodLoading} options={periods.map((item) => ({ value: item.id, label: `${item.name} (${item.year})` }))} onChange={(id) => { setPeriodId(id); setPage(1); setNotice(""); setOperationError(""); }} />
         <label htmlFor="report-type">Loại báo cáo</label><Select id="report-type" aria-label="Loại báo cáo" style={{ minWidth: 270 }} value={reportType} disabled={creating} options={typeOptions} onChange={setReportType} />
         <label htmlFor="report-format">Định dạng</label><Select id="report-format" aria-label="Định dạng" style={{ width: 130 }} value={reportType === "SUMMARY_ALL_UNITS" ? "XLSX" : format} disabled={creating} options={(reportType === "SUMMARY_ALL_UNITS" ? ["XLSX"] : ["PDF", "DOCX"]).map((value) => ({ value, label: value === "DOCX" ? "Word" : value }))} onChange={setFormat} />

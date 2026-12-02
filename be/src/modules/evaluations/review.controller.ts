@@ -14,7 +14,6 @@ import { evaluationDetailSchema } from "./evaluation-openapi.js";
 @ApiBearerAuth("access-token")
 @ApiResponse({ status: 400, description: "Dữ liệu gửi lên hoặc UUID không hợp lệ" })
 @ApiResponse({ status: 403, description: "Không có quyền hoặc hồ sơ đang khóa thẩm định" })
-@ApiResponse({ status: 409, description: "Hồ sơ đã có vòng bổ sung với nội dung khác" })
 @ApiResponse({ status: 422, description: "Điểm hoặc hồ sơ chưa đáp ứng quy tắc nghiệp vụ" })
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles("ADMIN")
@@ -75,13 +74,13 @@ export class ReviewController {
     return this.service.finalize(id, user);
   }
 
-  /** Nhận một lịch mở và ghi chú riêng từng lá để tạo duy nhất một vòng bổ sung
-   * Service tính hạn sau khóa và dùng snapshot đã lưu cho lần gọi lại
+  /** Lưu hoặc bỏ tiêu chí và hướng dẫn chờ mở trong lượt thẩm định đầu.
+   * Kích hoạt và đặt lịch chung qua lệnh chuyển giai đoạn của kỳ.
    */
   @Post(":evaluationId/supplement-request")
   @HttpCode(200)
   @ApiBody({ type: SupplementRequestDto })
-  @ApiOperation({ summary: "[ADMIN] Yêu cầu đơn vị bổ sung các tiêu chí được chọn theo lịch đã xem trước" })
+  @ApiOperation({ summary: "[ADMIN] Lưu các tiêu chí và hướng dẫn chờ mở bổ sung" })
   requestSupplement(@Param("evaluationId", new ParseUUIDPipe({ version: "4" })) id: string, @Body() body: SupplementRequestDto, @GetCurrentUser() user: CurrentUser) {
     return this.service.requestSupplement(id, body, user);
   }
