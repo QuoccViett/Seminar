@@ -53,13 +53,9 @@ html, body, #root {
 .phase-transition-options .ant-select-item-option:not(.ant-select-item-option-disabled):is(:hover, .ant-select-item-option-active) { background: var(--app-selected); color: var(--app-primary-hover); }
 .phase-transition-options .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { background: var(--app-selected); color: var(--app-primary); font-weight: 600; }
 .phase-transition-options .ant-select-item-option-disabled { color: var(--app-muted); background: var(--app-neutral); cursor: not-allowed; }
-.phase-current-label, .phase-option-content { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .phase-current-label { color: var(--app-primary); font-weight: 600; }
-.phase-option-content > span:first-child { min-width: 0; white-space: normal; }
-.phase-option-badge { flex-shrink: 0; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; line-height: 1.6; white-space: nowrap; }
-.phase-transition-options .phase-option-available .phase-option-badge { color: var(--app-success); background: var(--app-success-bg); }
+.phase-option-content { white-space: normal; }
 .phase-transition-options .ant-select-item-option.phase-option-current { color: var(--app-primary); background: var(--app-selected); font-weight: 600; box-shadow: inset 3px 0 0 var(--app-primary); }
-.phase-option-current .phase-option-badge, .phase-current-label .phase-option-badge { color: var(--app-primary); background: var(--app-surface); }
 .review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: top; }
 .review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .review-table .ant-input-number { width: 140px; }

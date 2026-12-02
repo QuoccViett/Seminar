@@ -20,17 +20,15 @@ export default function PeriodPhaseSelect({ phase, options, value, disabled, onC
         label: PHASE_LABELS[item.phase] ?? item.phase,
         disabled: current || !item.allowed,
         current,
-        allowed: !current && item.allowed,
         className: current ? "phase-option-current" : item.allowed ? "phase-option-available" : "phase-option-locked",
         title: current ? "Giai đoạn hiện tại của kỳ đánh giá" : item.message,
       };
     })}
     labelRender={({ label, value: selected }) => selected === phase
-      ? <span className="phase-current-label">{label}<span className="phase-option-badge">Hiện tại</span></span>
+      ? <span className="phase-current-label">{label}</span>
       : label}
     optionRender={({ label, data }) => <div className="phase-option-content" aria-current={data.current ? "step" : undefined}>
       <span>{label}</span>
-      <span className="phase-option-badge">{data.current ? "Hiện tại" : data.allowed ? "Có thể chuyển" : "Đang khóa"}</span>
     </div>}
     onChange={onChange}
   />;
