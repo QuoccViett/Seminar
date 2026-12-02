@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { Layout, Menu, Avatar, Dropdown, Badge, Button, Breadcrumb } from "antd";
 import {
@@ -20,6 +20,7 @@ import { getUnreadCount } from "../services/notificationService";
 import { PERIOD_KEY } from "../services/periodSelection";
 import SessionNotice from "../components/common/SessionNotice";
 import { startVisiblePolling } from "../services/visiblePolling";
+import BackToTop from "../components/common/BackToTop";
 
 const { Header, Sider, Content } = Layout;
 
@@ -29,6 +30,7 @@ const { Header, Sider, Content } = Layout;
 export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const contentRef = useRef(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -129,13 +131,14 @@ export default function AdminLayout() {
         </Header>
 
         {/* CONTENT */}
-        <Content className={styles.content}>
+        <Content ref={contentRef} className={styles.content}>
           <div className={styles.innerContent}>
              <SessionNotice />
              <Breadcrumb items={[{ title: "Quản trị" }, { title: currentTitle }]} style={{ marginBottom: 16 }} />
              <Outlet />
           </div>
         </Content>
+        <BackToTop targetRef={contentRef} />
 
       </Layout>
     </Layout>
