@@ -30,12 +30,12 @@ export default function DashboardLeaderboardTab({ rows, error, onRetry, periodId
     <Table rowKey="evaluationId" dataSource={filtered} scroll={{ x: 1000 }} locale={{ emptyText: error && !rows.length ? "Dữ liệu chưa tải được" : "Không có đơn vị phù hợp" }} pagination={{ current: Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))), pageSize, pageSizeOptions: [10, 20, 50], showSizeChanger: true, onChange: (next, size) => { setPage(size !== pageSize ? 1 : next); setPageSize(size); }, showTotal: (total) => `${total} đơn vị` }} columns={[
       { title: "Thứ tự toàn kỳ", align: "center", width: 100, render: (_, row) => canRank(row) ? row.rank : "—" },
       { title: "Hạng điểm toàn kỳ", align: "center", width: 110, render: (_, row) => canRank(row) ? row.scoreRank : "—" },
-      { title: "Đơn vị", dataIndex: "unitName" },
-      { title: "Tự chấm", dataIndex: "selfTotal", align: "right", render: formatScore },
-      { title: "Điểm hiệu lực", dataIndex: "currentTotal", align: "right", render: formatScore },
-      { title: "Xếp loại", render: (_, row) => <Space wrap><RatingTag color={row.ratingLabel ? row.ratingColor : null}>{row.ratingLabel ? ratingLabel(row.finalRating ?? row.suggestedRating, row.ratingLabel) : "Chưa xếp loại"}</RatingTag>{!row.isFinal && canRank(row) && <Tag>Tạm tính</Tag>}</Space> },
-      { title: "Trạng thái", render: (_, row) => <EvaluationStatusTag status={row.status}>{statusLabels[row.status] ?? "Chưa xác định"}</EvaluationStatusTag> },
-      { title: "Hồ sơ", render: (_, row) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${row.evaluationId}`)}>Xem chi tiết</Button> },
+      { title: "Đơn vị", dataIndex: "unitName", align: "center" },
+      { title: "Tự chấm", dataIndex: "selfTotal", align: "center", render: formatScore },
+      { title: "Điểm hiệu lực", dataIndex: "currentTotal", align: "center", render: formatScore },
+      { title: "Xếp loại", align: "center", render: (_, row) => <Space wrap style={{ justifyContent: "center" }}><RatingTag color={row.ratingLabel ? row.ratingColor : null}>{row.ratingLabel ? ratingLabel(row.finalRating ?? row.suggestedRating, row.ratingLabel) : "Chưa xếp loại"}</RatingTag>{!row.isFinal && canRank(row) && <Tag>Tạm tính</Tag>}</Space> },
+      { title: "Trạng thái", align: "center", render: (_, row) => <EvaluationStatusTag status={row.status}>{statusLabels[row.status] ?? "Chưa xác định"}</EvaluationStatusTag> },
+      { title: "Hồ sơ", align: "center", render: (_, row) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${row.evaluationId}`)}>Xem chi tiết</Button> },
     ]} />
   </Card>;
 }

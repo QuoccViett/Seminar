@@ -22,9 +22,7 @@
   user-select: all;
 }
 
-.card, .title { text-align: center; }
-.steps { width: 100%; text-align: center; }
+.card { text-align: left; }
+.title { text-align: center; }
+.steps { width: 100%; text-align: left; }
 .steps > :global(.ant-space-item) { width: 100%; }
-.card .steps :global(.ant-form-item-label) { text-align: center !important; }
-.steps :global(.ant-form-item-explain) { text-align: center; }
-.steps :global(.ant-alert) { text-align: center; }

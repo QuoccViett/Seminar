@@ -115,7 +115,7 @@ export default function AdminUsers() {
   }
 
   /** Mở form tạo hoặc sửa và nạp duy nhất các trường cho phép theo API contract
-   * Username không được sửa; role ADMIN không dùng unitId
+   * Username, vai trò và đơn vị cố định sau khi tạo tài khoản
    */
   function openForm(user = null) {
     setEditing(user);
@@ -136,8 +136,6 @@ export default function AdminUsers() {
             fullName: values.fullName,
             email: values.email || null,
             phone: values.phone || null,
-            ...(values.role !== editing.role ? { role: values.role } : {}),
-            ...(values.role !== editing.role || values.unitId !== editing.unitId ? { unitId: values.role === "ADMIN" ? null : values.unitId } : {}),
           }
         : { ...values, unitId: values.role === "ADMIN" ? null : values.unitId, email: values.email || null, phone: values.phone || null };
       const result = editing ? await userService.updateUser(editing.id, payload) : await userService.createUser(payload);
@@ -407,8 +405,8 @@ export default function AdminUsers() {
         <Form.Item name="fullName" label="Họ và tên" rules={[{ required: true, message: "Vui lòng nhập họ và tên." }]}><Input /></Form.Item>
         <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}><Input /></Form.Item>
         <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}><Input /></Form.Item>
-        <Form.Item name="role" label="Vai trò" rules={[{ required: true, message: "Vui lòng chọn vai trò." }]}><Select options={[{ value: "ADMIN", label: "Quản trị viên" }, { value: "UNIT", label: "Đơn vị tự chấm" }]} /></Form.Item>
-        {role === "UNIT" && <Form.Item name="unitId" label="Đơn vị" rules={[{ required: true, message: "Vui lòng chọn đơn vị." }]}><Select showSearch filterOption={false} onSearch={loadUnits} options={units.map((unit) => ({ value: unit.id, label: `${unit.code} — ${unit.name}` }))} placeholder="Tìm và chọn đơn vị" /></Form.Item>}
+        <Form.Item name="role" label="Vai trò" rules={[{ required: true, message: "Vui lòng chọn vai trò." }]}><Select disabled={Boolean(editing)} options={[{ value: "ADMIN", label: "Quản trị viên" }, { value: "UNIT", label: "Đơn vị tự chấm" }]} /></Form.Item>
+        {role === "UNIT" && <Form.Item name="unitId" label="Đơn vị" rules={editing ? [] : [{ required: true, message: "Vui lòng chọn đơn vị." }]}><Select disabled={Boolean(editing)} showSearch filterOption={false} onSearch={loadUnits} options={units.map((unit) => ({ value: unit.id, label: `${unit.code} — ${unit.name}` }))} placeholder="Tìm và chọn đơn vị" /></Form.Item>}
       </Form>
     </Modal>
     {/* Khu vực này chỉ chọn file và gọi backend preview; sự kiện thả không tự ghi tài khoản */}

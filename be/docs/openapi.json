@@ -6942,19 +6942,6 @@
           "phone": {
             "type": "string",
             "nullable": true
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "ADMIN",
-              "UNIT"
-            ],
-            "description": "Chỉ ADMIN được đổi."
-          },
-          "unitId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Chỉ ADMIN được đổi."
           }
         }
       },

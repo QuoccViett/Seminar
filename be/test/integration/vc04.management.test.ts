@@ -96,7 +96,7 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     const unitToken = changed.body.accessToken as string;
     assert.equal((await request("GET", `units/${other.body.id}`, undefined, unitToken)).status, 404);
     assert.equal((await request("GET", `users/${userId}`, undefined, unitToken)).status, 200);
-    assert.equal((await request("PATCH", `users/${userId}`, { role: "ADMIN" }, unitToken)).status, 403);
+    assert.equal((await request("PATCH", `users/${userId}`, { role: "ADMIN" }, unitToken)).status, 400);
 
     // Khóa tài khoản phải làm access token cũ mất hiệu lực và lưu audit trong cùng nghiệp vụ
     const locked = await request("PATCH", `users/${userId}/status`, { isActive: false }, adminToken);
@@ -128,19 +128,17 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
     assert.equal((await request("GET", `users/${userId}`, undefined, afterResetChanged.body.accessToken)).status, 401);
     assert.ok(await prisma.auditLog.count({ where: { entity: "Unit", entityId: unitId, action: "UNIT_UPDATED" } }));
 
-    // Làm nóng quyền rồi đổi đơn vị/vai trò; request nghiệp vụ kế tiếp phải thấy version mới.
+    // Vai trò và đơn vị cố định sau khi tạo, kể cả khi ADMIN gửi PATCH trực tiếp.
     assert.equal((await request("PATCH", `units/${unitId}`, { isActive: true }, adminToken)).status, 200);
     const movedLogin = await request("POST", "auth/login", { username: created.body.username, password: afterResetPassword, force: true });
     assert.equal(movedLogin.status, 200);
     assert.equal((await request("GET", `users/${userId}`, undefined, movedLogin.body.accessToken)).status, 200);
-    assert.equal((await request("PATCH", `users/${userId}`, { unitId: other.body.id }, adminToken)).status, 200);
-    assert.equal((await request("GET", `users/${userId}`, undefined, movedLogin.body.accessToken)).status, 401);
-    const roleLogin = await request("POST", "auth/login", { username: created.body.username, password: afterResetPassword, force: true });
-    assert.equal(roleLogin.status, 200);
-    assert.equal((await request("GET", `users/${userId}`, undefined, roleLogin.body.accessToken)).status, 200);
-    assert.equal((await request("PATCH", `users/${userId}`, { role: "ADMIN", unitId: null }, adminToken)).status, 200);
-    assert.equal((await request("GET", `users/${userId}`, undefined, roleLogin.body.accessToken)).status, 401);
-    assert.equal((await request("PATCH", `users/${userId}`, { role: "UNIT", unitId }, adminToken)).status, 200);
+    assert.equal((await request("PATCH", `users/${userId}`, { unitId: other.body.id }, adminToken)).status, 400);
+    assert.equal((await request("PATCH", `users/${userId}`, { role: "ADMIN", unitId: null }, adminToken)).status, 400);
+    const unchanged = await request("GET", `users/${userId}`, undefined, movedLogin.body.accessToken);
+    assert.equal(unchanged.status, 200);
+    assert.equal(unchanged.body.role, "UNIT");
+    assert.equal(unchanged.body.unitId, unitId);
 
     // Hai ADMIN khóa chéo đồng thời phải để lại ít nhất một tài khoản quản trị hoạt động
     const second = await request("POST", "users", { username: `vc04-b-${suffix}`, fullName: "Quản trị thứ hai", role: "ADMIN" }, adminToken);
