@@ -38,16 +38,19 @@ html, body, #root {
 .ant-layout { min-width: 0; }
 .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
 /* Căn thống nhất cả tiêu đề, dữ liệu và tổng kết của mọi bảng, kể cả bảng trong modal. */
-.ant-table-wrapper .ant-table-cell {
+.ant-table-wrapper .ant-table-cell,
+.ant-descriptions-view :is(th, td, .ant-descriptions-item-label, .ant-descriptions-item-content) {
   text-align: center !important;
   vertical-align: middle;
 }
+.ant-descriptions-item-container { justify-content: center; }
+.ant-descriptions-item-container .ant-descriptions-item-content { flex: initial; }
 .ant-table-cell .ant-space-vertical { align-items: center; }
 .ant-table-cell .ant-space-vertical > .ant-space-item { width: 100%; }
 .ant-table-cell .ant-space-horizontal { justify-content: center; }
 .ant-table-cell :is(input, textarea, .ant-select-selection-item) { text-align: center; }
 .ant-table-wrapper .ant-table-cell .ant-input-number-input { text-align: center; }
-.ant-table-cell .ant-tag { margin-inline-end: 0; }
+:is(.ant-table-cell, .ant-descriptions-view) .ant-tag { margin-inline-end: 0; }
 .ant-table-cell .ant-tabs-nav-wrap { justify-content: center; }
 .ant-table-cell .note-content :is(ul, ol) { display: table; margin-inline: auto; }
 .ant-table-wrapper .ant-table-thead > tr > th {
