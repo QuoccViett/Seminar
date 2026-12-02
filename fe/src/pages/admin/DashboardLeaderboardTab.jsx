@@ -19,7 +19,6 @@ export default function DashboardLeaderboardTab({ rows, error, onRetry, periodId
   const filtered = rows.filter((row) => matchesName(row.unitName, search) && (!status || row.status === status) && (!rating || row.ratingLabel === rating));
   const canRank = (row) => row.hasScore !== false && row.currentTotal != null && row.status !== "DRAFT";
   return <Card title="Bảng xếp hạng theo điểm hiệu lực">
-    <Typography.Paragraph type="secondary">Điểm hiệu lực theo cách tính hiện hành: điểm thẩm định của ô đã duyệt, điểm tự chấm của ô chưa duyệt. Kết quả chưa chốt là tạm tính. Đồng điểm có cùng hạng điểm; thứ tự được ưu tiên theo thời gian nộp và thứ tự đơn vị.</Typography.Paragraph>
     <Typography.Paragraph>Tổng số: <strong>{rows.length}</strong> đơn vị. Tự động cập nhật mỗi 30 giây khi mở tab này.{updatedAt && <> Cập nhật thành công: <time dateTime={updatedAt.toISOString()}>{formatDate(updatedAt)}</time>.</>}</Typography.Paragraph>
     {error && <Alert type="error" showIcon title={error} action={<Button onClick={onRetry}>Thử lại</Button>} />}
     <Space wrap className={styles.toolbar}>

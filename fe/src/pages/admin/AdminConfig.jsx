@@ -123,7 +123,8 @@ export default function AdminConfig() {
     try {
       setLoadingCriteria(true);
       const res = await criteriaService.getCriteria(periodId);
-      setCriteriaList(Array.isArray(res) ? res : res.items || []);
+      const items = Array.isArray(res) ? res : res.items || [];
+      setCriteriaList(items.map((item) => ({ ...item, children: item.children?.length ? item.children : undefined })));
     } catch (error) {
       message.error(error.message || "Không thể tải danh sách tiêu chí");
     } finally {
@@ -404,7 +405,7 @@ export default function AdminConfig() {
           maxTotalScore: 300,
           selfEvalRange: null,
         }}
-        style={{ maxWidth: 1000 }}
+        style={{ width: "100%" }}
       >
         <Space align="center" style={{ marginBottom: 16 }}>
           <SettingOutlined style={{ color: "var(--app-primary)", fontSize: 18 }} />
@@ -412,12 +413,12 @@ export default function AdminConfig() {
         </Space>
         
         <Row gutter={32}>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             <Form.Item label="Tên kỳ thi đua" name="name" rules={[{ required: true, message: "Vui lòng nhập tên" }]}>
               <Input size="large" placeholder="VD: Thi đua công tác Đoàn năm 2026" />
             </Form.Item>
           </Col>
-          <Col span={12}>
+          <Col xs={24} md={12}>
             <Form.Item label="Năm thi đua" name="year" rules={[{ required: true, message: "Vui lòng nhập năm đánh giá" }]}>
               <InputNumber size="large" style={{ width: "100%" }} />
             </Form.Item>
@@ -432,7 +433,7 @@ export default function AdminConfig() {
         </Space>
 
         <Row gutter={32}>
-          <Col span={10}>
+          <Col xs={24} lg={14}>
             <Form.Item label="Thời gian mở/đóng tự chấm (giờ Việt Nam UTC+07:00)" name="selfEvalRange" rules={[{ validator: (_, range) => {
               const error = scheduleError(range);
               return error ? Promise.reject(new Error(error)) : Promise.resolve();
@@ -440,7 +441,7 @@ export default function AdminConfig() {
               <DatePicker.RangePicker showTime={{ format: "HH:mm" }} format="DD/MM/YYYY HH:mm" size="large" placeholder={["Ngày giờ mở", "Ngày giờ kết thúc"]} onKeyDown={keepPickerSelection} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
-          <Col span={14}>
+          <Col xs={24} lg={10}>
             <Form.Item label="Tổng điểm tối đa" name="maxTotalScore" rules={[{ required: true, message: "Vui lòng nhập tổng điểm tối đa" }]}>
               <InputNumber size="large" min={5} precision={2} disabled={!!currentPeriod?.publishedAt} style={{ width: "100%" }} />
             </Form.Item>
@@ -495,12 +496,12 @@ export default function AdminConfig() {
 
   // ================= GIAO DIỆN TAB 3: TIÊU CHÍ =================
   const criteriaColumns = [
-    { title: "Mã", dataIndex: "code", key: "code", width: 80, render: (text) => <strong>{text}</strong> },
+    { title: "Mã", dataIndex: "code", key: "code", width: 140, render: (text) => <strong className={styles.criterionCode}>{text}</strong> },
     { title: "Tên tiêu chí", dataIndex: "name", key: "name" },
-    { title: "Điểm tối đa", dataIndex: "maxScore", key: "maxScore", align: "center", render: (score) => <Tag color="blue">{score} điểm</Tag> },
-    { title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement", key: "evidenceRequirement" },
+    { title: "Điểm tối đa", dataIndex: "maxScore", key: "maxScore", width: 160, align: "center", render: (score) => <Tag color="blue">{score} điểm</Tag> },
+    { title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement", key: "evidenceRequirement", width: 260, render: (value) => value || <Text type="secondary">—</Text> },
     {
-      title: "Hành động", key: "action", align: "center", width: 120,
+      title: "Hành động", key: "action", align: "center", width: 160,
       render: (_, record) => (
         <Space size="small">
           <Button type="text" aria-label={`Sửa tiêu chí ${record.code}`} disabled={periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} icon={<EditOutlined style={{ color: "var(--app-primary)" }} />} onClick={() => { setSelectedCriterion(record); formCriteria.setFieldsValue(record); setIsCriteriaModalOpen(true); }} />
@@ -540,6 +541,8 @@ export default function AdminConfig() {
           dataSource={criteriaList} 
           rowKey="id"
           loading={loadingCriteria}
+          tableLayout="fixed"
+          scroll={{ x: 1000 }}
         />
       </div>
 
