@@ -55,6 +55,17 @@
 /* --- BỔ SUNG CHO BẢNG TIÊU CHÍ (TAB 2) --- */
 
 /* Làm đẹp phần Header của Bảng */
+.tableContainer :global(.ant-table-cell) {
+  padding: 16px 20px;
+  vertical-align: middle;
+}
+
+.criterionCode {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .tableContainer :global(.ant-table-thead > tr > th) {
   background-color: var(--app-table-header) !important;
   color: var(--app-text);

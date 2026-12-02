@@ -14,9 +14,9 @@ function ScoreDistributionChart({ buckets, validScoreCount }) {
   const step = Math.max(1, Math.ceil(Math.max(...buckets.map((bucket) => bucket.count), 1) / 4));
   return <figure className={styles.scoreChart} aria-label="Biểu đồ cột phổ điểm hồ sơ đã chốt">
     <figcaption className={styles.chartAxisTitle}>Số đơn vị</figcaption>
-    <div className={styles.chartViewport} tabIndex={0} role="region" aria-label="Phổ điểm, cuộn ngang để xem toàn bộ"><div className={styles.chartPlot}>
+    <div className={styles.chartViewport} tabIndex={0} role="region" aria-label="Phổ điểm, cuộn ngang để xem toàn bộ"><div className={styles.chartPlot} style={{ "--bucket-count": buckets.length }}>
       <div className={styles.chartTicks} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick}>{tick * step}</span>)}</div>
-      <div className={styles.chartColumns} style={{ "--bucket-count": buckets.length }}>
+      <div className={`${styles.chartColumns} ${styles.chartBucketGrid}`}>
         <div className={styles.chartGrid} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick} />)}</div>
         {buckets.map((bucket) => <div className={styles.chartColumn} key={bucket.key}>
           <Tooltip title={`${bucket.label}: ${bucket.count} đơn vị (${formatNumber(bucket.percent)}%)`}>
@@ -24,9 +24,9 @@ function ScoreDistributionChart({ buckets, validScoreCount }) {
               <div className={styles.chartBar} style={{ height: `${bucket.count / (step * 4) * 100}%` }}><strong className={styles.chartValue}>{bucket.count}</strong></div>
             </div>
           </Tooltip>
-          <div className={styles.chartLabel}>{bucket.label}</div>
         </div>)}
       </div>
+      <div className={`${styles.chartLabels} ${styles.chartBucketGrid}`}>{buckets.map((bucket) => <div key={bucket.key} className={styles.chartLabel}>{bucket.label}</div>)}</div>
     </div></div>
     <div className={styles.chartAxisCaption}>Tỷ lệ điểm trên tổng điểm của kỳ (%)</div>
   </figure>;
@@ -75,11 +75,10 @@ export default function DashboardAnalyticsTab({ distribution, deductions, errors
       </Card></Col>
       <Col xs={24} xl={12} className={styles.distributionColumn}><Card title="Tiêu chí có nhiều đơn vị bị trừ điểm nhất" className={styles.distributionCard}>
         {errors.deductions && <Alert type="error" showIcon title={errors.deductions} action={<Button onClick={onRetry}>Thử lại</Button>} />}
-        <Typography.Paragraph type="secondary">Đếm mỗi đơn vị một lần trên mỗi tiêu chí của hồ sơ đã chốt khi điểm thẩm định thấp hơn điểm tự chấm. Mẫu số là số đơn vị có đủ hai điểm hợp lệ tại tiêu chí đó.</Typography.Paragraph>
         {items.length > 10 && <Button className={styles.chartToggle} onClick={() => setShowAll((value) => !value)}>{showAll ? "Chỉ xem Top 10" : `Xem toàn bộ ${items.length} tiêu chí`}</Button>}
         {!visible.length ? <Empty description={errors.deductions ? "Dữ liệu chưa tải được" : "Chưa có điểm trừ ở hồ sơ đã chốt"} /> : <figure className={styles.deductionChart} aria-label="Biểu đồ số đơn vị bị trừ điểm theo tiêu chí">
           <figcaption>Tiêu chí — Số đơn vị bị trừ điểm</figcaption>
-          <div className={styles.deductionTicks} aria-hidden="true"><span>0</span><span>{maximum} đơn vị</span></div>
+          <div className={styles.deductionAxis} aria-hidden="true"><div className={styles.deductionTicks}><span>0</span><span>{maximum} đơn vị</span></div></div>
           {visible.map((item) => <Tooltip key={item.criterionId} title={`${item.code} — ${item.name}: ${item.unitsDeducted}/${item.eligibleUnits} đơn vị có đủ điểm (${formatNumber(item.percent)}%)`}>
             <div className={styles.deductionRow} tabIndex={0} role="img" aria-label={`${item.code} — ${item.name}: ${item.unitsDeducted}/${item.eligibleUnits} đơn vị (${formatNumber(item.percent)}%)`}>
               <span className={styles.deductionLabel}>{item.code} — {item.name}</span>

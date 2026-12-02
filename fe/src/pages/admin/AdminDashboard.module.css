@@ -15,8 +15,9 @@
 .dashboardContainer :global(.ant-card-head-title) { white-space: normal; overflow-wrap: anywhere; }
 .progressGroups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .deductionChart { margin: 0; }
-.deductionTicks { display: flex; justify-content: space-between; color: var(--app-muted); margin: 12px 36px 12px 0; }
-.deductionRow { display: grid; grid-template-columns: minmax(100px, 2fr) minmax(60px, 3fr) 28px; gap: 12px; align-items: center; margin-block: 16px; }
+.deductionAxis, .deductionRow { display: grid; grid-template-columns: minmax(100px, 2fr) minmax(60px, 3fr) 28px; gap: 12px; align-items: center; }
+.deductionTicks { grid-column: 2; display: flex; justify-content: space-between; color: var(--app-muted); margin-block: 12px; }
+.deductionRow { margin-block: 16px; }
 .deductionLabel { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .deductionTrack { height: 18px; background: var(--app-neutral); border-radius: 4px; }
 .deductionBar { display: block; height: 100%; background: var(--app-primary); border-radius: 4px; }
@@ -50,25 +51,27 @@
 .ratingRow :global(.ant-tag) { margin: 0; white-space: normal; }
 .ratingDescription { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ratingCount { flex-shrink: 0; text-align: right; }
-.scoreChart { margin: auto 0; width: 100%; }
+.scoreChart { margin: 16px 0 0; width: 100%; flex: 1; display: flex; flex-direction: column; min-height: 340px; }
 .chartAxisTitle { color: var(--app-text); margin-bottom: 24px; }
-.chartPlot { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
-.chartTicks { height: 220px; display: flex; flex-direction: column; justify-content: space-between; color: var(--app-muted); font-size: 14px; }
+.chartPlot { flex: 1; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) auto; }
+.chartTicks { display: flex; flex-direction: column; justify-content: space-between; color: var(--app-muted); font-size: 14px; }
 .chartTicks span { line-height: 0; text-align: right; padding-right: 8px; }
-.chartColumns { display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); position: relative; border-left: 1px solid var(--app-border); column-gap: 12px; padding-inline: 12px; }
-.chartGrid { position: absolute; inset: 0 0 auto; height: 220px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.chartBucketGrid { display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); column-gap: 12px; padding-inline: 12px; }
+.chartColumns { position: relative; border-left: 1px solid var(--app-border); }
+.chartGrid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
 .chartGrid span { border-top: 1px solid var(--app-border); }
 .chartColumn { min-width: 0; position: relative; }
-.chartBarTrack { height: 220px; display: flex; align-items: flex-end; justify-content: center; }
+.chartBarTrack { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
 .chartBar { width: 65%; max-width: 64px; position: relative; background: var(--app-primary); border-radius: 6px 6px 0 0; }
 .chartValue { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 4px; color: var(--app-text); }
 .chartLabel { padding-top: 12px; text-align: center; font-size: 14px; overflow-wrap: anywhere; }
+.chartLabels { grid-column: 2; border-left: 1px solid var(--app-border); }
 .chartAxisCaption { text-align: center; margin-top: 20px; color: var(--app-muted); font-size: 14px; }
 
 @media (max-width: 700px) {
   .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ratingRow { flex-wrap: wrap; gap: 8px; }
-  .chartColumns { column-gap: 8px; padding-inline: 8px; }
+  .chartBucketGrid { column-gap: 8px; padding-inline: 8px; }
 }
 
 .summaryContent {
@@ -162,6 +165,6 @@
   height: 100%;
 }
 
-.chartViewport { overflow-x: auto; padding-block: 8px; }
+.chartViewport { flex: 1; display: flex; overflow-x: auto; padding-block: 8px; }
 .chartPlot { min-width: 360px; }
 .chartValue { font-size: 16px; }

@@ -15,6 +15,21 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
+/* Giữ chữ do trình duyệt tự điền cùng cỡ với chữ nhập tay. */
+.card :global(.ant-input-affix-wrapper) {
+  font-size: 18px;
+}
+
+.card :global(input.ant-input) {
+  font: inherit;
+}
+
+.card :global(input.ant-input:-webkit-autofill)::first-line {
+  font-family: inherit;
+  font-size: 18px;
+  line-height: inherit;
+}
+
 .header {
   text-align: center;
   margin-bottom: 24px;
