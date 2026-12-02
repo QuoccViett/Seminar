@@ -1,24 +1,4 @@
-/* Palette chung cho ADMIN và UNIT, trạng thái luôn kèm nhãn hoặc biểu tượng */
-:root {
-  --app-primary: #3563a9;
-  --app-primary-hover: #2c528e;
-  --app-background: #f3f5f7;
-  --app-surface: #ffffff;
-  --app-section: #eaf0f7;
-  --app-selected: #d8e5f5;
-  --app-table-header: #e4e9ee;
-  --app-table-border: #cbd3de;
-  --app-border: #d5dce5;
-  --app-text: #253247;
-  --app-muted: #64748b;
-  --app-neutral: #f1f3f5;
-  --app-success: #2f7d50;
-  --app-success-bg: #eaf5ee;
-  --app-warning: #9a6700;
-  --app-warning-bg: #fff4da;
-  --app-error: #b33d3d;
-  --app-error-bg: #fcedec;
-}
+/* CSS variables được nạp từ palette trong theme.js trước khi render. */
 /* Reset CSS cơ bản để xóa khoảng trắng mặc định của trình duyệt */
 * {
   box-sizing: border-box;
@@ -27,60 +7,56 @@
 html, body, #root {
   margin: 0;
   padding: 0;
-  height: 100%;
-  overflow: hidden; /* Chặn thanh cuộn của toàn bộ trình duyệt */
+  min-height: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 15px;
+  font-size: 16px;
+  line-height: 1.55;
   color: var(--app-text);
+  background: var(--app-background);
 }
 
 /* Tùy chỉnh thanh cuộn toàn cục cho đẹp (giống các trang web hiện đại) */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--app-neutral);
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: var(--app-table-border);
+  background-color: var(--app-muted);
+  border: 2px solid var(--app-neutral);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--app-muted);
+  background-color: var(--app-primary-hover);
 }
 
 .ant-layout { min-width: 0; }
 .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
 .ant-table-wrapper .ant-table-thead > tr > th {
-  text-align: center;
   background: var(--app-table-header) !important;
   color: var(--app-text);
 }
-.ant-table-wrapper .ant-table-tbody > tr > td {
-  text-align: center !important;
-}
-button:focus-visible, a:focus-visible { outline: 3px solid var(--app-primary); outline-offset: 3px; }
 .ant-table-wrapper .ant-table-container { border: 1px solid var(--app-table-border); }
-.ant-tag { font-size: 13px; }
+.ant-tag { font-size: 14px; line-height: 1.55; white-space: normal; overflow-wrap: anywhere; }
 /* Nhịp giãn cách chung cho các khối lọc/thao tác và chi tiết thẩm định. */
 .records-page > .ant-space-item { min-width: 0; }
 .records-toolbar { padding-block: 4px; }
 .review-card .ant-card-body { padding: 28px; }
-.review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: middle; }
-.review-table .ant-table-tbody > tr > td { text-align: center !important; }
+.review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: top; }
 .review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .review-table .ant-input-number { width: 140px; }
-.review-table .ant-input-number-input { text-align: center; }
-.review-table .ant-space-vertical { width: 100%; align-items: center; }
+.review-table .ant-input-number-input { text-align: right; }
+.review-table .ant-space-vertical { width: 100%; align-items: flex-start; }
 .review-table .ant-space-vertical > .ant-space-item { width: 100%; }
-.review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; text-align: center; }
+.review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%; }
 .review-action-grid > .ant-btn, .review-action-grid > .ant-picker { width: 100%; min-width: 0; }
-.review-action-grid > .ant-btn { height: auto; min-height: 36px; white-space: normal; }
+.review-action-grid > .ant-btn { height: auto; min-height: 44px; white-space: normal; }
 @media (max-width: 1100px) { .review-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .review-action-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
@@ -96,7 +72,37 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--app-primary); o
 }
 
 /* Giữ chữ trạng thái đủ tương phản trên nền nhạt, không dựa riêng vào màu */
-:root .ant-tag.ant-tag-green, :root .ant-tag.ant-tag-success { color: var(--app-success); background: var(--app-success-bg); border-color: #c5dece; }
-:root .ant-tag.ant-tag-red, :root .ant-tag.ant-tag-error { color: var(--app-error); background: var(--app-error-bg); border-color: #eac8c8; }
-:root .ant-tag.ant-tag-orange, :root .ant-tag.ant-tag-gold, :root .ant-tag.ant-tag-warning { color: var(--app-warning); background: var(--app-warning-bg); border-color: #ead9aa; }
-:root .ant-tag.ant-tag-blue, :root .ant-tag.ant-tag-processing { color: var(--app-primary); background: var(--app-section); border-color: var(--app-selected); }
+:root .ant-tag.ant-tag-green, :root .ant-tag.ant-tag-success { color: var(--app-success) !important; background: var(--app-success-bg) !important; border-color: var(--app-success-border); }
+:root .ant-tag.ant-tag-red, :root .ant-tag.ant-tag-error { color: var(--app-error) !important; background: var(--app-error-bg) !important; border-color: var(--app-error-border); }
+:root .ant-tag.ant-tag-orange, :root .ant-tag.ant-tag-gold, :root .ant-tag.ant-tag-warning { color: var(--app-warning) !important; background: var(--app-warning-bg) !important; border-color: var(--app-warning-border); }
+:root .ant-tag.ant-tag-blue, :root .ant-tag.ant-tag-processing { color: var(--app-primary) !important; background: var(--app-section) !important; border-color: var(--app-selected); }
+
+/* Điều khiển rõ ràng, nội dung dài có thể xuống dòng khi phóng to. */
+* { scrollbar-width: auto; scrollbar-color: var(--app-muted) var(--app-neutral); }
+.ant-table-cell, .ant-typography { overflow-wrap: anywhere; }
+:is(button, a, input, textarea, select, [tabindex]):focus-visible { outline: 3px solid var(--app-primary); outline-offset: 2px; }
+:is(.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker):has(input:focus-visible) { outline: 3px solid var(--app-primary); outline-offset: 2px; }
+:is(.ant-input-affix-wrapper, .ant-input-number, .ant-select, .ant-picker) input:focus-visible { outline: none; }
+.ant-btn { height: auto; min-height: 44px; white-space: normal; }
+.ant-btn-sm { min-height: 40px; }
+.ant-btn-icon-only { min-width: 44px; }
+.ant-btn-icon-only.ant-btn-sm { min-width: 40px; }
+.ant-input-number { max-width: 100%; }
+.ant-input-number-input { text-align: right; }
+.ant-checkbox-wrapper, .ant-radio-wrapper { min-height: 40px; align-items: center; }
+.ant-card .ant-card-head { height: auto; }
+.ant-card .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 16px; padding-block: 12px; }
+.ant-card .ant-card-head-title { white-space: normal; overflow-wrap: anywhere; }
+.ant-card .ant-card-extra { margin-inline-start: 0; max-width: 100%; }
+.ant-statistic-content { overflow-wrap: anywhere; }
+:root .ant-typography code { font-size: 14px; }
+.unit-progress { display: grid; gap: 8px; }
+@media (max-width: 700px) {
+  .ant-alert { flex-wrap: wrap; row-gap: 12px; }
+  .ant-alert-content { min-width: 0; }
+  .ant-alert-actions { margin-inline-start: 0; }
+  .ant-form-inline { gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

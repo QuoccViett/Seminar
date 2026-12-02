@@ -26,7 +26,7 @@ function ScoreDistributionChart({ buckets, finalizedCount }) {
   const maximum = step * 4;
   return <figure className={styles.scoreChart} aria-label="Biểu đồ cột phổ điểm hồ sơ đã chốt">
     <figcaption className={styles.chartAxisTitle}>Số hồ sơ</figcaption>
-    <div className={styles.chartPlot}>
+    <div className={styles.chartViewport} tabIndex={0} role="region" aria-label="Phổ điểm, cuộn ngang để xem toàn bộ"><div className={styles.chartPlot}>
       <div className={styles.chartTicks} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick}>{tick * step}</span>)}</div>
       <div className={styles.chartColumns} style={{ "--bucket-count": buckets.length }}>
         <div className={styles.chartGrid} aria-hidden="true">{[4, 3, 2, 1, 0].map((tick) => <span key={tick} />)}</div>
@@ -37,6 +37,7 @@ function ScoreDistributionChart({ buckets, finalizedCount }) {
           <div className={styles.chartLabel}>{bucket.label}</div>
         </div>)}
       </div>
+    </div>
     </div>
     <div className={styles.chartAxisCaption}>Tỷ lệ điểm trên tổng điểm của kỳ (%)</div>
   </figure>;
@@ -68,9 +69,9 @@ function DeductionDetail({ periodId, criterionId, revision }) {
     {error && <Alert type="error" title={error} />}
     <PaginatedTable rowKey="evaluationId" loading={!data && !error} dataSource={data?.items ?? []} columns={[
       { title: "Đơn vị", dataIndex: "unitName" },
-      { title: "Tự chấm", dataIndex: "selfScore", render: formatNumber },
-      { title: "Thẩm định", dataIndex: "adminScore", render: formatNumber },
-      { title: "Điểm trừ", dataIndex: "pointsDeducted", render: formatNumber },
+      { title: "Tự chấm", dataIndex: "selfScore", align: "right", render: formatNumber },
+      { title: "Thẩm định", dataIndex: "adminScore", align: "right", render: formatNumber },
+      { title: "Điểm trừ", dataIndex: "pointsDeducted", align: "right", render: formatNumber },
       { title: "Hồ sơ", render: (_, item) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${item.evaluationId}`)}>Xem hồ sơ</Button> },
     ]} locale={{ emptyText: "Chưa có hồ sơ bị trừ điểm" }} />
   </>;
@@ -137,11 +138,11 @@ export default function AdminDashboard() {
 
   const overview = snapshot && snapshot.periodId === periodId ? snapshot.overview : null;
   const rankingColumns = [
-    { title: "Hạng", dataIndex: "rank", width: 80 },
-    { title: "Hạng điểm", dataIndex: "scoreRank", width: 100 },
+    { title: "Hạng", dataIndex: "rank", align: "center", width: 80 },
+    { title: "Hạng điểm", dataIndex: "scoreRank", align: "center", width: 100 },
     { title: "Đơn vị", dataIndex: "unitName" },
-    { title: "Tự chấm", dataIndex: "selfTotal", render: formatNumber },
-    { title: "Điểm hiệu lực", dataIndex: "currentTotal", render: formatNumber },
+    { title: "Tự chấm", dataIndex: "selfTotal", align: "right", render: formatNumber },
+    { title: "Điểm hiệu lực", dataIndex: "currentTotal", align: "right", render: formatNumber },
     { title: "Xếp loại", render: (_, row) => <Space><RatingTag color={row.ratingLabel ? row.ratingColor : null}>{row.ratingLabel ? ratingLabel(row.finalRating ?? row.suggestedRating, row.ratingLabel) : "Chưa xếp loại"}</RatingTag>{!row.isFinal && <Tag>Tạm tính</Tag>}</Space> },
     { title: "Trạng thái", dataIndex: "status", render: (value) => <EvaluationStatusTag status={value}>{statusLabels[value] ?? "Chưa xác định"}</EvaluationStatusTag> },
     { title: "Hồ sơ", render: (_, row) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${row.evaluationId}`)}>Xem chi tiết</Button> },
@@ -198,7 +199,7 @@ export default function AdminDashboard() {
           </div>)}</div>
         </Card></Col>
       </Row>
-      <Card title="Tiêu chí bị trừ điểm ở hồ sơ đã chốt" style={{ marginTop: 16 }}><PaginatedTable key={periodId} rowKey="criterionId" dataSource={snapshot.deductions.items} columns={[{ title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" }, { title: "Số đơn vị", dataIndex: "unitsDeducted" }, { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", render: formatNumber }]} expandable={{ expandedRowRender: (row) => <DeductionDetail periodId={periodId} criterionId={row.criterionId} revision={row} /> }} locale={{ emptyText: "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>
+      <Card title="Tiêu chí bị trừ điểm ở hồ sơ đã chốt" style={{ marginTop: 16 }}><PaginatedTable key={periodId} rowKey="criterionId" dataSource={snapshot.deductions.items} columns={[{ title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" }, { title: "Số đơn vị", dataIndex: "unitsDeducted", align: "right", }, { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", align: "right", render: formatNumber }]} expandable={{ expandedRowRender: (row) => <DeductionDetail periodId={periodId} criterionId={row.criterionId} revision={row} /> }} locale={{ emptyText: "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>
     </>}
   </div></ConfigProvider>;
 }

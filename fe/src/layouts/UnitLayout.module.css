@@ -13,7 +13,7 @@
 
 .siderHeader {
   height: 72px;
-  padding: 0 16px;
+  padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -33,8 +33,8 @@
 
 .collapseBtn {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -76,6 +76,7 @@
   color: var(--app-primary) !important;
   font-weight: 600;
   background: var(--app-selected) !important;
+  box-shadow: inset 3px 0 0 var(--app-primary);
 }
 
 .mainLayout {
@@ -85,12 +86,17 @@
 }
 
 .header {
-  height: 64px;
+  min-height: 64px;
+  height: auto;
+  flex-shrink: 0;
+  line-height: 1.55;
+  gap: 12px;
   padding: 0 24px;
+  padding-block: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
+  background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
@@ -115,13 +121,12 @@
 
 .userInfo span:last-child {
   max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .content {
-  height: calc(100dvh - 64px);
+  min-height: 0;
+  flex: 1;
   padding: 24px;
   overflow: auto;
   background: transparent;
@@ -130,17 +135,23 @@
 .innerContent {
   min-height: 100%;
   padding: 24px;
-  background: #fff;
+  background: var(--app-surface);
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
 @media (max-width: 700px) {
   .header { padding: 0 12px; }
-  .header > h4 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header > h4 { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .header .headerActions { flex-shrink: 0; flex-wrap: nowrap; gap: 8px; }
   .header .userInfo > span:not(:global(.ant-avatar)) { display: none; }
   .content { padding: 8px; }
   .innerContent { padding: 12px; }
   .userInfo span:last-child { max-width: 130px; }
 }
+
+.sider :global(.ant-menu-item:not(.ant-menu-item-selected):hover) { background: var(--app-table-header); color: var(--app-primary-hover); }
+.sider:global(.ant-layout-sider-collapsed) .siderHeader { justify-content: center; }
+.sider:global(.ant-layout-sider-collapsed) :global(.ant-menu-item) { padding-inline: 14px !important; margin: 4px 8px; width: calc(100% - 16px); }
+.sider:global(.ant-layout-sider-collapsed) :global(.ant-menu-item .anticon) { margin-right: 0 !important; }
+.userInfo { min-height: 44px; min-width: 44px; }

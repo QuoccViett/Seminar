@@ -4,7 +4,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 100vh;
+  min-height: 100dvh;
   background-color: var(--app-background);
 }
 
@@ -29,6 +29,8 @@
 }
 
 .securityIcon {
-  color: var(--ant-color-primary, #1677ff);
+  color: var(--app-primary);
   font-size: 36px;
 }
+
+@media (max-height: 700px) { .container { align-items: flex-start; } }

@@ -8,3 +8,16 @@
 .error {
   margin-bottom: 16px;
 }
+
+.recoveryCodes {
+  margin: 0;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--app-text);
+  background: var(--app-section);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  overflow-x: auto;
+  user-select: all;
+}

@@ -92,12 +92,12 @@ export default function AdminLayout() {
       <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={260} collapsedWidth={64} className={styles.sider}>
         <div className={styles.siderHeader}>
           {!collapsed && <span className={styles.logoText}>Hệ Thống Đánh Giá Xếp Loại</span>}
-          <button aria-label={collapsed ? "Mở menu quản trị" : "Thu gọn menu quản trị"} className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>
+          <button aria-label={collapsed ? "Mở menu quản trị" : "Thu gọn menu quản trị"} aria-expanded={!collapsed} aria-controls="workspace-menu" className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>
             {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
           </button>
         </div>
 
-        <Menu
+        <Menu id="workspace-menu"
           theme="light" 
           mode="inline"
           selectedKeys={[location.pathname]}
@@ -106,7 +106,7 @@ export default function AdminLayout() {
         />
       </Sider>
 
-      <Layout>
+      <Layout className={styles.mainLayout}>
         {/* HEADER TRẮNG */}
         <Header className={styles.header}>
           <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 600, color: "var(--app-text)" }}>

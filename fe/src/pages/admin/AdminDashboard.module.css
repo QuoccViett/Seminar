@@ -1,5 +1,5 @@
 .dashboardContainer {
-  animation: fadeIn 0.5s ease-in-out;
+  min-width: 0;
 }
 
 .summaryCard { height: 100%; }
@@ -23,8 +23,8 @@
 .ratingCount { flex-shrink: 0; text-align: right; }
 .scoreChart { margin: auto 0; width: 100%; }
 .chartAxisTitle { color: var(--app-text); margin-bottom: 24px; }
-.chartPlot { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
-.chartTicks { height: 220px; display: flex; flex-direction: column; justify-content: space-between; color: var(--app-muted); font-size: 12px; }
+.chartPlot { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
+.chartTicks { height: 220px; display: flex; flex-direction: column; justify-content: space-between; color: var(--app-muted); font-size: 14px; }
 .chartTicks span { line-height: 0; text-align: right; padding-right: 8px; }
 .chartColumns { display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); position: relative; border-left: 1px solid var(--app-border); column-gap: 12px; padding-inline: 12px; }
 .chartGrid { position: absolute; inset: 0 0 auto; height: 220px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
@@ -33,8 +33,8 @@
 .chartBarTrack { height: 220px; display: flex; align-items: flex-end; justify-content: center; }
 .chartBar { width: 65%; max-width: 64px; position: relative; background: var(--app-primary); border-radius: 6px 6px 0 0; }
 .chartValue { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 4px; color: var(--app-text); }
-.chartLabel { padding-top: 12px; text-align: center; font-size: 12px; overflow-wrap: anywhere; }
-.chartAxisCaption { text-align: center; margin-top: 20px; color: var(--app-muted); font-size: 12px; }
+.chartLabel { padding-top: 12px; text-align: center; font-size: 14px; overflow-wrap: anywhere; }
+.chartAxisCaption { text-align: center; margin-top: 20px; color: var(--app-muted); font-size: 14px; }
 
 @media (max-width: 700px) {
   .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -93,11 +93,11 @@
 .statCard {
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  transition: transform 0.3s, box-shadow 0.3s;
+
 }
 
 .statCard:hover {
-  transform: translateY(-4px);
+
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
@@ -123,7 +123,7 @@
 
 .progressText p {
   margin: 4px 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 /* Thẻ bảng xếp hạng */
@@ -133,8 +133,6 @@
   height: 100%;
 }
 
-/* Hiệu ứng mượt khi load trang */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.chartViewport { overflow-x: auto; padding-block: 8px; }
+.chartPlot { min-width: 360px; }
+.chartValue { font-size: 16px; }

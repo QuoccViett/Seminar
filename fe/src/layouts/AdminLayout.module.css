@@ -1,6 +1,6 @@
 
 .layoutContainer {
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--app-background);
 }
@@ -8,7 +8,7 @@
 .sider {
   background-color: var(--app-section) !important;
   border-right: 1px solid var(--app-border);
-  height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
 }
 
@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 16px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--app-border);
 }
 
@@ -39,13 +39,13 @@
   color: var(--app-primary);
   border: none;
   border-radius: 8px;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .collapseBtn:hover {
@@ -80,16 +80,22 @@
   background-color: var(--app-selected) !important;
   color: var(--app-primary) !important;
   font-weight: 600 !important;
+  box-shadow: inset 3px 0 0 var(--app-primary);
 }
 
 /* HEADER */
 .header {
-  background: #ffffff;
+  background: var(--app-surface);
   padding: 0 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 64px;
+  min-height: 64px;
+  height: auto;
+  flex-shrink: 0;
+  line-height: 1.55;
+  gap: 12px;
+  padding-block: 10px;
   border-bottom: 1px solid var(--app-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
@@ -115,12 +121,13 @@
   background: transparent;
   padding: 24px;
   overflow-y: auto;
-  height: calc(100vh - 64px); /* Trừ đi 64px của Header */
+  min-height: 0;
+  flex: 1;
 }
 
 .innerContent {
   min-width: 0;
-  background: #fff;
+  background: var(--app-surface);
   padding: 24px;
   border-radius: 12px;
   min-height: 100%;
@@ -132,7 +139,7 @@
   .content { padding: 8px; }
   .innerContent { padding: 12px; }
   .header { padding: 0 10px; }
-  .header > h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header > h2 { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .headerRight { flex-shrink: 0; gap: 8px; }
   .header .userInfo > span:not(:global(.ant-avatar)) { display: none; }
   .userInfo span:not(:global(.ant-avatar)) { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
@@ -148,3 +155,11 @@
   margin-right: 0 !important;
   font-size: 20px !important;
 }
+
+.sider :global(.ant-menu-item:not(.ant-menu-item-selected):hover) { background: var(--app-table-header); color: var(--app-primary-hover); }
+.sider:global(.ant-layout-sider-collapsed) .siderHeader { justify-content: center; }
+.sider:global(.ant-layout-sider-collapsed) :global(.ant-menu-item) { padding-inline: 14px !important; margin: 4px 8px; width: calc(100% - 16px); }
+.sider:global(.ant-layout-sider-collapsed) :global(.ant-menu-item .anticon) { margin-right: 0 !important; }
+.userInfo { min-height: 44px; min-width: 44px; }
+
+.mainLayout { min-width: 0; height: 100dvh; overflow: hidden; }
