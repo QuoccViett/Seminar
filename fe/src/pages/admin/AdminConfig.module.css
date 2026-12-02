@@ -1,5 +1,5 @@
 .pageContainer {
-  animation: fadeIn 0.4s ease-in-out;
+  min-width: 0;
 }
 
 .periodActions {
@@ -44,7 +44,7 @@
   padding: 0 32px;
   font-weight: 600;
   height: 44px;
-  box-shadow: 0 4px 10px rgba(53, 99, 169, 0.2);
+
   margin-top: 16px;
 }
 
@@ -66,9 +66,4 @@
 /* Tùy chỉnh khoảng cách trong Modal */
 .modalForm {
   margin-top: 20px;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
 }

@@ -7,7 +7,7 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 24px;
-  background-color: #fff;
+  background-color: var(--app-surface);
   padding: 12px 24px;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
@@ -15,7 +15,7 @@
 }
 
 .tableContainer {
-  background-color: #fff;
+  background-color: var(--app-surface);
   border-radius: 12px;
   padding: 24px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);

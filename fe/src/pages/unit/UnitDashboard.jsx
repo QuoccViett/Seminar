@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { displayLabel, ratingLabel } from "../../services/displayLabels";
-import { Alert, Button, Card, Col, Empty, Progress, Row, Select, Space, Statistic, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, Empty, Progress, Row, Select, Space, Statistic, Typography } from "antd";
+import RatingTag from "../../components/common/RatingTag";
 import { useNavigate } from "react-router-dom";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { getEvaluation, getScoreSummary, listEvaluations } from "../../services/evaluationService";
@@ -110,7 +111,7 @@ export default function UnitDashboard() {
           <Col xs={24} sm={12} lg={8}><Statistic title="Tổng điểm tự chấm" value={summary ? summary.selfTotal : "—"} suffix={summary ? `/ ${summary.maxTotalScore}` : undefined} /></Col>
           <Col xs={24} sm={12} lg={8}><Statistic title="Xếp loại hiện tại" value={record.finalResult ? ratingLabel(record.finalResult.rating, finalRatingLabel, snapshot.thresholds) : ratingLabel(summary?.suggestedRating, summary?.ratingLabel)} /></Col>
         </Row>
-        {Number.isFinite(progress) && <Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} format={() => `${summary.scoredCount}/${summary.leafCount} tiêu chí · ${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%`} style={{ marginTop: 20 }} />}
+        {Number.isFinite(progress) && <div className="unit-progress" style={{ marginTop: 20 }}><Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} showInfo={false} /><Typography.Text>{summary.scoredCount}/{summary.leafCount} tiêu chí · {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%</Typography.Text></div>}
         <Row gutter={[20, 12]} style={{ marginTop: 20 }}>
           <Col xs={24} md={12}><Typography.Text strong>Thời gian mở tự chấm: </Typography.Text>{dateTime(record.period.selfEvalStart)}</Col>
           <Col xs={24} md={12}><Typography.Text strong>Hạn thao tác: </Typography.Text>{dateTime(dueDate)}</Col>
@@ -124,7 +125,7 @@ export default function UnitDashboard() {
             : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có thao tác nào cần xử lý" />}
       </Card>
       {snapshot.thresholds?.length > 0 && <Card title="Ngưỡng xếp loại của đợt">
-        <Space wrap size="large">{snapshot.thresholds.map((item) => <Tag key={item.rating} color={item.color ?? "default"} style={{ border: "1px solid", borderColor: "color-mix(in srgb, currentColor 55%, white)" }}>{item.label}: {item.minExclusive ? "> " : "≥ "}{item.minPercent}%</Tag>)}</Space>
+        <Space wrap size="large">{snapshot.thresholds.map((item) => <RatingTag key={item.rating} color={item.color}>{item.label}: {item.minExclusive ? "> " : "≥ "}{item.minPercent}%</RatingTag>)}</Space>
       </Card>}
     </>}
   </Space>;

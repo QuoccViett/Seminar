@@ -526,7 +526,7 @@ export default function AdminConfig() {
     { title: "Mã", dataIndex: "code", key: "code", width: 80, render: (text) => <strong>{text}</strong> },
     { title: "Tên tiêu chí", dataIndex: "name", key: "name" },
     { title: "Điểm tối đa", dataIndex: "maxScore", key: "maxScore", align: "center", render: (score) => <Tag color="blue">{score} điểm</Tag> },
-    { title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement", key: "evidenceRequirement", ellipsis: true },
+    { title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement", key: "evidenceRequirement" },
     {
       title: "Hành động", key: "action", align: "center", width: 120,
       render: (_, record) => (

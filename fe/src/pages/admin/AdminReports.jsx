@@ -125,7 +125,7 @@ export default function AdminReports() {
       <PaginatedTable rowKey="id" loading={loading} dataSource={rows.items} scroll={{ x: 950 }} locale={{ emptyText: <Empty description="Chưa có báo cáo phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }} columns={[
         { title: "Tệp", dataIndex: "fileName" }, { title: "Loại", dataIndex: "reportType", render: (value) => typeLabels[value] ?? "Chưa xác định" }, { title: "Định dạng", dataIndex: "format" },
         { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag color={value === "READY" ? "green" : "default"}>{value === "READY" ? "Sẵn sàng" : "Chưa sẵn sàng"}</Tag> },
-        { title: "Dung lượng", dataIndex: "sizeBytes", render: (value) => value == null ? "Chưa có" : `${new Intl.NumberFormat("vi-VN").format(value)} byte` },
+        { title: "Dung lượng", dataIndex: "sizeBytes", align: "right", render: (value) => value == null ? "Chưa có" : `${new Intl.NumberFormat("vi-VN").format(value)} byte` },
         { title: "Tạo lúc (Việt Nam)", dataIndex: "createdAt", render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
         { title: "Tải tệp", render: (_, row) => <Button disabled={Boolean(downloading) || row.status !== "READY"} loading={downloading === row.id} onClick={() => download(row.id)}>Tải {row.format}</Button> },
       ]} />

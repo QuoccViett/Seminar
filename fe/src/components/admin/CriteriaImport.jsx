@@ -89,11 +89,11 @@ export default function CriteriaImport({ periodId, maxTotalScore = 300, publishe
             { key: "row", title: "STT", dataIndex: "ordinal", render: (value, row) => <span title={`Dòng ${row.rowNumber} trong Excel`}>{value}</span> },
             { key: "code", title: "Mã", dataIndex: "code" },
             { key: "name", title: "Tên tiêu chí", dataIndex: "name", width: 260 },
-            { key: "score", title: "Điểm tối đa", dataIndex: "maxScore" },
-            { key: "order", title: "Thứ tự", dataIndex: "sortOrder" },
+            { key: "score", title: "Điểm tối đa", dataIndex: "maxScore", align: "right", },
+            { key: "order", title: "Thứ tự", dataIndex: "sortOrder", align: "right", },
             { key: "description", title: "Mô tả", dataIndex: "description" },
             { key: "evidence", title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement" },
-            { key: "errors", title: "Kiểm tra", dataIndex: "errors", render: (errors) => errors.length ? <span style={{ color: "var(--app-danger, #cf1322)" }}>{errors.join(" ")}</span> : "Hợp lệ" },
+            { key: "errors", title: "Kiểm tra", dataIndex: "errors", render: (errors) => errors.length ? <span style={{ color: "var(--app-error)" }}>{errors.join(" ")}</span> : "Hợp lệ" },
           ]} />
         </>}
       </Space>

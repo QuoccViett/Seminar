@@ -101,12 +101,12 @@ export default function LoginPage() {
             <Form.Item><Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>Xác thực</Button></Form.Item>
             <Button block onClick={cancelVerification} disabled={loading}>Hủy</Button>
           </Form>
-        </> : <Form form={form} name="login" onFinish={onFinish} size="large">
-          <Form.Item name="username" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
+        </> : <Form form={form} name="login" onFinish={onFinish} size="large" layout="vertical">
+          <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
             <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" />
           </Form.Item>
 
-          <Form.Item name="password" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}>
+          <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}>
             <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" />
           </Form.Item>
 
