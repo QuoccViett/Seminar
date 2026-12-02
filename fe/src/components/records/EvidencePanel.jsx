@@ -123,7 +123,7 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
   }
 
   return <Space orientation="vertical" style={{ width: "100%" }}>
-    {(row.evidences || []).map((item) => <div key={item.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0 }}>
+    {(row.evidences || []).map((item) => <div key={item.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0 }}>
       <Tag>{item.round === "SUPPLEMENT" ? "Bổ sung" : "Tự chấm"}</Tag>
       {item.kind === "LINK" ? <Typography.Link href={safeLink(item.externalUrl)} target="_blank" rel="noopener noreferrer">{item.description || item.externalUrl}</Typography.Link> : <>
         <Typography.Text style={{ maxWidth: "100%", overflowWrap: "anywhere" }}>{item.fileName}</Typography.Text>

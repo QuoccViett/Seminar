@@ -37,8 +37,23 @@ html, body, #root {
 
 .ant-layout { min-width: 0; }
 .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
-.ant-table-wrapper .ant-table-thead > tr > th {
+/* Căn thống nhất cả tiêu đề, dữ liệu và tổng kết của mọi bảng, kể cả bảng trong modal. */
+.ant-table-wrapper .ant-table-cell,
+.ant-descriptions-view :is(th, td, .ant-descriptions-item-label, .ant-descriptions-item-content) {
   text-align: center !important;
+  vertical-align: middle;
+}
+.ant-descriptions-item-container { justify-content: center; }
+.ant-descriptions-item-container .ant-descriptions-item-content { flex: initial; }
+.ant-table-cell .ant-space-vertical { align-items: center; }
+.ant-table-cell .ant-space-vertical > .ant-space-item { width: 100%; }
+.ant-table-cell .ant-space-horizontal { justify-content: center; }
+.ant-table-cell :is(input, textarea, .ant-select-selection-item) { text-align: center; }
+.ant-table-wrapper .ant-table-cell .ant-input-number-input { text-align: center; }
+:is(.ant-table-cell, .ant-descriptions-view) .ant-tag { margin-inline-end: 0; }
+.ant-table-cell .ant-tabs-nav-wrap { justify-content: center; }
+.ant-table-cell .note-content :is(ul, ol) { display: table; margin-inline: auto; }
+.ant-table-wrapper .ant-table-thead > tr > th {
   background: var(--app-table-header) !important;
   color: var(--app-text);
 }
@@ -59,12 +74,10 @@ html, body, #root {
 .phase-current-label { color: var(--app-primary); font-weight: 600; }
 .phase-option-content { white-space: normal; }
 .phase-transition-options .ant-select-item-option.phase-option-current { color: var(--app-primary); background: var(--app-selected); font-weight: 600; box-shadow: inset 3px 0 0 var(--app-primary); }
-.review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: top; }
+.review-table .ant-table-cell { padding: 20px 24px !important; }
 .review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .review-table .ant-input-number { width: 140px; }
-.review-table .ant-input-number-input { text-align: right; }
-.review-table .ant-space-vertical { width: 100%; align-items: flex-start; }
-.review-table .ant-space-vertical > .ant-space-item { width: 100%; }
+.review-table .ant-space-vertical { width: 100%; }
 .review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%; }
 .review-action-grid > .ant-btn, .review-action-grid > .ant-picker { width: 100%; min-width: 0; }
