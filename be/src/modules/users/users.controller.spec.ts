@@ -7,6 +7,7 @@ import type { CurrentUser } from "../../common/decorators/current-user.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
 import { CreateUserDto } from "./dto/create-user.dto.js";
 import { UpdateUserDto } from "./dto/update-user.dto.js";
+import { createApiValidationPipe } from "../../common/pipes/api-validation.pipe.js";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto.js";
 import { RetryCredentialDeliveryDto } from "./dto/retry-credential-delivery.dto.js";
 import { UsersController } from "./users.controller.js";
@@ -276,6 +277,13 @@ test("UpdateUserDto accepts a partial body and null email", async () => {
 
   assert.equal(dto.fullName, "Tên mới");
   assert.equal(dto.email, null);
+});
+
+test("production validation rejects role and unitId in account updates", async () => {
+  const pipe = createApiValidationPipe();
+  for (const body of [{ role: "ADMIN" }, { unitId: UNIT_ID }, { unitId: null }]) {
+    await assert.rejects(pipe.transform({ fullName: "Tên mới", ...body }, { type: "body", metatype: UpdateUserDto }), (error: unknown) => getStatus(error) === 400);
+  }
 });
 
 test("UpdateUserDto strips isActive (locking goes through /status)", async () => {

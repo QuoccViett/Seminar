@@ -48,6 +48,11 @@ html, body, #root {
 .records-page > .ant-space-item { min-width: 0; }
 .records-toolbar { padding-block: 4px; }
 .review-card .ant-card-body { padding: 28px; }
+.review-criteria { width: 100%; min-width: 0; scroll-margin-top: 96px; }
+.phase-transition-options .ant-select-item-option:not(.ant-select-item-option-disabled) { color: var(--app-text); cursor: pointer; }
+.phase-transition-options .ant-select-item-option:not(.ant-select-item-option-disabled):is(:hover, .ant-select-item-option-active) { background: var(--app-selected); color: var(--app-primary-hover); }
+.phase-transition-options .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { background: var(--app-selected); color: var(--app-primary); font-weight: 600; }
+.phase-transition-options .ant-select-item-option-disabled { color: var(--app-muted); background: var(--app-neutral); cursor: not-allowed; }
 .review-table .ant-table-cell { padding: 20px 24px !important; vertical-align: top; }
 .review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .review-table .ant-input-number { width: 140px; }

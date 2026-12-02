@@ -341,7 +341,7 @@ test("ADMIN cannot deactivate their own account (422)", async () => {
   );
 });
 
-test("ADMIN cannot demote themselves through PATCH (422)", async () => {
+test("ADMIN cannot demote themselves through PATCH (400)", async () => {
   const { service } = makeService();
 
   await assert.rejects(
@@ -349,8 +349,16 @@ test("ADMIN cannot demote themselves through PATCH (422)", async () => {
       role: "UNIT",
       unitId: UNIT_USER.unitId,
     } as never),
-    (error: unknown) => getStatus(error) === 422,
+    (error: unknown) => getStatus(error) === 400,
   );
+});
+
+test("ADMIN cannot change any account role or unit, even alongside contact information", async () => {
+  const { service, calls } = makeService();
+  for (const body of [{ role: "ADMIN" }, { unitId: OTHER_UNIT_USER.unitId }, { unitId: null }, { role: "UNIT", unitId: UNIT_USER.unitId }]) {
+    await assert.rejects(service.update(USER.id, ADMIN, { fullName: "Tên mới", ...body } as never), (error: unknown) => getStatus(error) === 400);
+  }
+  assert.equal(calls.update.length, 0);
 });
 
 test("PATCH no longer accepts isActive: locking goes through /status (400)", async () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import ReviewCard from "./ReviewCard";
 import { requestSupplement, reviewScores } from "../../services/evaluationService";
@@ -30,6 +30,65 @@ function record() {
 }
 
 describe("thẩm định giữ nháp và quyền từ backend", () => {
+  it("chia 5 tiêu chí lá mỗi trang, giữ nháp và yêu cầu bổ sung xuyên trang", async () => {
+    const snapshot = record();
+    snapshot.permissions.canRequestSupplement = true;
+    const criteria = Array.from({ length: 12 }, (_, index) => ({ ...snapshot.criteria[0], criterionId: `C${index + 1}`, code: `C${index + 1}`, name: `Tiêu chí ${index + 1}` }));
+    snapshot.criteria = [{ criterionId: "group", code: "I", name: "Nhóm tiêu chí", children: [{ criterionId: "subgroup", code: "I.1", name: "Nhóm con", children: criteria }] }];
+    const props = { summary: { maxTotalScore: 720 }, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize: vi.fn() };
+    reviewScores.mockResolvedValue({ results: [{ criterionId: "C1", ok: true }, { criterionId: "C6", ok: true }] });
+    requestSupplement.mockResolvedValue({ pending: true });
+    const view = render(<ReviewCard {...props} record={snapshot} />);
+    const pagination = () => within(screen.getByLabelText("Phân trang tiêu chí phía trên"));
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(5);
+    expect(screen.getAllByText("I · Nhóm tiêu chí / I.1 · Nhóm con")).toHaveLength(5);
+    expect(screen.queryByLabelText("Điểm thẩm định C6", { exact: true })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Chọn bổ sung C1", { exact: true }));
+    fireEvent.change(screen.getByLabelText("Yêu cầu bổ sung C1", { exact: true }), { target: { value: "Bổ sung kế hoạch" } });
+    fireEvent.click(pagination().getByLabelText("Trang 2"));
+    fireEvent.click(screen.getByLabelText("Chọn bổ sung C6", { exact: true }));
+    fireEvent.change(screen.getByLabelText("Yêu cầu bổ sung C6", { exact: true }), { target: { value: "Bổ sung báo cáo" } });
+    view.rerender(<ReviewCard {...props} record={{ ...snapshot }} />);
+    expect(pagination().getByLabelText("Trang 2")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(pagination().getByLabelText("Đến trang cuối"));
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(2);
+    fireEvent.click(pagination().getByLabelText("Về trang đầu"));
+    expect(screen.getByLabelText("Yêu cầu bổ sung C1", { exact: true })).toHaveValue("Bổ sung kế hoạch");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu yêu cầu chờ mở bổ sung" }));
+    await waitFor(() => expect(requestSupplement).toHaveBeenCalledWith(snapshot.id, { items: [{ criterionId: "C1", note: "Bổ sung kế hoạch" }, { criterionId: "C6", note: "Bổ sung báo cáo" }] }));
+    await waitFor(() => expect(screen.getByLabelText("Điểm thẩm định C1", { exact: true })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Điểm thẩm định C1", { exact: true }), { target: { value: "49" } });
+    fireEvent.click(pagination().getByLabelText("Trang 2"));
+    fireEvent.change(screen.getByLabelText("Điểm thẩm định C6", { exact: true }), { target: { value: "48" } });
+    expect(screen.getByText(/Tổng điểm Admin: 597\/720/u)).toBeInTheDocument();
+    fireEvent.click(pagination().getByLabelText("Về trang đầu"));
+    expect(screen.getByLabelText("Điểm thẩm định C1", { exact: true })).toHaveValue("49.00");
+    fireEvent.click(screen.getByRole("button", { name: /Lưu tất cả thẩm định/u }));
+    await waitFor(() => expect(reviewScores).toHaveBeenCalledWith(snapshot.id, [{ criterionId: "C1", adminScore: 49, adminComment: "" }, { criterionId: "C6", adminScore: 48, adminComment: "" }]));
+  });
+
+  it("tự cuộn tới tiêu chí khi mở và chuyển trang, giữ vị trí khi polling", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    const scroll = vi.fn();
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    try {
+      const snapshot = record();
+      snapshot.criteria = Array.from({ length: 6 }, (_, index) => ({ ...snapshot.criteria[0], criterionId: `C${index + 1}`, code: `C${index + 1}` }));
+      const props = { summary: {}, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize: vi.fn() };
+      const view = render(<ReviewCard {...props} record={snapshot} />);
+      expect(scroll).toHaveBeenCalledOnce();
+      expect(scroll.mock.instances[0]).toBe(screen.getByRole("region", { name: "Tiêu chí thẩm định" }));
+      expect(scroll).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
+      view.rerender(<ReviewCard {...props} record={{ ...snapshot }} />);
+      expect(scroll).toHaveBeenCalledOnce();
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Phân trang tiêu chí phía trên" })).getByLabelText("Trang 2"));
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      if (descriptor) Object.defineProperty(Element.prototype, "scrollIntoView", descriptor);
+      else delete Element.prototype.scrollIntoView;
+    }
+  });
+
   it("khôi phục yêu cầu đã lưu và cho bỏ đánh dấu mà không đặt lịch từng hồ sơ", async () => {
     const snapshot = record(); snapshot.permissions.canRequestSupplement = true;
     snapshot.criteria[0].needsSupplement = true; snapshot.criteria[0].supplementNote = "Bổ sung kế hoạch";

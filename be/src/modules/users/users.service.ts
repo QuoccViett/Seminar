@@ -355,17 +355,15 @@ export class UsersService {
     }
   }
 
-  /** Sửa hồ sơ theo allowlist của vai trò, chặn hạ ADMIN cuối cùng dưới khóa giao dịch
-   * Đổi vai trò hoặc đơn vị tăng phiên bản và thu hồi phiên cũ để quyền mới có hiệu lực ngay
+  /** Sửa thông tin liên hệ; vai trò và đơn vị không được thay đổi sau khi tạo.
+   * UNIT chỉ sửa chính mình, mọi cập nhật vẫn khóa tài khoản và ghi audit.
    */
   async update(id: string, currentUser: CurrentUser, dto: UpdateUserDto) {
     const isAdmin = currentUser.role === "ADMIN";
 
     if (!isAdmin && currentUser.id !== id) throw userNotFound();
 
-    const allowedFields = isAdmin
-      ? ["fullName", "email", "phone", "role", "unitId"]
-      : ["fullName", "email", "phone"];
+    const allowedFields = ["fullName", "email", "phone"];
 
     const supplied = suppliedKeys(dto);
 
@@ -392,15 +390,6 @@ export class UsersService {
       throw badRequest("fullName", "fullName không được để trống.");
     }
 
-    // Tự hạ quyền bị chặn trước khi chạm cơ sở dữ liệu để phiên hiện tại không mất quyền
-    if (
-      isAdmin &&
-      currentUser.id === id &&
-      ((dto.role !== undefined && dto.role !== "ADMIN") || dto.unitId)
-    ) {
-      throw selfModification();
-    }
-
     const existing = await this.prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, unitId: true },
@@ -412,8 +401,6 @@ export class UsersService {
       fullName?: string;
       email?: string | null;
       phone?: string | null;
-      role?: string;
-      unitId?: string | null;
       updatedAt: Date;
     } = { updatedAt: new Date() };
 
@@ -433,72 +420,15 @@ export class UsersService {
     }
     if (dto.phone !== undefined) data.phone = dto.phone?.trim() || null;
 
-    if (isAdmin) {
-      // Chỉ kiểm tra vai trò và đơn vị khi có yêu cầu đổi để vẫn sửa được hồ sơ đơn vị khóa
-      if (dto.role !== undefined || dto.unitId !== undefined) {
-        const nextRole = dto.role ?? existing.role;
-        let nextUnitId =
-          dto.unitId !== undefined ? dto.unitId : existing.unitId;
-
-        if (nextRole === "ADMIN") {
-          if (dto.unitId) {
-            throw badRequest("unitId", "Tài khoản ADMIN không được gắn đơn vị.");
-          }
-          nextUnitId = null;
-        } else if (nextRole === "UNIT") {
-          if (!nextUnitId) {
-            throw badRequest("unitId", "Tài khoản UNIT phải có unitId.");
-          }
-
-          const unit = await this.prisma.unit.findUnique({
-            where: { id: nextUnitId },
-            select: { id: true, isActive: true },
-          });
-
-          if (!unit || !unit.isActive) {
-            throw badRequest("unitId", "Đơn vị không tồn tại hoặc đang bị khóa.");
-          }
-
-          const assigned = await this.prisma.user.findFirst({
-            where: { unitId: nextUnitId, NOT: { id } },
-            select: { id: true },
-          });
-
-          if (assigned) throw unitAccountExists();
-        } else {
-          throw badRequest("role", "Role chỉ được là ADMIN hoặc UNIT.");
-        }
-
-        data.role = nextRole;
-        data.unitId = nextUnitId;
-      }
-    }
-
     // Trạng thái chỉ đi qua route riêng để cùng lúc thu hồi phiên và ghi audit
     try {
       return await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${id}::uuid FOR UPDATE`;
-        if (dto.role !== undefined || dto.unitId !== undefined) {
-          // Mọi thay đổi vai trò cùng xếp hàng để hai request không thể cùng hạ ADMIN cuối
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(417004)`;
-        }
         const before = await tx.user.findUnique({ where: { id }, select: USER_SELECT });
         if (!before) throw userNotFound();
-        if ((dto.role !== undefined || dto.unitId !== undefined) && (before.role !== existing.role || before.unitId !== existing.unitId)) {
-          throw new ConflictException({ statusCode: 409, code: ERROR_CODES.CONFLICT, message: "Tài khoản đã thay đổi. Vui lòng tải lại trước khi sửa quyền.", details: [] });
-        }
-        if (before.role === "ADMIN" && data.role === "UNIT" && before.isActive) {
-          const activeAdmins = await tx.user.count({ where: { role: "ADMIN", isActive: true } });
-          if (activeAdmins <= 1) throw lastAdmin();
-        }
-        const securityChanged = data.role !== undefined && data.role !== before.role || data.unitId !== undefined && data.unitId !== before.unitId;
         const updated = await tx.user.update({
-          where: { id }, data: { ...data, ...(securityChanged ? { credentialVersion: { increment: 1 } } : {}) }, select: USER_SELECT,
+          where: { id }, data, select: USER_SELECT,
         });
-        if (securityChanged) {
-          await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: data.updatedAt } });
-          await tx.webPushSubscription.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: data.updatedAt } });
-        }
         // Email mới hoặc trạng thái khóa khiến payload cấp trước đó không còn đúng người nhận
         if (data.email !== undefined && data.email !== before.email) await this.credentials?.cancelForUser(tx, id, data.updatedAt);
         await this.audit?.record({ actorId: currentUser.id, action: "USER_UPDATED", entity: "User", entityId: id, before, after: updated }, tx);

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ratingLabel, systemMessage } from "../../services/displayLabels";
 import { Alert, Button, Card, Checkbox, Input, InputNumber, Modal, Space, Table, Typography } from "antd";
 import { acceptAllScores, completeFirstReview, requestSupplement, reviewScores } from "../../services/evaluationService";
-import { statusLabels, tableRows, vietnamTime } from "./SelfEvaluationCard";
+import { statusLabels, vietnamTime } from "./SelfEvaluationCard";
+import AppPagination from "../common/AppPagination";
 import EvidencePanel from "./EvidencePanel";
 import { useRecordDrafts } from "../../contexts/WorkspaceContext";
 import EvaluationStatusTag from "../common/EvaluationStatusTag";
@@ -10,6 +11,14 @@ import { NoteContent } from "./NoteEditor";
 import { totalPoints } from "./scoreTotals";
 
 const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_REVIEW: "Thẩm định lần đầu", SUPPLEMENT: "Bổ sung", FINAL_REVIEW: "Thẩm định cuối", CLOSED: "Đã đóng" };
+const CRITERIA_PAGE_SIZE = 5;
+
+/** Chia trang theo tiêu chí lá, giữ đường dẫn nhóm ngay trong từng dòng. */
+function reviewRows(criteria, groups = []) {
+  return criteria.flatMap(({ children, ...row }) => children?.length
+    ? reviewRows(children, [...groups, `${row.code} · ${row.name}`])
+    : [{ ...row, groups }]);
+}
 
 /** So sánh song song và thao tác một hồ sơ từ snapshot backend, giữ nháp qua polling
  * Các quyền do server cấp, busyRef ngăn gửi lặp trước render và không dùng giờ máy để mở quyền
@@ -17,6 +26,13 @@ const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_RE
  */
 export default function ReviewCard({ record, summary, ratingThresholds = [], disconnected, onReload, onBusyChange, onDirtyChange, onFinalize }) {
   const [drafts, setDrafts] = useRecordDrafts(`review:${record.id}`); const [states, setStates] = useState({});
+  const [page, setPage] = useState(1);
+  const criteriaRef = useRef(null);
+  const rows = reviewRows(record.criteria);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / CRITERIA_PAGE_SIZE)));
+  useEffect(() => {
+    criteriaRef.current?.scrollIntoView?.({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }, [record.id, currentPage]);
   const leaves = (items) => items.flatMap((item) => item.children?.length ? leaves(item.children) : [item]);
   const savedItems = leaves(record.criteria).filter((item) => item.needsSupplement).map((item) => ({ criterionId: item.criterionId, note: item.supplementNote ?? "" }));
   const [supplementDraft, setSupplementDraft] = useState(null);
@@ -96,7 +112,7 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
   const disabled = busy || disconnected;
   // Render chỉ đọc dữ liệu công khai, baseline không chứa key kho tệp và React hiển thị văn bản thuần
   const columns = [
-    { title: "Tiêu chí & điểm tối đa", width: 280, render: (_, row) => <Space orientation="vertical" size={12}><Typography.Text strong>{row.code} · {row.name}</Typography.Text><Typography.Text>Tối đa: {row.maxScore} điểm</Typography.Text>{row.description && <Typography.Text type="secondary">{row.description}</Typography.Text>}{row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}</Space> },
+    { title: "Tiêu chí & điểm tối đa", width: 280, render: (_, row) => <Space orientation="vertical" size={12}>{row.groups.length > 0 && <Typography.Text type="secondary">{row.groups.join(" / ")}</Typography.Text>}<Typography.Text strong>{row.code} · {row.name}</Typography.Text><Typography.Text>Tối đa: {row.maxScore} điểm</Typography.Text>{row.description && <Typography.Text type="secondary">{row.description}</Typography.Text>}{row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}</Space> },
     { title: "Cơ sở tự chấm & minh chứng", width: 400, render: (_, row) => row.children?.length ? null : <Space orientation="vertical" size={12} style={{ width: "100%" }}><Typography.Text strong>Điểm: {row.selfScore ?? 0}</Typography.Text>{row.selfNote ? <NoteContent value={row.selfNote} /> : <Typography.Text type="secondary">Chưa có diễn giải</Typography.Text>}{row.supplementBaseline && <Typography.Text type="secondary">Trước bổ sung: {row.supplementBaseline.content.selfScore ?? "Chưa nhập"} điểm · {row.supplementBaseline.content.selfNote || "Chưa có diễn giải"} · {row.supplementChanged ? "Đã thay đổi nội dung" : "Chưa thay đổi nội dung"}</Typography.Text>}<EvidencePanel evaluationId={record.id} row={{ ...row, canEditSelf: false }} disabled={disabled} /></Space> },
     { title: "Điểm Admin chấm", align: "right", width: 190, render: (_, row) => row.children?.length ? null : <Space orientation="vertical" size={12} style={{ width: "100%" }}>
       <InputNumber aria-label={`Điểm thẩm định ${row.code}`} controls={false} min={0} max={row.maxScore} precision={2} value={drafts[row.criterionId] ? drafts[row.criterionId].adminScore : row.adminScore ?? row.selfScore ?? 0} disabled={disabled || !permissions.canReview} onChange={(value) => change(row, "adminScore", value)} />
@@ -119,7 +135,11 @@ export default function ReviewCard({ record, summary, ratingThresholds = [], dis
       {record.supplementStartAt && <Alert type="info" showIcon title={`Lịch bổ sung: ${vietnamTime(record.supplementStartAt)} đến trước ${vietnamTime(record.supplementDeadline)} theo giờ Việt Nam`} />}
       {record.finalResult && <Alert type="success" title={`Đã chốt: ${record.finalResult.score} điểm · ${record.finalResult.percent}% · ${ratingLabel(record.finalResult.rating, record.finalResult.ratingLabel, ratingThresholds)}`} />}
       {disconnected && <Alert type="warning" title="Chưa tải lại được quyền từ máy chủ, vui lòng làm mới" />}
-      <Table className="review-table" tableLayout="fixed" rowKey="criterionId" dataSource={tableRows(record.criteria)} columns={columns} pagination={false} expandable={{ indentSize: 12 }} defaultExpandAllRows scroll={{ x: 1200 }} summary={() => <Table.Summary.Row><Table.Summary.Cell index={0}><strong>Tổng điểm</strong></Table.Summary.Cell><Table.Summary.Cell index={1}><strong>{selfTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={2}><strong>{adminTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={3} /></Table.Summary.Row>} />
+      <section ref={criteriaRef} className="review-criteria" aria-label="Tiêu chí thẩm định">
+        <AppPagination label="Phân trang tiêu chí phía trên" current={page} total={rows.length} pageSize={CRITERIA_PAGE_SIZE} disabled={disabled} onChange={setPage} showTotal={(total, range) => `Tiêu chí ${range[0]}–${range[1]} / ${total}`} />
+        <Table className="review-table" tableLayout="fixed" rowKey="criterionId" dataSource={rows.slice((currentPage - 1) * CRITERIA_PAGE_SIZE, currentPage * CRITERIA_PAGE_SIZE)} columns={columns} pagination={false} scroll={{ x: 1200 }} summary={() => <Table.Summary.Row><Table.Summary.Cell index={0}><strong>Tổng điểm toàn hồ sơ</strong></Table.Summary.Cell><Table.Summary.Cell index={1}><strong>{selfTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={2}><strong>{adminTotal}/{summary.maxTotalScore}</strong></Table.Summary.Cell><Table.Summary.Cell index={3} /></Table.Summary.Row>} />
+        <AppPagination label="Phân trang tiêu chí phía dưới" current={page} total={rows.length} pageSize={CRITERIA_PAGE_SIZE} disabled={disabled} onChange={setPage} showTotal={(total, range) => `Tiêu chí ${range[0]}–${range[1]} / ${total}`} />
+      </section>
       <div className="review-action-grid"><Button type="primary" loading={busy} disabled={disabled || !dirty || !permissions.canReview} onClick={() => save()}>Lưu tất cả thẩm định</Button><Button disabled={disabled || dirty || !permissions.canReview} onClick={() => confirm(() => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"), "Chấp nhận toàn bộ ô chưa duyệt?")}>Chấp nhận các ô chưa duyệt</Button><Button disabled={disabled || dirty || !permissions.canCompleteFirstReview} onClick={() => confirm(() => execute(() => completeFirstReview(record.id), "Đã hoàn tất thẩm định lần đầu"), savedItems.length ? "Hoàn tất thẩm định lần đầu và đưa vào Chờ mở bổ sung?" : "Hoàn tất thẩm định lần đầu không có yêu cầu bổ sung?")}>Hoàn tất thẩm định lần đầu</Button><Button disabled={disabled || dirty || record.period.phase !== "FINAL_REVIEW" || !permissions.canFinalize} title={record.period.phase !== "FINAL_REVIEW" ? "Chỉ có thể xem trước và chốt khi kỳ ở giai đoạn thẩm định cuối" : undefined} onClick={() => onFinalize([record.id])}>Xem trước và chốt hồ sơ</Button></div>
       {dirty && <Typography.Text type="warning">Có nháp chưa lưu, cần xử lý trước khi hoàn tất lượt đầu, yêu cầu bổ sung hoặc chốt</Typography.Text>}
       {permissions.canRequestSupplement && <Space wrap size={16}>

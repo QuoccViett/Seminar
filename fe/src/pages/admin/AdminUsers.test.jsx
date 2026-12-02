@@ -5,7 +5,7 @@ import AdminUsers from "./AdminUsers";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
 
-vi.mock("../../services/userService", () => ({ userService: { getUsers: vi.fn(), getCredentialStatus: vi.fn(), previewImport: vi.fn(), confirmImport: vi.fn(), resetPassword: vi.fn(), resendCredentialEmail: vi.fn(), createUser: vi.fn(), downloadImportTemplate: vi.fn() } }));
+vi.mock("../../services/userService", () => ({ userService: { getUsers: vi.fn(), getCredentialStatus: vi.fn(), previewImport: vi.fn(), confirmImport: vi.fn(), resetPassword: vi.fn(), resendCredentialEmail: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), downloadImportTemplate: vi.fn() } }));
 vi.mock("../../services/unitService", () => ({ unitService: { getUnits: vi.fn() } }));
 
 // JSDOM không hoàn thành CSS transition của modal tĩnh; tắt chuyển động để dọn React root thật.
@@ -24,6 +24,20 @@ afterEach(async () => {
 });
 
 /** Kiểm DOM thật của bảng và modal, gồm lý do chưa gửi mà không đổi payload định danh của API */
+test("sửa tài khoản khóa vai trò và đơn vị, chỉ gửi thông tin liên hệ", async () => {
+  userService.getUsers.mockResolvedValue({ items: [{ id: "user", username: "tai-khoan", fullName: "Tài khoản kiểm thử", role: "UNIT", unitId: "unit", unit: { id: "unit", code: "DV01", name: "Đơn vị 01" }, isActive: true }], total: 1 });
+  userService.updateUser.mockResolvedValue({});
+  render(<AdminUsers />);
+  fireEvent.click(await screen.findByRole("button", { name: /Sửa/u }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Sửa tài khoản" }));
+  expect(dialog.getByRole("combobox", { name: "Vai trò" })).toBeDisabled();
+  expect(dialog.getByRole("combobox", { name: "Đơn vị" })).toBeDisabled();
+  expect(dialog.getByText("DV01 — Đơn vị 01")).toBeInTheDocument();
+  fireEvent.change(dialog.getByRole("textbox", { name: "Họ và tên" }), { target: { value: "Họ tên mới" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Lưu", exact: true }));
+  await waitFor(() => expect(userService.updateUser).toHaveBeenCalledWith("user", { fullName: "Họ tên mới", email: null, phone: null }));
+});
+
 test("tài khoản có vai trò và trạng thái kênh bằng tiếng Việt", async () => {
   userService.getCredentialStatus.mockResolvedValue({ status: "QUEUED", allRequiredChannelsSent: false, channels: [{ channel: "EMAIL", status: "PENDING", errorCode: "EMAIL_UNCONFIRMED" }, { channel: "WEB_PUSH", status: "SKIPPED", errorCode: "NO_SUBSCRIPTION" }] });
   render(<AdminUsers />);

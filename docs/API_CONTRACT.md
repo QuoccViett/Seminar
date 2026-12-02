@@ -219,7 +219,7 @@ VC04 dùng các route sau, đều cần access token và tài khoản đã đổ
 | `GET /units/:id`, `GET /units/:id/users` | ADMIN, UNIT của đơn vị | Chi tiết an toàn hoặc `{items,total}`; đơn vị khác trả `404` |
 | `POST /units`, `PATCH /units/:id` | ADMIN | `code`, `name`, `unitType`, `sortOrder`, `isActive` theo DTO; khóa đơn vị từ chối phiên UNIT nhưng giữ lịch sử hồ sơ |
 | `GET /users` | ADMIN | `page`, `pageSize`, `q` tìm username/họ tên/email, `role`, `unitId`, `isActive`; trả `{items,page,pageSize,total}`; thứ tự `createdAt` giảm dần, `id` giảm dần |
-| `GET /users/:id`, `PATCH /users/:id` | ADMIN, chính UNIT | ADMIN sửa `fullName,email,phone,role,unitId`; UNIT chỉ sửa `fullName,email,phone`; không nhận `isActive` tại route này |
+| `GET /users/:id`, `PATCH /users/:id` | ADMIN, chính UNIT | Chỉ sửa `fullName,email,phone`; vai trò và đơn vị cố định sau khi tạo. Không nhận `role,unitId,isActive` tại route cập nhật |
 | `POST /users` | ADMIN | Tạo với `username,fullName,role,unitId,email,phone`; mật khẩu ban đầu `12345678` cho ADMIN/UNIT, bắt đổi lần đầu. Trả hồ sơ an toàn và `credentialEmailStatus`, không mật khẩu/bản băm; `credentialsSentAt: null` chưa xác nhận provider đã nhận |
 | `PATCH /users/:id/status` | ADMIN | Body `{ "isActive": false }` hoặc `true`; khóa tài khoản thu hồi refresh và tăng `credentialVersion` để access token cũ hết hiệu lực |
 | `POST /users/:id/reset-password` | ADMIN | Đặt mật khẩu `12345678`; trả `{userId,username,email,mustChangePassword:true,credentialsSentAt:null,credentialEmailStatus}`, không mật khẩu/bản băm; tăng phiên bản, thu hồi phiên cũ và tự xếp email khi kênh sẵn sàng |
