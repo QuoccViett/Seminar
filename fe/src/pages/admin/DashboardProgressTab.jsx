@@ -22,7 +22,6 @@ export default function DashboardProgressTab({ overview, rows, error, onRetry, p
     <Card title="Tiến độ nộp hồ sơ">
       <Typography.Paragraph><strong>{overview.submittedCount}/{overview.totalUnits}</strong> đơn vị đã hoàn thành nộp, không chờ bổ sung.</Typography.Paragraph>
       <Progress aria-label="Tiến độ nộp hồ sơ" percent={percent(overview.submittedCount)} format={(value) => `${formatNumber(value)}%`} />
-      <Typography.Paragraph type="secondary">Ba nhóm dưới đây loại trừ nhau. Hồ sơ đã nộp đang được yêu cầu bổ sung được tính riêng vào nhóm chờ bổ sung.</Typography.Paragraph>
       <div className={styles.progressGroups}>{groups.map((group) => <div key={group.label}>
         <Typography.Text>{group.label}: <strong>{group.count}</strong> đơn vị ({formatNumber(percent(group.count))}%)</Typography.Text>
         <Progress aria-label={group.label} percent={percent(group.count)} strokeColor={group.color} showInfo={false} />
@@ -39,7 +38,6 @@ export default function DashboardProgressTab({ overview, rows, error, onRetry, p
       <Col xs={24} lg={16} className={styles.overviewRight}>
         <Card title="Nhóm trạng thái"><div className={styles.statusGrid}>{Object.entries(overview.statusCounts).map(([key, count]) => <EvaluationStatusTag key={key} status={key} count={count}>{statusLabels[key] ?? "Trạng thái khác"}: {count}</EvaluationStatusTag>)}</div></Card>
         <Card title="Kết quả chính thức từ hồ sơ đã chốt">
-          <Typography.Paragraph type="secondary">Điểm thẩm định cuối cùng của {overview.finalizedCount} hồ sơ đã chốt trong kỳ.</Typography.Paragraph>
           <Row gutter={[20, 20]} className={styles.officialStats}>
             <Col xs={24} sm={8}><Statistic title="Tổng điểm đã chốt" value={overview.officialResults.totalFinalScore} formatter={formatNumber} /></Col>
             <Col xs={24} sm={8}><Statistic title="Điểm trung bình" value={overview.officialResults.averageFinalScore} formatter={formatNumber} /></Col>

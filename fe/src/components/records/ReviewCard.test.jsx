@@ -30,6 +30,17 @@ function record() {
 }
 
 describe("thẩm định giữ nháp và quyền từ backend", () => {
+  it("hiển thị HTML cũ trong cả diễn giải hiện tại và trước bổ sung mà không lộ thẻ", () => {
+    const snapshot = record();
+    snapshot.criteria[0].selfNote = "<p>Đã triển khai <strong>nghị quyết</strong> trong kỳ.</p>";
+    snapshot.criteria[0].supplementBaseline = { content: { selfScore: 45, selfNote: "<p>Nội dung <em>trước bổ sung</em>.</p>" } };
+    const view = render(<ReviewCard record={snapshot} summary={{ maxTotalScore: 120 }} onReload={vi.fn()} onBusyChange={vi.fn()} onFinalize={vi.fn()} />);
+    expect(screen.getByText("nghị quyết").tagName).toBe("STRONG");
+    expect(screen.getByText("trước bổ sung").tagName).toBe("EM");
+    expect(view.container.textContent).not.toContain("<p>");
+    expect(view.container.textContent).not.toContain("<em>");
+  });
+
   it("chia 5 tiêu chí lá mỗi trang, giữ nháp và yêu cầu bổ sung xuyên trang", async () => {
     const snapshot = record();
     snapshot.permissions.canRequestSupplement = true;
@@ -39,7 +50,8 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     reviewScores.mockResolvedValue({ results: [{ criterionId: "C1", ok: true }, { criterionId: "C6", ok: true }] });
     requestSupplement.mockResolvedValue({ pending: true });
     const view = render(<ReviewCard {...props} record={snapshot} />);
-    const pagination = () => within(screen.getByLabelText("Phân trang tiêu chí phía trên"));
+    const pagination = () => within(screen.getByLabelText("Phân trang tiêu chí"));
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(screen.getAllByRole("spinbutton")).toHaveLength(5);
     expect(screen.getAllByText("I · Nhóm tiêu chí / I.1 · Nhóm con")).toHaveLength(5);
     expect(screen.queryByLabelText("Điểm thẩm định C6", { exact: true })).toBeNull();
@@ -81,7 +93,7 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
       expect(scroll).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
       view.rerender(<ReviewCard {...props} record={{ ...snapshot }} />);
       expect(scroll).toHaveBeenCalledOnce();
-      fireEvent.click(within(screen.getByRole("navigation", { name: "Phân trang tiêu chí phía trên" })).getByLabelText("Trang 2"));
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Phân trang tiêu chí" })).getByLabelText("Trang 2"));
       expect(scroll).toHaveBeenCalledTimes(2);
     } finally {
       if (descriptor) Object.defineProperty(Element.prototype, "scrollIntoView", descriptor);
