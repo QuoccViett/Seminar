@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { UnauthorizedException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import bcrypt from "bcryptjs";
 import { MemorySessionStore } from "../../common/session/session.service.js";
 import { AuthService } from "./auth.service.js";
 import { LoginChallengeService } from "./login-challenge.service.js";
+import { MfaService } from "./mfa.service.js";
+import { sealData } from "../../common/security/sealed-data.js";
+import { newTotpSecret, totpAt } from "../../common/security/totp.js";
 
 type Row = Record<string, unknown>;
 type Overrides = {
@@ -35,6 +39,7 @@ async function makeService(overrides: Overrides = {}) {
     unit: null,
   };
   const createdRefreshTokens: Row[] = [];
+  const revokedTokens: Row[] = [];
   const updatedUsers: Row[] = [];
   const prisma = {
     user: {
@@ -48,7 +53,7 @@ async function makeService(overrides: Overrides = {}) {
         $executeRaw: async () => 1,
         refreshToken: {
           create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data),
-          updateMany: async () => ({ count: 1 }),
+          updateMany: async (args: Row) => { revokedTokens.push(args); return { count: 1 }; },
         },
         user: {
           findUnique: async () => user,
@@ -67,6 +72,7 @@ async function makeService(overrides: Overrides = {}) {
     service: new AuthService(prisma as never, jwtService as never, undefined, undefined, undefined, overrides.sessions as never, undefined, overrides.mfa as never, overrides.challenges),
     user,
     createdRefreshTokens,
+    revokedTokens,
     updatedUsers,
   };
 }
@@ -113,20 +119,92 @@ test("mật khẩu sai không tạo challenge; đổi phiên bản mật khẩu 
   assert.equal(createdRefreshTokens.length, 0);
 });
 
-test("trùng phiên giữ challenge cho người dùng chọn force hoặc hủy", async () => {
+test("trùng phiên tự thay sau MFA hợp lệ trong một lần gửi OTP và challenge chỉ dùng một lần", async () => {
   let claimed = false;
   const challenges = new LoginChallengeService();
   const { service } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { claim: async (_id: string, _sid: string, force: boolean) => { claimed = force; return force; }, touch: async () => true, release: async () => true } });
   const first = await service.startLogin({ username: "admin", password: "correct-password" });
   assert.ok("mfaRequired" in first);
-  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }), (error: unknown) => http(error).getResponse().code === "SESSION_ACTIVE_ELSEWHERE");
   assert.equal(claimed, false);
-  const pair = await service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321", force: true });
+  const pair = await service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" });
   assert.ok(pair.accessToken);
   assert.equal(claimed, true);
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }), (error: unknown) => http(error).getResponse().code === "MFA_CHALLENGE_EXPIRED");
 });
 
-test("hai yêu cầu force cùng challenge với mã khác nhau không đẩy phiên vừa xác minh thành công ra ngoài", async () => {
+test("sai mật khẩu, sai OTP hoặc hủy MFA giữ nguyên phiên cũ; MFA hợp lệ mới thay SID", async () => {
+  const store = new MemorySessionStore();
+  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
+  const { service, user, createdRefreshTokens } = await makeService({ sessions, challenges: new LoginChallengeService(), mfa: mfaForLogin() });
+  await sessions.claim(user.id, "old-session", false);
+  await assert.rejects(service.startLogin({ username: "admin", password: "wrong" }));
+  assert.equal(await sessions.touch(user.id, "old-session"), true);
+  const first = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in first);
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "111111" }));
+  assert.equal(await sessions.touch(user.id, "old-session"), true);
+  await service.cancelLoginMfa({ challengeToken: first.challengeToken });
+  await assert.rejects(service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }));
+  assert.equal(await sessions.touch(user.id, "old-session"), true);
+  assert.equal(createdRefreshTokens.length, 0);
+  const second = await service.startLogin({ username: "admin", password: "correct-password" });
+  assert.ok("mfaRequired" in second);
+  const pair = await service.verifyLoginMfa({ challengeToken: second.challengeToken, otp: "654321" });
+  assert.equal(await sessions.touch(user.id, "old-session"), false);
+  assert.equal(await sessions.touch(user.id, JSON.parse(pair.accessToken).payload.sid), true);
+});
+
+test("đăng nhập trình duyệt tự thay phiên không MFA cho cả ADMIN và UNIT", async () => {
+  for (const role of ["ADMIN", "UNIT"]) {
+    const claimed: boolean[] = [];
+    const { service, user, revokedTokens } = await makeService({ sessions: { claim: async (_id: string, _sid: string, force: boolean) => { claimed.push(force); return force; }, touch: async () => true, release: async () => true } });
+    user.role = role;
+    if (role === "UNIT") { user.unitId = "unit" as never; user.unit = { isActive: true } as never; }
+    const pair = await service.startLogin({ username: "admin", password: "correct-password" });
+    assert.ok("accessToken" in pair);
+    assert.deepEqual(claimed, [false, true]);
+    assert.deepEqual(revokedTokens[0]?.where, { userId: user.id, revokedAt: null });
+  }
+});
+
+test("MfaService thật tiêu thụ OTP hoặc mã khôi phục đúng một lần khi tự thay phiên", async () => {
+  for (const method of ["otp", "recovery"]) {
+    const userId = "11111111-1111-4111-8111-111111111111";
+    const secret = newTotpSecret();
+    const key = Buffer.alloc(32, 7).toString("base64");
+    const recovery = "recovery-code-for-test";
+    const row = { userId, enabledAt: new Date(), secretCiphertext: sealData(Buffer.from(secret), key, `mfa:${userId}`).toString("base64"), lastUsedStep: -1, recoveryHashes: [createHash("sha256").update(`${userId}:${recovery}`).digest("hex")] };
+    let consumed = 0;
+    const userMfa = { findUnique: async () => row, update: async ({ data }: { data: { lastUsedStep?: number; recoveryHashes?: { set: string[] } } }) => {
+      consumed++;
+      if (data.lastUsedStep !== undefined) row.lastUsedStep = data.lastUsedStep;
+      if (data.recoveryHashes) row.recoveryHashes = data.recoveryHashes.set;
+      return row;
+    } };
+    const database = { userMfa, $transaction: async (action: (tx: unknown) => unknown) => action({ $executeRaw: async () => 1, user: { findUniqueOrThrow: async () => ({ credentialVersion: 0 }) }, userMfa }) };
+    const store = new MemorySessionStore();
+    const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
+    const mfa = new MfaService(database as never, new ConfigService({ MFA_ENABLED: true, MFA_ENCRYPTION_KEY: key }), { record: async () => {} } as never, {} as never, sessions as never);
+    const { service } = await makeService({ sessions, challenges: new LoginChallengeService(), mfa: mfa as never });
+    await sessions.claim(userId, "old", false);
+    const first = await service.startLogin({ username: "admin", password: "correct-password" });
+    assert.ok("mfaRequired" in first);
+    assert.equal(await sessions.touch(userId, "old"), true);
+    const otp = method === "otp" ? totpAt(secret, Math.floor(Date.now() / 30000)) : recovery;
+    const pair = await service.verifyLoginMfa({ challengeToken: first.challengeToken, otp });
+    assert.ok(pair.accessToken);
+    assert.equal(consumed, 1);
+    assert.equal(await sessions.touch(userId, "old"), false);
+    const sid = JSON.parse(pair.accessToken).payload.sid;
+    const next = await service.startLogin({ username: "admin", password: "correct-password" });
+    assert.ok("mfaRequired" in next);
+    await assert.rejects(service.verifyLoginMfa({ challengeToken: next.challengeToken, otp }), (error: unknown) => http(error).getResponse().code === "MFA_INVALID");
+    assert.equal(consumed, 1);
+    assert.equal(await sessions.touch(userId, sid), true);
+  }
+});
+
+test("hai yêu cầu tự thay phiên cùng challenge chỉ cấp một SID và không đẩy phiên thắng ra ngoài", async () => {
   const store = new MemorySessionStore();
   const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
   const mfa = mfaForLogin();
@@ -135,11 +213,12 @@ test("hai yêu cầu force cùng challenge với mã khác nhau không đẩy ph
     await claim();
   };
   const { service, user } = await makeService({ challenges: new LoginChallengeService(), mfa, sessions });
+  await store.claim(user.id, "old-session", 5000, false);
   const first = await service.startLogin({ username: "admin", password: "correct-password" });
   assert.ok("mfaRequired" in first);
   const race = await Promise.allSettled([
-    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "123456", force: true }),
-    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321", force: true }),
+    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "123456" }),
+    service.verifyLoginMfa({ challengeToken: first.challengeToken, otp: "654321" }),
   ]);
   assert.equal(race.filter(value => value.status === "fulfilled").length, 1);
   const winner = race.find(value => value.status === "fulfilled");

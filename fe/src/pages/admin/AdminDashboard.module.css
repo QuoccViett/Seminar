@@ -2,6 +2,35 @@
   min-width: 0;
 }
 
+.fullWidth { width: 100%; min-width: 0; }
+.fullWidth > :global(.ant-space-item) { min-width: 0; width: 100%; }
+.toolbar { margin-bottom: 20px; max-width: 100%; }
+.toolbar > :global(.ant-space-item) { min-width: 0; max-width: 100%; }
+.periodSelect { width: 320px; max-width: 100%; }
+.filterSelect { width: 240px; max-width: 100%; }
+.tabs { margin-top: 16px; min-width: 0; }
+.tabs :global(.ant-tabs-tab) { min-height: 48px; font-size: 16px; }
+.tabs :global(.ant-tabs-tab-active) { font-weight: 600; }
+.tabs :global(.ant-tabs-ink-bar) { transition: none; }
+.dashboardContainer :global(.ant-card-head-title) { white-space: normal; overflow-wrap: anywhere; }
+.progressGroups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.deductionChart { margin: 0; }
+.deductionTicks { display: flex; justify-content: space-between; color: var(--app-muted); margin: 12px 36px 12px 0; }
+.deductionRow { display: grid; grid-template-columns: minmax(100px, 2fr) minmax(60px, 3fr) 28px; gap: 12px; align-items: center; margin-block: 16px; }
+.deductionLabel { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.deductionTrack { height: 18px; background: var(--app-neutral); border-radius: 4px; }
+.deductionBar { display: block; height: 100%; background: var(--app-primary); border-radius: 4px; }
+.chartToggle { margin-bottom: 16px; align-self: flex-start; }
+.dashboardContainer :focus-visible { outline: 2px solid var(--app-primary); outline-offset: 3px; }
+
+@media (max-width: 800px) {
+  .progressGroups { grid-template-columns: 1fr; gap: 12px; }
+  .tabs :global(.ant-tabs-nav-list) { width: 100%; }
+  .tabs :global(.ant-tabs-tab) { flex: 1; justify-content: center; margin: 0 !important; padding-inline: 4px; }
+  .tabs :global(.ant-tabs-tab-btn) { white-space: normal; text-align: center; }
+  .tabs :global(.ant-tabs-tab-icon) { display: none; }
+}
+
 .summaryCard { height: 100%; }
 
 .finalizationCard { height: 100%; display: flex; flex-direction: column; }

@@ -116,7 +116,7 @@ export class AuthService {
   /** Trình duyệt chuyển sang màn OTP sau khi mật khẩu đúng, chỉ giữ challenge có thời hạn. */
   async startLogin(body: { username?: unknown; password?: unknown; force?: unknown } | null | undefined, ip?: string) {
     const user = await this.validateLogin(body, ip);
-    try { return await this.completeLogin(user, undefined, body?.force === true, ip); }
+    try { return await this.completeLogin(user, undefined, body?.force === true, ip, undefined, true); }
     catch (error) {
       if (error instanceof UnauthorizedException && (error.getResponse() as { code?: string }).code === "MFA_REQUIRED" && this.challenges) return this.challenges.issue(user);
       throw error;
@@ -129,7 +129,7 @@ export class AuthService {
     const challenge = await this.challenges.attempt(body?.challengeToken);
     const user = await this.prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, unit: { select: { isActive: true } } } });
     if (!user || !this.isUsable(user) || user.credentialVersion !== challenge.credentialVersion) { await this.challenges.cancel(body?.challengeToken); throw invalidLoginChallenge(); }
-    return this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim));
+    return this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim), true);
   }
 
   cancelLoginMfa(body: { challengeToken?: unknown }) {
@@ -137,15 +137,23 @@ export class AuthService {
     return this.challenges.cancel(body.challengeToken);
   }
 
-  private async completeLogin(user: SafeUser & { passwordHash: string }, otp: unknown, force: boolean, ip?: string, finishChallenge?: (claim: () => Promise<void>) => Promise<void>) {
+  private async completeLogin(user: SafeUser & { passwordHash: string }, otp: unknown, force: boolean, ip?: string, finishChallenge?: (claim: () => Promise<void>) => Promise<void>, autoReplace = false) {
     const sid = randomUUID();
+    let replacing = force;
     const claimSession = async () => {
-      if (this.sessions && !await this.sessions.claim(user.id, sid, force)) throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?", details: [] });
+      if (!this.sessions || await this.sessions.claim(user.id, sid, replacing)) return;
+      // Callback chỉ chạy sau mật khẩu và MFA hợp lệ. Thay phiên trong cùng lượt xác thực,
+      // không yêu cầu trình duyệt gửi lại OTP/mã khôi phục đã dùng.
+      if (autoReplace) {
+        replacing = true;
+        if (await this.sessions.claim(user.id, sid, true)) return;
+      }
+      throw new ConflictException({ statusCode: 409, code: "SESSION_ACTIVE_ELSEWHERE", message: "Không thể thay thế phiên đăng nhập. Vui lòng đăng nhập lại.", details: [] });
     };
     const claim = () => finishChallenge ? finishChallenge(claimSession) : claimSession();
     try {
       if (this.mfa) await this.mfa.verifyLogin(user, otp, claim); else await claim();
-      return await this.createTokenPair(user, sid, force, ip);
+      return await this.createTokenPair(user, sid, replacing, ip);
     }
     catch (error) { await this.sessions?.release(user.id, sid); throw error; }
   }

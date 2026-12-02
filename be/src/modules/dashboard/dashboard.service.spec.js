@@ -20,7 +20,7 @@ function makeService(overrides = {}) {
     },
     evaluation: {
       count: async () => 2,
-      findMany: async () => [{ finalPercent: new Prisma.Decimal(90) }, { finalPercent: new Prisma.Decimal(80) }],
+      findMany: async ({ select, where }) => select._count ? (where.id.in).map((id) => ({ id, updatedAt: new Date("2026-01-15T08:00:00Z"), _count: { criterionScores: 1 } })) : [{ finalPercent: new Prisma.Decimal(90) }, { finalPercent: new Prisma.Decimal(80) }],
       groupBy: async ({ by }) => {
         if (by[0] === "status") {
           return [
@@ -48,10 +48,10 @@ function makeService(overrides = {}) {
     },
     ratingThreshold: {
       findMany: async () => [
-        { rating: "EXCELLENT", label: "Xuất sắc", color: "#16a34a" },
-        { rating: "GOOD", label: "Tốt", color: "#eab308" },
-        { rating: "PASS", label: "Đạt", color: "#f97316" },
-        { rating: "FAIL", label: "Không đạt", color: "#dc2626" },
+        { rating: "EXCELLENT", label: "Xuất sắc", color: "#16a34a", minPercent: new Prisma.Decimal(85), minExclusive: true },
+        { rating: "GOOD", label: "Tốt", color: "#eab308", minPercent: new Prisma.Decimal(65), minExclusive: false },
+        { rating: "PASS", label: "Đạt", color: "#f97316", minPercent: new Prisma.Decimal(50), minExclusive: false },
+        { rating: "FAIL", label: "Không đạt", color: "#dc2626", minPercent: new Prisma.Decimal(0), minExclusive: false },
       ],
     },
     criterionScore: {
@@ -65,6 +65,7 @@ function makeService(overrides = {}) {
     },
     ...overrides.prisma,
   };
+  if (overrides.prisma?.evaluation) prisma.evaluation = { ...prisma.evaluation, count: async () => 2, ...overrides.prisma.evaluation };
 
   return { service: new DashboardService(prisma), calls };
 }
@@ -90,7 +91,7 @@ test("tổng quan chỉ lấy hồ sơ đã chốt cho điểm chính thức và
     averageFinalScore: 255,
     averageFinalPercent: 85,
   });
-  assert.deepEqual(result.scoreDistribution.items, [
+  assert.deepEqual(result.scoreDistribution.items.map((item) => ({ rating: item.rating, label: item.label, color: item.color, count: item.count, percent: item.percent })), [
     { rating: "EXCELLENT", label: "Xuất sắc", color: "#16a34a", count: 1, percent: 50 },
     { rating: "GOOD", label: "Tốt", color: "#eab308", count: 1, percent: 50 },
     { rating: "PASS", label: "Đạt", color: "#f97316", count: 0, percent: 0 },
@@ -130,18 +131,21 @@ test("thống kê trừ điểm chỉ cộng chênh lệch dương của hồ s�
           calls.criterionScoreFindMany.push(args);
           return [
             {
+              evaluationId: "unit-a",
               criterionId: "criterion-a",
               selfScore: new Prisma.Decimal(10),
               adminScore: new Prisma.Decimal(8.25),
               criterion: { code: "A1", name: "Tiêu chí A", sortOrder: 2 },
             },
             {
+              evaluationId: "unit-b",
               criterionId: "criterion-a",
               selfScore: new Prisma.Decimal(5),
               adminScore: new Prisma.Decimal(5),
               criterion: { code: "A1", name: "Tiêu chí A", sortOrder: 2 },
             },
             {
+              evaluationId: "unit-a",
               criterionId: "criterion-b",
               selfScore: new Prisma.Decimal(7),
               adminScore: new Prisma.Decimal(3),
@@ -161,6 +165,8 @@ test("thống kê trừ điểm chỉ cộng chênh lệch dương của hồ s�
       code: "B1",
       name: "Tiêu chí B",
       unitsDeducted: 1,
+      eligibleUnits: 1,
+      percent: 100,
       totalPointsDeducted: 4,
     },
     {
@@ -168,6 +174,8 @@ test("thống kê trừ điểm chỉ cộng chênh lệch dương của hồ s�
       code: "A1",
       name: "Tiêu chí A",
       unitsDeducted: 1,
+      eligibleUnits: 2,
+      percent: 50,
       totalPointsDeducted: 1.75,
     },
   ]);
@@ -251,6 +259,8 @@ test("bảng xếp hạng đọc điểm hiện tại từ view và sắp theo t
         ratingLabel: "Xuất sắc",
         ratingColor: "#16a34a",
         isFinal: false,
+        hasScore: true,
+        updatedAt: "2026-01-15T08:00:00.000Z",
       },
       {
         rank: 2,
@@ -269,6 +279,8 @@ test("bảng xếp hạng đọc điểm hiện tại từ view và sắp theo t
         ratingLabel: null,
         ratingColor: null,
         isFinal: false,
+        hasScore: true,
+        updatedAt: "2026-01-15T08:00:00.000Z",
       },
     ],
   });
@@ -294,15 +306,18 @@ test("xếp hạng chia trang ở backend, giữ tổng toàn kỳ và chặn tr
 test("phổ điểm giữ đúng cận 50, 65, 85 và không biến tỷ lệ thiếu thành điểm 0", async () => {
   const values = [0, 49.99, 50, 64.99, 65, 85, 85.01, 100, null];
   const { service } = makeService({ prisma: { evaluation: {
+    count: async () => 9,
     groupBy: async () => [{ finalRating: "GOOD", _count: { _all: 8 } }, { finalRating: null, _count: { _all: 1 } }],
     findMany: async () => values.map((value) => ({ finalPercent: value === null ? null : new Prisma.Decimal(value) })),
   } } });
   const result = await service.getScoreDistribution(period.id);
   assert.equal(result.finalizedCount, 9);
-  assert.deepEqual(result.buckets.map((bucket) => bucket.count), [2, 2, 2, 2, 1]);
+  assert.deepEqual(result.buckets.map((bucket) => bucket.count), [2, 2, 2, 2]);
   assert.equal(result.items.reduce((sum, item) => sum + item.count, 0), 9);
   assert.equal(result.items.find((item) => item.rating === "UNRATED").count, 1);
-  assert.equal(result.buckets.at(-1).label, "Chưa có tỷ lệ điểm");
+  assert.equal(result.validScoreCount, 8);
+  assert.equal(result.missingPercentCount, 1);
+  assert.equal(result.unscoredCount, 1);
 });
 
 test("khoảng xếp loại hiển thị theo ngưỡng của kỳ và giữ đúng cận trên", async () => {
@@ -314,6 +329,57 @@ test("khoảng xếp loại hiển thị theo ngưỡng của kỳ và giữ đ�
   ] } } });
   const result = await service.getScoreDistribution(period.id);
   assert.deepEqual(result.items.map((item) => item.rangeLabel), ["Trên 90%", "Từ 70% đến 90%", "Từ 45% đến dưới 70%", "Dưới 45%"]);
+});
+
+test("phổ điểm dùng ngưỡng riêng của kỳ, loại điểm thiếu/sai và giữ tổng bằng số điểm hợp lệ", async () => {
+  const { service } = makeService({ prisma: {
+    ratingThreshold: { findMany: async () => [
+      { rating: "EXCELLENT", minPercent: new Prisma.Decimal(90), minExclusive: true },
+      { rating: "GOOD", minPercent: new Prisma.Decimal(70), minExclusive: false },
+      { rating: "PASS", minPercent: new Prisma.Decimal(45), minExclusive: false },
+      { rating: "FAIL", minPercent: new Prisma.Decimal(0), minExclusive: false },
+    ] },
+    evaluation: {
+      count: async () => 12,
+      groupBy: async () => [{ finalRating: "GOOD", _count: { _all: 10 } }],
+      findMany: async () => [0, 44.99, 45, 69.99, 70, 90, 90.01, 100, null, 101].map((value) => ({ finalPercent: value === null ? null : new Prisma.Decimal(value) })),
+    },
+  } });
+  const result = await service.getScoreDistribution(period.id);
+  assert.deepEqual(result.buckets.map((item) => item.count), [2, 2, 2, 2]);
+  assert.equal(result.buckets.reduce((sum, item) => sum + item.count, 0), result.validScoreCount);
+  assert.equal(result.missingPercentCount, 2);
+  assert.equal(result.unscoredCount, 4);
+});
+
+test("tiêu chí xếp theo số đơn vị, mẫu số chỉ gồm đơn vị đủ điểm và loại dòng trùng", async () => {
+  const score = (criterionId, evaluationId, self, admin) => ({ criterionId, evaluationId, selfScore: self === null ? null : new Prisma.Decimal(self), adminScore: admin === null ? null : new Prisma.Decimal(admin), criterion: { code: criterionId, name: criterionId, sortOrder: 0 } });
+  const { service } = makeService({ prisma: { criterionScore: { findMany: async () => [
+    score("many", "a", 2, 1), score("many", "b", 2, 1), score("many", "a", 2, 1), score("many", "c", 2, 2),
+    score("many", "d", null, 0), score("many", "e", 2, null), score("large", "a", 100, 0),
+  ] } } });
+  const result = await service.getDeductions(period.id);
+  assert.equal(result.items[0].criterionId, "many");
+  assert.equal(result.items[0].unitsDeducted, 2);
+  assert.equal(result.items[0].eligibleUnits, 3);
+  assert.equal(result.items[0].percent, 66.67);
+  assert.equal(result.items[0].totalPointsDeducted, 2);
+});
+
+test("chưa chấm giữ null còn điểm 0 thật vẫn là điểm hợp lệ", async () => {
+  const { service } = makeService({ prisma: {
+    leaderboard: { findMany: async () => ["missing", "zero"].map((evaluationId, index) => ({ evaluationId, rank: BigInt(index + 1), scoreRank: 1n, status: "DRAFT", maxTotalScore: new Prisma.Decimal(300), currentTotal: new Prisma.Decimal(0), selfTotal: new Prisma.Decimal(0), currentPercent: new Prisma.Decimal(0), suggestedRating: "FAIL" })) },
+    evaluation: { count: async () => 2, findMany: async () => [
+      { id: "missing", updatedAt: new Date(), _count: { criterionScores: 0 } },
+      { id: "zero", updatedAt: new Date(), _count: { criterionScores: 1 } },
+    ] },
+  } });
+  const result = await service.getLeaderboard(period.id);
+  assert.equal(result.items[0].currentTotal, null);
+  assert.equal(result.items[0].hasScore, false);
+  assert.equal(result.items[0].ratingLabel, null);
+  assert.equal(result.items[1].currentTotal, 0);
+  assert.equal(result.items[1].hasScore, true);
 });
 
 /** Kỳ không có hồ sơ phải trả danh sách rỗng, tiến độ và số lượng mọi bucket bằng không
@@ -336,7 +402,7 @@ test("bảng xếp hạng và tổng quan trả kết quả rỗng khi kỳ chư
  * Đồng thời kiểm nhãn chính thức và giới hạn 101 bị từ chối để không bỏ qua validation phân trang
  */
 test("bảng xếp hạng giữ chính xác thứ hạng lớn và chặn giới hạn không hợp lệ", async () => {
-  const { service } = makeService({ prisma: { leaderboard: { findMany: async () => [{ rank: 9007199254740992n, scoreRank: 9007199254740992n, status: "FINALIZED", suggestedRating: "PASS", maxTotalScore: new Prisma.Decimal(100), selfTotal: new Prisma.Decimal(50), currentTotal: new Prisma.Decimal(50), currentPercent: new Prisma.Decimal(50) }] } } });
+  const { service } = makeService({ prisma: { leaderboard: { findMany: async () => [{ evaluationId: "evaluation-a", rank: 9007199254740992n, scoreRank: 9007199254740992n, status: "FINALIZED", suggestedRating: "PASS", maxTotalScore: new Prisma.Decimal(100), selfTotal: new Prisma.Decimal(50), currentTotal: new Prisma.Decimal(50), currentPercent: new Prisma.Decimal(50) }] } } });
   const result = await service.getLeaderboard(period.id, 1);
   assert.equal(result.items[0].rank, "9007199254740992");
   assert.equal(result.items[0].scoreRank, "9007199254740992");

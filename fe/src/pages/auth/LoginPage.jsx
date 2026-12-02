@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Form, Input, Button, Card, Typography, message, Alert, Modal } from "antd";
+import { useRef, useState } from "react";
+import { Form, Input, Button, Card, Typography, message, Alert } from "antd";
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
@@ -15,6 +15,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [challenge, setChallenge] = useState(null);
   const [otpError, setOtpError] = useState("");
   const [form] = Form.useForm();
@@ -33,42 +34,38 @@ export default function LoginPage() {
     return <Navigate to={destination(user)} replace />;
   }
 
-  const confirmSession = (retry) => Modal.confirm({
-    title: "Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?",
-    okText: "Đồng ý", cancelText: "Hủy", onOk: retry,
-  });
-
-  const onFinish = async (values, force = false) => {
+  const onFinish = async (values) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setLoading(true);
     try {
-      const result = await login(values.username, values.password, { force });
+      const result = await login(values.username, values.password, { force: false });
       if (result.mfaRequired) {
         form.resetFields(["password"]);
         setOtpError("");
         setChallenge({ token: result.challengeToken, username: values.username });
       } else navigate(destination(result), { replace: true });
     } catch (error) {
-      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") confirmSession(() => onFinish(values, true));
-      else message.error(applyFormError(form, error, "Đăng nhập thất bại"));
+      message.error(applyFormError(form, error, "Đăng nhập thất bại"));
     } finally {
       setLoading(false);
+      submitting.current = false;
     }
   };
 
-  const verifyCode = async (values, force = false) => {
+  const verifyCode = async (values) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setLoading(true);
     setOtpError("");
     try {
-      const identity = await verifyLoginMfa(challenge.token, values.otp.trim(), { force });
+      const identity = await verifyLoginMfa(challenge.token, values.otp.trim(), { force: false });
       navigate(destination(identity), { replace: true });
     } catch (error) {
-      if (error.status === 409 && error.code === "SESSION_ACTIVE_ELSEWHERE") confirmSession(() => verifyCode(values, true));
-      else {
-        const text = applyFormError(otpForm, error, "Không thể xác thực. Vui lòng thử lại.");
-        setOtpError(text);
-        if (error.code === "MFA_INVALID") otpForm.setFields([{ name: "otp", errors: [text] }]);
-      }
-    } finally { setLoading(false); }
+      const text = applyFormError(otpForm, error, "Không thể xác thực. Vui lòng thử lại.");
+      setOtpError(text);
+      if (error.code === "MFA_INVALID") otpForm.setFields([{ name: "otp", errors: [text] }]);
+    } finally { setLoading(false); submitting.current = false; }
   };
 
   const cancelVerification = () => {

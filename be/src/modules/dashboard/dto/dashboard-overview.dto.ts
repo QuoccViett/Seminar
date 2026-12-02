@@ -69,6 +69,15 @@ export class ScoreDistributionItemDto {
 }
 
 export class ScoreDistributionDto {
+  @ApiProperty({ type: Number, description: "Số đơn vị đã chốt có tỷ lệ điểm hợp lệ" })
+  validScoreCount!: number;
+
+  @ApiProperty({ type: Number, description: "Số đơn vị đã chốt thiếu tỷ lệ điểm hợp lệ" })
+  missingPercentCount!: number;
+
+  @ApiProperty({ type: Number, description: "Số đơn vị toàn kỳ chưa có điểm chính thức hợp lệ" })
+  unscoredCount!: number;
+
   @ApiProperty({ example: 12, type: Number })
   finalizedCount!: number;
 
