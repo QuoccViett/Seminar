@@ -114,9 +114,8 @@ test("heartbeat chạy mỗi phút và dừng sau đăng xuất", async () => {
 });
 
 
-test("đăng nhập trùng phiên hỏi xác nhận trước khi gửi force", async () => {
+test("đăng nhập tự thay phiên qua backend trong một yêu cầu và không mở xác nhận", async () => {
   const login = vi.spyOn(authService, "login")
-    .mockRejectedValueOnce({ status: 409, code: "SESSION_ACTIVE_ELSEWHERE" })
     .mockResolvedValueOnce({ accessToken: "moi", refreshToken: "refresh-moi", user: { id: "1", role: "ADMIN" } });
   render(<MemoryRouter initialEntries={["/login"]}><AuthProvider><Routes>
     <Route path="/login" element={<LoginPage />} />
@@ -125,9 +124,10 @@ test("đăng nhập trùng phiên hỏi xác nhận trước khi gửi force", a
   fireEvent.change(screen.getByPlaceholderText("Tên đăng nhập"), { target: { value: "admin" } });
   fireEvent.change(screen.getByPlaceholderText("Mật khẩu"), { target: { value: "matkhau" } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập", exact: true }));
-  await screen.findAllByText("Tài khoản của bạn vẫn còn phiên đăng nhập trước đó. Nếu tiếp tục, phiên trước sẽ kết thúc. Bạn có muốn tiếp tục không?");
-  expect(login).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Đồng ý" }));
   expect(await screen.findByText("Đã vào")).toBeInTheDocument();
-  expect(login).toHaveBeenLastCalledWith("admin", "matkhau", { force: true });
+  expect(login).toHaveBeenCalledTimes(1);
+  expect(login).toHaveBeenLastCalledWith("admin", "matkhau", { force: false });
+  expect(getAccessToken()).toBe("moi");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(screen.queryByText("Đồng ý")).toBeNull();
 });

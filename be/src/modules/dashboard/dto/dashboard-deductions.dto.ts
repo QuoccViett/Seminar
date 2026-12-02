@@ -16,6 +16,12 @@ export class CriterionDeductionDto {
   @ApiProperty({ example: 15, type: Number })
   unitsDeducted!: number;
 
+  @ApiProperty({ type: Number, description: "Số đơn vị có đủ điểm tự chấm và thẩm định hợp lệ của tiêu chí, trên hồ sơ đã chốt" })
+  eligibleUnits!: number;
+
+  @ApiProperty({ type: Number })
+  percent!: number;
+
   @ApiProperty({ example: 25.5, type: Number })
   totalPointsDeducted!: number;
 }

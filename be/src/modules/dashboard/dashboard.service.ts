@@ -100,6 +100,7 @@ export class DashboardService {
         adminScore: { not: null },
       },
       select: {
+        evaluationId: true,
         criterionId: true,
         selfScore: true,
         adminScore: true,
@@ -113,12 +114,17 @@ export class DashboardService {
       },
     });
     const deductions = new Map<string, DeductionAggregate>();
+    const seen = new Map<string, Set<string>>();
 
     for (const score of scores) {
       if (score.selfScore === null || score.adminScore === null) {
         continue;
       }
 
+      const evaluated = seen.get(score.criterionId) ?? new Set<string>();
+      if (evaluated.has(score.evaluationId)) continue;
+      evaluated.add(score.evaluationId);
+      seen.set(score.criterionId, evaluated);
       const selfScore = decimal(score.selfScore);
       const adminScore = decimal(score.adminScore);
       const pointsDeducted = selfScore.minus(adminScore);
@@ -147,14 +153,6 @@ export class DashboardService {
 
     const items = [...deductions.values()]
       .sort((left, right) => {
-        const comparison = right.totalPointsDeducted.comparedTo(
-          left.totalPointsDeducted,
-        );
-
-        if (comparison !== 0) {
-          return comparison;
-        }
-
         if (right.unitsDeducted !== left.unitsDeducted) {
           return right.unitsDeducted - left.unitsDeducted;
         }
@@ -166,6 +164,8 @@ export class DashboardService {
         code: deduction.code,
         name: deduction.name,
         unitsDeducted: deduction.unitsDeducted,
+        eligibleUnits: seen.get(deduction.criterionId)?.size ?? 0,
+        percent: this.calculatePercent(deduction.unitsDeducted, seen.get(deduction.criterionId)?.size ?? 0),
         totalPointsDeducted: toApiNumber(deduction.totalPointsDeducted) ?? 0,
       }));
 
@@ -241,6 +241,12 @@ export class DashboardService {
       this.prisma.ratingThreshold.findMany({ where: { periodId }, select: { rating: true, label: true, color: true } }),
     ]);
     const ratingByCode = new Map(thresholds.map((threshold) => [threshold.rating, threshold]));
+    // View SQL gộp ô chưa chấm thành 0. Đọc metadata để phân biệt điểm 0 thật và chưa có điểm.
+    const evaluations = items.length ? await this.prisma.evaluation.findMany({
+      where: { periodId, id: { in: items.map((item) => item.evaluationId) } },
+      select: { id: true, updatedAt: true, _count: { select: { criterionScores: { where: { OR: [{ selfScore: { not: null } }, { adminScore: { not: null } }] } } } } },
+    }) : [];
+    const metadata = new Map(evaluations.map((item) => [item.id, item]));
 
     return {
       periodId,
@@ -249,8 +255,10 @@ export class DashboardService {
       page,
       pageSize: limit,
       items: items.map((item) => {
-        const rating = item.suggestedRating ? ratingByCode.get(item.suggestedRating) : null;
-        return { ...this.toLeaderboardItemDto(item), ratingLabel: rating?.label ?? null, ratingColor: rating?.color ?? null, isFinal: item.status === "FINALIZED" };
+        const evaluation = metadata.get(item.evaluationId);
+        const hasScore = (evaluation?._count.criterionScores ?? 0) > 0;
+        const rating = hasScore && item.suggestedRating ? ratingByCode.get(item.suggestedRating) : null;
+        return { ...this.toLeaderboardItemDto(item), ...(!hasScore ? { selfTotal: null, currentTotal: null, currentPercent: null, suggestedRating: null } : {}), hasScore, updatedAt: evaluation?.updatedAt.toISOString() ?? null, ratingLabel: rating?.label ?? null, ratingColor: rating?.color ?? null, isFinal: item.status === "FINALIZED" };
       }),
     };
   }
@@ -311,6 +319,8 @@ export class DashboardService {
       ratingLabel: null,
       ratingColor: null,
       isFinal: item.status === "FINALIZED",
+      hasScore: false,
+      updatedAt: null,
     };
   }
 
@@ -320,7 +330,7 @@ export class DashboardService {
   private async getScoreDistributionForPeriod(
     periodId: string,
   ): Promise<ScoreDistributionDto> {
-    const [thresholds, ratingGroups, finalPercents] = await Promise.all([
+    const [thresholds, ratingGroups, finalPercents, totalUnits] = await Promise.all([
       this.prisma.ratingThreshold.findMany({
         where: { periodId },
         orderBy: { minPercent: "desc" },
@@ -338,6 +348,7 @@ export class DashboardService {
         _count: { _all: true },
       }),
       this.prisma.evaluation.findMany({ where: { periodId, status: "FINALIZED" }, select: { finalPercent: true } }),
+      this.prisma.evaluation.count({ where: { periodId } }),
     ]);
     const countByRating = new Map<string, number>();
 
@@ -385,23 +396,24 @@ export class DashboardService {
         percent: this.calculatePercent(count, finalizedCount),
       } satisfies ScoreDistributionItemDto));
 
-    // Mốc 85 thuộc bucket 65–85; chỉ trên 85 mới thuộc bucket cuối theo quy tắc xếp loại
-    const buckets = [
-      { key: "0-50", label: "Dưới 50%", count: 0 },
-      { key: "50-65", label: "Từ 50% đến dưới 65%", count: 0 },
-      { key: "65-85", label: "Từ 65% đến 85%", count: 0 },
-      { key: "85-100", label: "Trên 85%", count: 0 },
-    ];
+    // Dùng đúng ngưỡng và cận đóng/mở đã cấu hình cho kỳ; không giả định thang 100 điểm.
+    const ranges = thresholds.filter((threshold) => threshold.minPercent != null);
+    const buckets = ranges.map((threshold) => ({ key: threshold.rating, label: configuredItems.find((item) => item.rating === threshold.rating)!.rangeLabel!, count: 0 }));
+    // Kỳ cũ chưa cấu hình ngưỡng vẫn có phổ tổng quát, không tự đặt ngưỡng xếp loại.
+    if (!ranges.length) buckets.push({ key: "valid", label: "Tỷ lệ điểm hợp lệ (0–100%)", count: 0 });
     let missingPercentCount = 0;
+    let validScoreCount = 0;
     for (const row of finalPercents) {
       if (row.finalPercent === null) { missingPercentCount += 1; continue; }
       const value = decimal(row.finalPercent);
-      const index = value.lessThan(50) ? 0 : value.lessThan(65) ? 1 : value.lessThanOrEqualTo(85) ? 2 : 3;
+      if (!value.isFinite() || value.lessThan(0) || value.greaterThan(100)) { missingPercentCount += 1; continue; }
+      const index = ranges.length ? ranges.findIndex((range) => range.minExclusive ? value.greaterThan(range.minPercent) : value.greaterThanOrEqualTo(range.minPercent)) : 0;
+      if (index < 0) { missingPercentCount += 1; continue; }
       buckets[index].count += 1;
+      validScoreCount += 1;
     }
-    if (missingPercentCount) buckets.push({ key: "missing", label: "Chưa có tỷ lệ điểm", count: missingPercentCount });
     const unratedItems = unratedCount ? [{ rating: "UNRATED", label: "Chưa có xếp loại", color: null, count: unratedCount, percent: this.calculatePercent(unratedCount, finalizedCount) }] : [];
-    return { finalizedCount, items: [...configuredItems, ...unconfiguredItems, ...unratedItems], buckets: buckets.map((bucket) => ({ ...bucket, percent: this.calculatePercent(bucket.count, finalizedCount) })) };
+    return { finalizedCount, validScoreCount, missingPercentCount, unscoredCount: totalUnits - validScoreCount, items: [...configuredItems, ...unconfiguredItems, ...unratedItems], buckets: buckets.reverse().map((bucket) => ({ ...bucket, percent: this.calculatePercent(bucket.count, validScoreCount) })) };
   }
 
   private createStatusCounts(

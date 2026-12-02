@@ -35,14 +35,20 @@ export class LeaderboardItemDto {
   @ApiProperty({ example: 300, type: Number })
   maxTotalScore!: number;
 
-  @ApiProperty({ example: 280, type: Number })
-  selfTotal!: number;
+  @ApiProperty({ example: 280, type: Number, nullable: true })
+  selfTotal!: number | null;
 
-  @ApiProperty({ example: 285, type: Number })
-  currentTotal!: number;
+  @ApiProperty({ example: 285, type: Number, nullable: true })
+  currentTotal!: number | null;
 
-  @ApiProperty({ example: 95, type: Number })
-  currentPercent!: number;
+  @ApiProperty({ example: 95, type: Number, nullable: true })
+  currentPercent!: number | null;
+
+  @ApiProperty({ type: Boolean })
+  hasScore!: boolean;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  updatedAt!: string | null;
 
   @ApiProperty({ example: "EXCELLENT", nullable: true, type: String })
   suggestedRating!: string | null;
