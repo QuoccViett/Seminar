@@ -14,6 +14,7 @@ import { usePeriodSelection } from "../../services/periodSelection";
 import { PAGE_SIZE, allPages } from "../../services/pagination";
 import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 import { startVisiblePolling } from "../../services/visiblePolling";
+import PeriodPhaseSelect from "../../components/records/PeriodPhaseSelect";
 
 const phaseLabels = { SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_REVIEW: "Thẩm định lần đầu", SUPPLEMENT: "Bổ sung", FINAL_REVIEW: "Thẩm định cuối", CLOSED: "Đã đóng" };
 const hasFinalizePermission = (record) => record?.period.phase === "FINAL_REVIEW" && record.permissions?.canFinalize === true;
@@ -37,6 +38,8 @@ export default function AdminRecords() {
   const [supplementDialog, setSupplementDialog] = useState(false);
   const activeId = useRef(null); const sending = useRef(false);
   const busy = recordBusy || actionBusy || detailLoading;
+  const canTransition = Boolean(phaseTarget && phaseTarget !== phaseOptions?.phase && phaseOptions?.options.some((item) => item.phase === phaseTarget && item.allowed));
+  const transitionDisabled = busy || !canTransition || Object.values(dirtyRecords).some(Boolean);
 
   // Ưu tiên snapshot mới nhất; giữ metadata của các hồ sơ đã chọn ở trang khác.
   const canPreviewRecord = (id) => {
@@ -82,7 +85,7 @@ export default function AdminRecords() {
    * Không dựng quyền chuyển phase bằng đồng hồ hoặc số hồ sơ do FE tính
    */
   useEffect(() => {
-    let active = true; setPhaseTarget(undefined);
+    let active = true; setPhaseTarget(undefined); setPhaseOptions(null);
     if (!periodId) { setPhaseOptions(null); return undefined; }
     evaluationPeriodService.getPhaseOptions(periodId).then((result) => { if (active) setPhaseOptions(result); }).catch((failure) => { if (active) { setPhaseOptions(null); setError(failure.message || "Không thể tải quyền chuyển giai đoạn"); } });
     return () => { active = false; };
@@ -166,7 +169,7 @@ export default function AdminRecords() {
 
   /** Gửi cạnh phase đã chọn và tải lại snapshot, mọi điều kiện do backend kiểm trong transaction */
   async function transition() {
-    if (sending.current || !periodId || !phaseTarget) return;
+    if (sending.current || !periodId || transitionDisabled) return;
     sending.current = true; setActionBusy(true);
     try { await evaluationPeriodService.transitionPhase(periodId, phaseTarget); await afterWrite(); setError(""); }
     catch (failure) { setError(failure.message || "Không thể chuyển giai đoạn kỳ"); }
@@ -181,7 +184,8 @@ export default function AdminRecords() {
       <Button type={reviewQueue === "SUPPLEMENT_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "SUPPLEMENT_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("SUPPLEMENT_REVIEW")}>Chấm hồ sơ bổ sung ({rows.reviewQueueCounts?.supplementReview ?? "—"})</Button>
     </Space>
     {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : reviewQueue === "PENDING_SUPPLEMENT" ? "Đang xem hồ sơ đã hoàn tất lượt đầu, có tiêu chí yêu cầu bổ sung và chưa được kích hoạt." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
-    {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn: {phaseLabels[phaseOptions.phase] || "Chưa xác định"}</Typography.Text><Select aria-label="Giai đoạn muốn chuyển" placeholder="Chọn giai đoạn" classNames={{ popup: { root: "phase-transition-options" } }} disabled={busy} style={{ width: 280 }} value={phaseTarget} options={phaseOptions.options.map((item) => ({ value: item.phase, label: phaseLabels[item.phase], disabled: !item.allowed, title: item.message }))} onChange={setPhaseTarget} />{phaseTarget === "SUPPLEMENT" ? <Button disabled={busy || Object.values(dirtyRecords).some(Boolean)} onClick={() => setSupplementDialog(true)}>Chuyển giai đoạn</Button> : <Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={busy || !phaseTarget || Object.values(dirtyRecords).some(Boolean)}>Chuyển giai đoạn</Button></Popconfirm>}</Space>}
+    {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn: {phaseLabels[phaseOptions.phase] || "Chưa xác định"}</Typography.Text><PeriodPhaseSelect phase={phaseOptions.phase} options={phaseOptions.options} value={phaseTarget} disabled={busy} onChange={setPhaseTarget} />{phaseTarget === "SUPPLEMENT" ? <Button disabled={transitionDisabled} onClick={() => setSupplementDialog(true)}>Chuyển giai đoạn</Button> : <Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={transitionDisabled}>Chuyển giai đoạn</Button></Popconfirm>}</Space>}
+    {phaseOptions && !phaseOptions.options.some((item) => item.allowed) && <Typography.Text type="secondary">Chưa có giai đoạn tiếp theo đủ điều kiện chuyển. Di chuột vào mục đang khóa để xem lý do.</Typography.Text>}
     {error && <Alert type="error" showIcon title={error} />}
     <PaginatedTable rowKey="id" loading={listLoading} dataSource={rows.items} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, onChange: (ids, records) => { setSelected(ids); setSelectionRecords(records); }, getCheckboxProps: (row) => ({ disabled: busy || listLoading || !hasFinalizePermission(row) }) }} locale={{ emptyText: <Empty description="Chưa có hồ sơ" /> }} pagination={{ current: page, pageSize: PAGE_SIZE, total: rows.total, onChange: setPage, disabled: busy }} columns={[
       { title: "Đơn vị", render: (_, row) => row.unit.name }, { title: "Kỳ", render: (_, row) => row.period.name },

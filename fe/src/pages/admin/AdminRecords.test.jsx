@@ -30,6 +30,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
+test("giai đoạn hiện tại không kích hoạt chuyển, đích hợp lệ mới mở nút và làm mới thu hồi lựa chọn cũ", async () => {
+  const phaseOptions = { phase: "FIRST_REVIEW", options: [{ phase: "FIRST_REVIEW", allowed: false }, { phase: "FINAL_REVIEW", allowed: true }] };
+  evaluationPeriodService.getPhaseOptions.mockResolvedValue(phaseOptions);
+  render(<MemoryRouter initialEntries={["/admin/records?periodId=period"]}><AdminRecords /></MemoryRouter>);
+  const selector = await screen.findByRole("combobox", { name: "Giai đoạn muốn chuyển" });
+  expect(screen.getByRole("button", { name: "Chuyển giai đoạn", exact: true })).toBeDisabled();
+  fireEvent.mouseDown(selector);
+  fireEvent.click(await screen.findByText("Thẩm định cuối", { selector: ".phase-option-content > span" }));
+  expect(screen.getByRole("button", { name: "Chuyển giai đoạn", exact: true })).toBeEnabled();
+  evaluationPeriodService.getPhaseOptions.mockResolvedValue({ ...phaseOptions, options: phaseOptions.options.map((option) => ({ ...option, allowed: false })) });
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Chuyển giai đoạn", exact: true })).toBeDisabled());
+});
+
 test("Chờ mở bổ sung dùng bộ đếm từ server và lọc đúng nhóm hồ sơ", async () => {
   evaluations.listEvaluations.mockResolvedValue({ items: [record], total: 1, reviewQueueCounts: { firstReview: 0, pendingSupplement: 3, supplementReview: 0 } });
   mount();

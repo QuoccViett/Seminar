@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, Badge, Breadcrumb, Button, Dropdown, Layout, Menu, Space, Typography } from "antd";
 import { BellOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, UserOutlined } from "@ant-design/icons";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import SessionNotice from "../components/common/SessionNotice";
 import { getUnreadCount } from "../services/notificationService";
 import styles from "./UnitLayout.module.css";
 import { startVisiblePolling } from "../services/visiblePolling";
+import BackToTop from "../components/common/BackToTop";
 
 const { Header, Sider, Content } = Layout;
 
@@ -14,6 +15,7 @@ const { Header, Sider, Content } = Layout;
 export default function UnitLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const contentRef = useRef(null);
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -76,13 +78,14 @@ export default function UnitLayout() {
           </Dropdown>
         </Space>
       </Header>
-      <Content className={styles.content}>
+      <Content ref={contentRef} className={styles.content}>
         <div className={styles.innerContent}>
           <SessionNotice />
           <Breadcrumb items={[{ title: "Đơn vị" }, { title: currentTitle }]} style={{ marginBottom: 16 }} />
           <Outlet />
         </div>
       </Content>
+      <BackToTop targetRef={contentRef} />
     </Layout>
   </Layout>;
 }
