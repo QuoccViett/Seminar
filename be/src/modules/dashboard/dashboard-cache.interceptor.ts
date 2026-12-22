@@ -11,7 +11,8 @@ export class DashboardCacheInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<{ originalUrl: string }>();
     const url = new URL(request.originalUrl, "http://localhost");
     url.searchParams.sort();
+    const day = url.pathname.endsWith("/progress-trend") ? Math.floor((Date.now() + 25200000) / 86400000) : "";
     // Interceptor controller nằm trong serializer toàn cục: chuẩn hóa trước khi lưu L1/L2.
-    return defer(() => this.cache.remember(`dashboard:${url.pathname}${url.search}`, this.cache.ttl("dashboard"), async () => serializeApiValue(await firstValueFrom(next.handle()))));
+    return defer(() => this.cache.remember(`dashboard:${day}:${url.pathname}${url.search}`, this.cache.ttl("dashboard"), async () => serializeApiValue(await firstValueFrom(next.handle()))));
   }
 }

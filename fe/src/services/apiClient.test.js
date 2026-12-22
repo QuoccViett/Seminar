@@ -197,3 +197,20 @@ test("phiên bị thay thế không làm mới và phát đúng lý do", async (
     expect(handler.mock.calls[0][0].detail).toEqual({ reason: "replaced" });
   } finally { clearSession(); post.mockRestore(); window.removeEventListener("auth:unauthorized", handler); }
 });
+test("hết hạn không thao tác không xoay vòng refresh", async () => {
+  const { default: axios } = await import("axios");
+  const { vi } = await import("vitest");
+  const { setSession, getAccessToken, clearSession } = await import("./session");
+  const post = vi.spyOn(axios, "post");
+  const handler = vi.fn();
+  window.addEventListener("auth:unauthorized", handler);
+  setSession({ accessToken: "cu", refreshToken: "refresh" });
+  try {
+    const reject = apiClient.interceptors.response.handlers[0].rejected;
+    await expect(reject({ config: { url: "/users", headers: { Authorization: "Bearer cu" } }, response: { status: 401, data: { code: "SESSION_IDLE_TIMEOUT", message: "Phiên đã hết hạn do không thao tác." } } })).rejects.toMatchObject({ code: "SESSION_IDLE_TIMEOUT" });
+    expect(post).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBeNull();
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0].detail).toEqual({ reason: "idle" });
+  } finally { clearSession(); post.mockRestore(); window.removeEventListener("auth:unauthorized", handler); }
+});

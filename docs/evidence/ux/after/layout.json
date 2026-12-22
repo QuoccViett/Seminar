@@ -1,0 +1,46 @@
+{
+  "scenario": "layout",
+  "version": "159.0.8154.6",
+  "writes": [],
+  "scans": {},
+  "sizes": [
+    {
+      "width": 1366,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    },
+    {
+      "width": 1536,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    },
+    {
+      "width": 1920,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    },
+    {
+      "width": 768,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    },
+    {
+      "width": 390,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    },
+    {
+      "width": 320,
+      "pageOverflow": 0,
+      "contentOverflow": 0,
+      "tableOverflow": 0
+    }
+  ],
+  "elapsedMs": 8529,
+  "passed": true
+}

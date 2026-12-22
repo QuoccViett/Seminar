@@ -112,21 +112,33 @@ test("mở bổ sung kiểm lịch chung sau khóa và kích hoạt toàn bộ d
   };
   const prisma = { $transaction: async (callback: (value: typeof tx) => unknown) => callback(tx) };
   const service = new PeriodWorkflowService(prisma as never, { record: async () => {} } as never, clock as never, new DeadlineCalculator(clock as never), { notifyUser: async (_tx: unknown, value: unknown) => { notifications.push(value); }, enqueueMany: async () => {} } as never, { databaseNow: async () => now } as never);
-  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", new Date(+now - 1).toISOString()), /quá khứ/);
+  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", new Date(+now - 1).toISOString(), new Date(+now + 1800000).toISOString()), /quá khứ/);
   await assert.rejects(service.transition("period", "SUPPLEMENT", "admin"));
   assert.equal(writes.length, 0);
   rows[1].firstReviewedAt = null as never;
-  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", now.toISOString()), /mọi hồ sơ/);
+  await assert.rejects(service.transition("period", "SUPPLEMENT", "admin", now.toISOString(), new Date(+now + 1800000).toISOString()), /mọi hồ sơ/);
   assert.equal(writes.length, 0);
   rows[1].firstReviewedAt = now;
-  const result = await service.transition("period", "SUPPLEMENT", "admin", now.toISOString());
+  const result = await service.transition("period", "SUPPLEMENT", "admin", now.toISOString(), new Date(+now + 1800000).toISOString());
   assert.equal(result.phase, "SUPPLEMENT");
   assert.deepEqual(writes.map((item) => item.where.id), ["a", "b"]);
   for (const item of writes) {
     assert.equal(item.data.status, "SUPPLEMENT_REQUESTED");
     assert.equal(+(item.data.supplementStartAt as Date), +now);
-    assert.equal(+(item.data.supplementDeadline as Date), +now + 48 * 3_600_000);
+    assert.equal(+(item.data.supplementDeadline as Date), +now + 1800000);
   }
   assert.deepEqual(feedback, ["Mã a - Hướng dẫn a", "Mã b - Hướng dẫn b"]);
   assert.equal(notifications.length, 2);
+});
+
+test("lịch Việt Nam cùng ngày, 30 phút, qua đêm, 72 giờ cuối tuần", () => {
+  const { service } = fixture();
+  for (const [start,end,mins] of [
+    ["2026-11-21T08:30:00+07:00","2026-11-21T16:45:00+07:00",495],
+    ["2026-11-21T23:45:00+07:00","2026-11-22T00:15:00+07:00",30],
+    ["2026-11-20T12:05:00+07:00","2026-11-23T12:05:00+07:00",4320],
+  ] as const) {
+    const actual = service.previewSupplement(start,end);
+    assert.equal(Date.parse(actual.supplementDeadline)-Date.parse(actual.supplementStartAt),mins*60000);
+  }
 });

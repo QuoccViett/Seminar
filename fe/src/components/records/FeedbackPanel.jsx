@@ -83,7 +83,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
           <Button type="primary" loading={sending} disabled={!content.trim() || sending} onClick={send}>Gửi phản hồi</Button>
         </>}
       </>}
-      <Typography.Title level={5}>Lịch sử trạng thái</Typography.Title>
+      <Typography.Title level={3} style={{fontSize:18}}>Lịch sử trạng thái</Typography.Title>
       {history && (history.items.length ? <Timeline items={history.items.map((item) => ({ key: item.id, content: <Space orientation="vertical"><Typography.Text>{item.fromStatus ? displayLabel(statusLabels, item.fromStatus, "Trạng thái trước đó") : "Khởi tạo"} → {displayLabel(statusLabels, item.toStatus, "Trạng thái chưa xác định")}</Typography.Text><Typography.Text>{item.actorName} · {time(item.createdAt)}</Typography.Text>{item.comment && <Typography.Text style={{ whiteSpace: "pre-wrap" }}>{historyComment(item.comment)}</Typography.Text>}</Space> }))} /> : <Empty description="Chưa có thay đổi trạng thái" />)}
       {history && <AppPagination current={historyPage} total={history.total} onChange={setHistoryPage} />}
     </Space>

@@ -95,7 +95,7 @@ test("phiên bị thay thế hiển thị đúng lý do trên trang đăng nhậ
   expect(await screen.findByText("Tài khoản vừa đăng nhập ở nơi khác")).toBeInTheDocument();
 });
 
-test("heartbeat chạy mỗi phút và dừng sau đăng xuất", async () => {
+test("heartbeat không tự gia hạn khi không tương tác và dừng sau đăng xuất", async () => {
   setSession({ accessToken: "access-thu", refreshToken: "refresh-thu" });
   vi.spyOn(authService, "getMe").mockResolvedValue({ id: "1", fullName: "Người dùng" });
   const heartbeat = vi.spyOn(authService, "heartbeat").mockResolvedValue(null);
@@ -106,10 +106,10 @@ test("heartbeat chạy mỗi phút và dừng sau đăng xuất", async () => {
     await act(async () => { render(<MemoryRouter><AuthProvider><SessionStatus /><Logout /></AuthProvider></MemoryRouter>); });
     expect(screen.getByText("Người dùng")).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
-    expect(heartbeat).toHaveBeenCalledTimes(2);
+    expect(heartbeat).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByText("Thoát")); });
     await act(async () => { await vi.advanceTimersByTimeAsync(120000); });
-    expect(heartbeat).toHaveBeenCalledTimes(2);
+    expect(heartbeat).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
 });
 
@@ -130,4 +130,24 @@ test("đăng nhập tự thay phiên qua backend trong một yêu cầu và khô
   expect(getAccessToken()).toBe("moi");
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(screen.queryByText("Đồng ý")).toBeNull();
+});
+
+test("149/150/179/180 giây: cảnh báo không tự gia hạn và hết phiên xóa token",async()=>{
+  vi.useFakeTimers();
+  try {
+    const now=Date.now();
+    setSession({accessToken:"test-idle",refreshCookie:true,sessionId:"idle-test",serverTime:now,idleExpiresAt:now+180000});
+    vi.spyOn(authService,"getMe").mockResolvedValue({id:"idle",fullName:"Đang làm việc"});
+    const activity=vi.spyOn(authService,"activity");
+    await act(async()=>{render(<MemoryRouter><AuthProvider><SessionStatus/></AuthProvider></MemoryRouter>);});
+    await act(async()=>vi.advanceTimersByTimeAsync(149000));
+    expect(screen.queryByText("Tiếp tục làm việc")).toBeNull();
+    await act(async()=>vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByText("Tiếp tục làm việc")).toBeInTheDocument();
+    await act(async()=>vi.advanceTimersByTimeAsync(29000));
+    expect(screen.getByText("1 giây")).toBeInTheDocument();
+    await act(async()=>vi.advanceTimersByTimeAsync(1000));
+    expect(getAccessToken()).toBeNull();
+    expect(activity).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
 });

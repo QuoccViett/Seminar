@@ -44,6 +44,11 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
   // Nhờ vậy phép dọn mồ côi không đếm hoặc xóa nhầm tệp của một DB thử khác có cùng tên
   // Giữ đường dẫn fixture VC13 đang được kiểm trực tiếp, các chặng khác không tái sử dụng kho cũ
   process.env.REPORT_EXPORT_DIR = database.name === "vc13_test" ? ".tmp/vc13-report-exports" : `.tmp/${database.name}-reports-${randomUUID()}`;
+  if (database.name === "vc16_test" && process.env.VC16_FE_ORIGIN) {
+    const origin = new URL(process.env.VC16_FE_ORIGIN);
+    assert.equal(origin.hostname, "127.0.0.1");
+    process.env.CORS_ORIGINS = origin.origin;
+  }
   const dist = new URL("../../dist/", import.meta.url);
   process.env.QUEUE_PREFIX = `test-${randomUUID()}`;
   const { AppModule } = await import(new URL("app.module.js", dist).href);
@@ -88,7 +93,7 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
   app.useGlobalFilters(filter); app.useGlobalPipes(createApiValidationPipe());
   // Browser các chặng dùng cổng riêng nếu fixture cũ đang bận, chỉ cho phép origin local đã chỉ định
   const extraOrigin = database.name === "vc14_test" ? process.env.VC14_FE_ORIGIN : database.name === "vc15_test" ? process.env.VC15_FE_ORIGIN : database.name === "vc16_test" ? process.env.VC16_FE_ORIGIN : undefined;
-  app.enableCors({ origin: extraOrigin ? ["http://127.0.0.1:5182", extraOrigin] : "http://127.0.0.1:5182" });
+  app.enableCors({ credentials: true, origin: extraOrigin ? ["http://127.0.0.1:5182", extraOrigin] : "http://127.0.0.1:5182" });
   await app.listen(Number(process.env.VC12_HTTP_PORT ?? 0), "127.0.0.1");
   const prisma = app.get<PrismaService>(PrismaToken); const audit = app.get<AuditService>(AuditToken);
   const state = app.get<EvaluationStateService>(StateToken); const notifications = app.get<NotificationsService>(NoticeToken);
@@ -166,7 +171,7 @@ export async function createVc12Harness(database = { url: process.env.VC12_TEST_
     const body = { items: (both ? [s.leaf1, s.leaf2] : [s.leaf1]).map((criterionId) => ({ criterionId, note: "Bổ sung báo cáo và minh chứng" })) };
     const response = await request("POST", `admin/evaluations/${evaluationId}/supplement-request`, adminToken, body);
     assert.equal(response.status, 200, JSON.stringify(response.body));
-    assert.equal((await request("POST", `evaluation-periods/${s.periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: futureWeekday(6) })).status, 200);
+    assert.equal((await request("POST", `evaluation-periods/${s.periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: futureWeekday(6), supplementDeadline: new Date(Date.parse(futureWeekday(6)) + 90 * 60000).toISOString() })).status, 200);
     await prisma.evaluation.update({ where: { id: evaluationId }, data: { supplementStartAt: new Date(Date.now() - 60000), supplementDeadline: new Date(Date.now() + 3600000) } });
     return body;
   }

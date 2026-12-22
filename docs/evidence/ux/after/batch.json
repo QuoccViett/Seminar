@@ -1,0 +1,23 @@
+{
+  "scenario": "batch",
+  "version": "159.0.8154.6",
+  "writes": [
+    7,
+    1
+  ],
+  "scans": {
+    "error": []
+  },
+  "idleMs": 179973,
+  "activities": 13,
+  "pages": [
+    6,
+    3,
+    2,
+    1,
+    6
+  ],
+  "focus": true,
+  "elapsedMs": 30154,
+  "passed": true
+}

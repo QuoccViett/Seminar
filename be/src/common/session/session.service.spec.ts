@@ -50,3 +50,32 @@ test("lỗi Redis theo cấu hình fail-open, fail-closed và tắt kiểm phiê
   assert.equal(await disabled.touch("a", "one"), true);
   assert.equal(failures, 3);
 });
+
+test("kiểm tra thụ động không gia hạn; hoạt động ở giây 179 gia hạn nhưng sau hạn không thể hồi sinh", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000000 });
+  const store = new MemorySessionStore();
+  await store.claim("u","s",180000,false);
+  for (const delta of [149000,1000,29000]) {
+    t.mock.timers.tick(delta);
+    assert.equal(await store.remaining("u","s"),1180000-Date.now());
+  }
+  assert.equal(await store.remaining("u","s",180000),180000);
+  t.mock.timers.tick(180000);
+  assert.equal(await store.remaining("u","s",180000),0);
+  await store.claim("u","new",180000,true);
+  assert.equal(await store.remaining("u","s",180000),-1);
+  await store.release("u","new");
+});
+
+test("hai backend Redis kiểm cùng một phiên, không cấp lại khi TTL đã hết", { skip: !process.env.TEST_REDIS_URL }, async () => {
+  const a = new Redis(process.env.TEST_REDIS_URL!), b = new Redis(process.env.TEST_REDIS_URL!);
+  const prefix = "test:"+randomUUID()+":";
+  const first = new RedisSessionStore(a,prefix), second = new RedisSessionStore(b,prefix);
+  try {
+    await first.claim("u","s",10000,false);
+    assert.ok(await second.remaining("u","s")>0);
+    await a.pexpire(prefix+"u",1);await sleep(25);
+    assert.equal(await second.remaining("u","s",180000),0);
+    assert.equal(await a.exists(prefix+"u"),0);
+  } finally { await a.quit(); await b.quit(); }
+});

@@ -55,8 +55,16 @@ export function browse() {
   safely(() => browseUser(units[exec.vu.idInTest - 1]));
 }
 
+let lastActivity = 0;
+function interaction(identity) {
+  if (Date.now() - lastActivity < 60000) return;
+  request("POST","auth/activity",identity.token,{},"activity","user_activity");
+  lastActivity = Date.now();
+}
+
 function browseUser(user) {
   if (!user) throw new Error("VU không có danh tính riêng");
+  interaction(user);
   request("GET", `evaluation-periods?pageSize=100`, user.token, undefined, "read", "period_list");
   request("GET", `evaluations?periodId=${config.periodId}&pageSize=1`, user.token, undefined, "read", "record_list");
   request("GET", `evaluations/${user.evaluationId}`, user.token, undefined, "read", "evaluation_detail");
@@ -70,7 +78,9 @@ export function deadline() {
 
 function runDeadline() {
   const user = units[exec.vu.idInTest - 1];
-  sleep(Math.random() * Number(__ENV.SPREAD_SECONDS || 240));
+  let wait = Math.random() * Number(__ENV.SPREAD_SECONDS ?? 240);
+  while (wait > 90) { sleep(90); interaction(user); wait -= 90; }
+  sleep(wait);
   const items = config.criteria.map((leaf) => ({ criterionId: leaf.id, selfScore: leaf.maxScore, selfNote: `LOAD:${config.runId}:${user.unitId}:deadline` }));
   const saved = request("PUT", `evaluations/${user.evaluationId}/scores/self-batch`, user.token, { items }, "write", "save_all_scores");
   let success = false;
@@ -93,6 +103,7 @@ export function reviewAndBrowse() {
 
 function review(index) {
   const admin = admins[index];
+  interaction(admin);
   const user = units[(index + exec.vu.iterationInScenario * adminCount) % units.length];
   request("POST", `admin/evaluations/${user.evaluationId}/accept-all`, admin.token, {}, "write", "accept_all_scores");
   request("POST", `admin/evaluations/${user.evaluationId}/first-review-complete`, admin.token, {}, "write", "complete_first_review");

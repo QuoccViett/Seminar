@@ -3,7 +3,7 @@ import { Avatar, Badge, Breadcrumb, Button, Dropdown, Layout, Menu, Space, Typog
 import { BellOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, UserOutlined } from "@ant-design/icons";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import SessionNotice from "../components/common/SessionNotice";
+import UsageRequirements from "../components/common/UsageRequirements";
 import { getUnreadCount } from "../services/notificationService";
 import styles from "./UnitLayout.module.css";
 import { startVisiblePolling } from "../services/visiblePolling";
@@ -16,6 +16,7 @@ export default function UnitLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const contentRef = useRef(null);
+  const [help, setHelp] = useState(false);
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -48,12 +49,14 @@ export default function UnitLayout() {
     items: [
       { key: "password", label: "Đổi mật khẩu", onClick: () => navigate("/change-password") },
       ...(user?.mfaAvailable === false ? [] : [{ key: "security", label: "Xác thực hai bước", onClick: () => navigate("/security") }]),
+      { key: "requirements", label: "Cấu hình sử dụng", onClick: () => setHelp(true) },
       { key: "logout", icon: <LogoutOutlined />, label: "Đăng xuất", onClick: logout },
     ],
   };
 
   return <Layout className={styles.layoutContainer}>
-    <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
+    <a className="skip-link" href="#workspace-content">Đến nội dung chính</a>
+      <Sider aria-label="Hệ Thống Đánh Giá Xếp Loại" trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
       <div className={styles.siderHeader}>
         {!collapsed && <span className={styles.logoText}><span>Hệ Thống Đánh Giá</span><span>Xếp Loại</span></span>}
         <button aria-label={collapsed ? "Mở menu đơn vị" : "Thu gọn menu đơn vị"} aria-expanded={!collapsed} aria-controls="workspace-menu" className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>
@@ -65,22 +68,22 @@ export default function UnitLayout() {
 
     <Layout className={styles.mainLayout}>
       <Header className={styles.header}>
-        <Typography.Title level={4} style={{ margin: 0 }}>{currentTitle}</Typography.Title>
+        <Typography.Title level={1} style={{ margin: 0, fontSize: 21 }}>{currentTitle}</Typography.Title>
         <Space className={styles.headerActions}>
           <Badge count={unreadCount} size="small">
             <Button type="text" aria-label={`Mở hộp thư thông báo${unreadCount ? `, ${unreadCount} chưa đọc` : ""}`} onClick={() => navigate("/unit/notifications")} icon={<BellOutlined style={{ fontSize: 18, color: "var(--app-muted)" }} />} />
           </Badge>
-          <Dropdown menu={userMenu} placement="bottomRight" trigger={["click"]}>
-            <button className={styles.userInfo} aria-label="Mở tùy chọn tài khoản">
+          <Dropdown popupRender={menu => <nav aria-label="Tùy chọn tài khoản">{menu}</nav>} menu={userMenu} placement="bottomRight" trigger={["click"]}>
+            <button className={styles.userInfo} aria-label={`Mở tùy chọn tài khoản: ${user?.fullName || user?.username || ""}`}>
               <Avatar size="small" icon={<UserOutlined />} />
               <span>{user?.fullName || user?.username}</span>
             </button>
           </Dropdown>
         </Space>
       </Header>
-      <Content ref={contentRef} className={styles.content}>
+      <Content id="workspace-content" tabIndex={-1} ref={contentRef} className={styles.content}>
         <div className={styles.innerContent}>
-          <SessionNotice />
+          <UsageRequirements open={help} onClose={() => setHelp(false)} />
           <Breadcrumb items={[{ title: "Đơn vị" }, { title: currentTitle }]} style={{ marginBottom: 16 }} />
           <Outlet />
         </div>

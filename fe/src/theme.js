@@ -17,6 +17,7 @@ export const themeVariables = Object.fromEntries(Object.entries(palette).map(([n
 
 export const appTheme = {
   token: {
+    motion: !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     colorPrimary: palette.primary, colorPrimaryHover: palette.primaryHover, colorPrimaryActive: palette.primaryHover,
     colorInfo: palette.primary, colorInfoText: palette.primary, colorInfoBg: palette.section, colorInfoBorder: palette.selected,
     colorSuccess: palette.success, colorSuccessText: palette.success, colorSuccessBg: palette.successBg, colorSuccessBorder: palette.successBorder,

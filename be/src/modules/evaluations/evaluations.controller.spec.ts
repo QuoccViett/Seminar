@@ -28,7 +28,7 @@ test("lịch chỉ được gửi ở lệnh chuyển kỳ, yêu cầu chờ m�
   const items = [{ criterionId: randomUUID(), note: "Bổ sung minh chứng" }];
   await validate(SupplementRequestDto, { items });
   await assert.rejects(validate(SupplementRequestDto, { items, supplementStartAt: "2099-01-01T00:00:00Z" }));
-  await validate(TransitionPhaseDto, { phase: "SUPPLEMENT", supplementStartAt: "2099-01-01T00:00:00+07:00" });
+  await validate(TransitionPhaseDto, { phase: "SUPPLEMENT", supplementStartAt: "2099-01-01T00:00:00+07:00", supplementDeadline: "2099-01-01T00:30:00+07:00" });
   await assert.rejects(validate(TransitionPhaseDto, { phase: "SUPPLEMENT", supplementStartAt: "2099-01-01T00:00:00" }));
 });
 

@@ -1,3 +1,4 @@
+import UsageRequirements from "../../components/common/UsageRequirements";
 import { useRef, useState } from "react";
 import { Form, Input, Button, Card, Typography, message, Alert } from "antd";
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
@@ -11,6 +12,7 @@ const { Title } = Typography;
 
 /** Mật khẩu chỉ gửi ở bước đầu; bước thứ hai giữ quyền xác thực hẹp trong bộ nhớ trang. */
 export default function LoginPage() {
+  const [help, setHelp] = useState(false);
   const { login, verifyLoginMfa, user, sessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -76,11 +78,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className={styles.container}>
+    <main className={styles.container}>
       <Card className={styles.card}>
         <div className={styles.header}>
           {challenge && <SafetyCertificateOutlined className={styles.securityIcon} />}
-          <Title level={3}>{challenge ? "Xác thực hai bước" : "Đăng Nhập Hệ Thống"}</Title>
+          <Title level={1} style={{fontSize:26}}>{challenge ? "Xác thực hai bước" : "Đăng Nhập Hệ Thống"}</Title>
           {challenge && <Typography.Paragraph>Nhập mã từ ứng dụng xác thực hoặc mã khôi phục để đăng nhập tài khoản <strong>{challenge.username}</strong>.</Typography.Paragraph>}
         </div>
 
@@ -113,7 +115,9 @@ export default function LoginPage() {
             </Button>
           </Form.Item>
         </Form>}
+      <Button type="link" onClick={() => setHelp(true)}>Cấu hình sử dụng</Button>
+        <UsageRequirements open={help} onClose={() => setHelp(false)} />
       </Card>
-    </div>
+    </main>
   );
 }

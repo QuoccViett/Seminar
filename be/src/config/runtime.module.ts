@@ -13,6 +13,7 @@ import { CommonModule } from "../common/common.module.js";
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === "test",
       envFilePath: [path.resolve(process.cwd(), ".env"), path.resolve(process.cwd(), "be/.env")],
       validate: validateEnvironment,
     }),

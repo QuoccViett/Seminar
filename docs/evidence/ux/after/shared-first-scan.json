@@ -1,0 +1,75 @@
+{
+  "scenario": "shared",
+  "version": "159.0.8154.6",
+  "writes": [],
+  "scans": {
+    "403": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "count": 1,
+        "element": "html"
+      }
+    ],
+    "validation": [],
+    "requirements": [],
+    "push-invalid": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "count": 1,
+        "element": "html"
+      },
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "count": 1,
+        "element": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "count": 2,
+        "element": ".ant-card-head"
+      }
+    ],
+    "account-menu": [
+      {
+        "id": "region",
+        "impact": "moderate",
+        "count": 1,
+        "element": ".ant-dropdown-menu"
+      }
+    ],
+    "change-password": [],
+    "security": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "count": 1,
+        "element": "html"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "count": 3,
+        "element": "h1"
+      }
+    ],
+    "not-found-test": [
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "count": 1,
+        "element": "html"
+      }
+    ]
+  },
+  "returnFocus": true,
+  "idleMs": 179967,
+  "activities": 2,
+  "twoTabs": true,
+  "syncedLogout": true,
+  "elapsedMs": 10917,
+  "passed": true
+}

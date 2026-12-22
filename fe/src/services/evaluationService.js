@@ -8,7 +8,7 @@ export const createEvaluation = (periodId, unitId) => apiClient.post("/evaluatio
 export const getEvaluation = (id) => apiClient.get(`/evaluations/${id}`);
 /** Nhận tổng tự chấm tạm tính từ server, không cộng điểm Admin hoặc tính tổng tại FE */
 export const getScoreSummary = (id) => apiClient.get(`/evaluations/${id}/score-summary`);
-/** Lưu từng ô bằng transaction độc lập, caller phải kiểm results thay vì chỉ HTTP 200 */
+/** Lưu từng ô bằng giao dịch có điểm khôi phục, caller phải kiểm results thay vì chỉ HTTP 200 */
 export const saveSelfScores = (id, items) => apiClient.put(`/evaluations/${id}/scores/self-batch`, { items });
 /** Nộp bằng lệnh rỗng, server tự cấp submittedAt và khóa chỉnh sửa */
 export const submitEvaluation = (id) => apiClient.post(`/evaluations/${id}/submit`, {});
@@ -28,7 +28,9 @@ export const finalizeEvaluation = (id) => apiClient.post(`/admin/evaluations/${i
 export const previewFinalize = (ids) => apiClient.post("/admin/evaluations/finalize-preview", { evaluationIds: ids });
 /** Đọc projection thẩm định và baseline chỉ dành cho Admin qua route có guard */
 export const getReview = (id) => apiClient.get(`/admin/evaluations/${id}/review`);
-/** Lưu nháp nhiều ô với transaction độc lập, caller phải giữ các ô lỗi để thử lại */
+/** Lưu nháp nhiều ô với giao dịch có điểm khôi phục, caller phải giữ các ô lỗi để thử lại */
 export const reviewScores = (id, items) => apiClient.put(`/admin/evaluations/${id}/scores/review-batch`, { items });
 /** Chốt nhiều hồ sơ sau preview, mỗi kết quả có cờ ok và lỗi an toàn riêng */
 export const finalizeEvaluations = (ids) => apiClient.post("/admin/evaluations/finalize-batch", { evaluationIds: ids });
+
+export const acceptSelectedScores = (id, criterionIds) => apiClient.post(`/admin/evaluations/${id}/accept-selected`, { criterionIds });

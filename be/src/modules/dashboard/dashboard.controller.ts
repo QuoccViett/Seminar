@@ -24,6 +24,7 @@ import { DashboardDeductionsDto, DashboardDeductionDetailDto } from "./dto/dashb
 import { DashboardLeaderboardDto } from "./dto/leaderboard.dto.js";
 import { DashboardOverviewDto } from "./dto/dashboard-overview.dto.js";
 import { DashboardScoreDistributionDto } from "./dto/score-distribution.dto.js";
+import { TrendQuery } from "./progress-trend.js";
 import { DashboardService } from "./dashboard.service.js";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 
@@ -49,6 +50,13 @@ export class DashboardController {
   @ApiOkResponse({ type: DashboardOverviewDto })
   getOverview(@Query("periodId", periodIdPipe) periodId: string) {
     return this.dashboardService.getOverview(periodId);
+  }
+
+  @Get("progress-trend")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({ summary: "[ADMIN] Số hồ sơ lũy kế theo ngày Việt Nam" })
+  trend(@Query() query: TrendQuery) {
+    return this.dashboardService.trend(query);
   }
 
   @Get("criteria-deductions")

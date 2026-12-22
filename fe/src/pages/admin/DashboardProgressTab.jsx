@@ -1,3 +1,4 @@
+import ProgressTrend from "./ProgressTrend";
 import { useState } from "react";
 import { Alert, Button, Card, Col, Input, Progress, Row, Select, Space, Statistic, Table, Typography } from "antd";
 import { useNavigate } from "react-router-dom";
@@ -6,7 +7,7 @@ import { statusLabels } from "../../components/records/SelfEvaluationCard";
 import { formatDate, formatNumber, matchesName } from "./dashboardPresentation";
 import styles from "./AdminDashboard.module.css";
 
-export default function DashboardProgressTab({ overview, rows, error, onRetry, periodId }) {
+export default function DashboardProgressTab({ active, refresh, overview, rows, error, onRetry, periodId }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState();
@@ -19,6 +20,7 @@ export default function DashboardProgressTab({ overview, rows, error, onRetry, p
   ];
   const percent = (count) => overview.totalUnits ? Math.round(count / overview.totalUnits * 10000) / 100 : 0;
   return <Space orientation="vertical" size={16} className={styles.fullWidth}>
+    <ProgressTrend active={active} periodId={periodId} refresh={refresh} />
     <Card title="Tiến độ nộp hồ sơ">
       <Typography.Paragraph><strong>{overview.submittedCount}/{overview.totalUnits}</strong> đơn vị đã hoàn thành nộp, không chờ bổ sung.</Typography.Paragraph>
       <Progress aria-label="Tiến độ nộp hồ sơ" percent={percent(overview.submittedCount)} format={(value) => `${formatNumber(value)}%`} />

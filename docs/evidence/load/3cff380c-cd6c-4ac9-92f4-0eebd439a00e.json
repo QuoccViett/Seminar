@@ -1,0 +1,1242 @@
+{
+  "summary": {
+    "runId": "3cff380c-cd6c-4ac9-92f4-0eebd439a00e",
+    "mode": "exports",
+    "count": 1000,
+    "totalVUs": 1005,
+    "pool": "5",
+    "commit": "13b99f6",
+    "code": 99,
+    "records": 1000,
+    "submitted": 0,
+    "reviewed": 0,
+    "wrong_unit": 0,
+    "written": 958
+  },
+  "metrics": {
+    "hold_checks": {
+      "fails": 10959,
+      "passes": 3252,
+      "value": 0.22883681655055943
+    },
+    "workload_errors": {
+      "passes": 12077,
+      "fails": 13905,
+      "thresholds": {
+        "rate<0.01": true
+      },
+      "value": 0.4648217997074898
+    },
+    "http_req_duration{operation:write}": {
+      "avg": 5723.886898132264,
+      "min": 6.3428,
+      "med": 6913.1177,
+      "max": 10740.5794,
+      "p(90)": 10005.90382,
+      "p(95)": 10033.87434,
+      "thresholds": {
+        "p(95)<1500": true
+      }
+    },
+    "report_export_errors": {
+      "fails": 0,
+      "passes": 5,
+      "thresholds": {
+        "rate<0.01": true
+      },
+      "value": 1
+    },
+    "http_req_blocked": {
+      "p(95)": 14.416694999999999,
+      "avg": 3.859314693630745,
+      "min": 0,
+      "med": 0,
+      "max": 450.3234,
+      "p(90)": 7.35352
+    },
+    "http_req_receiving": {
+      "avg": 0.08721766326256407,
+      "min": 0,
+      "med": 0,
+      "max": 21.3307,
+      "p(90)": 0.5114299999999999,
+      "p(95)": 0.5582
+    },
+    "http_req_sending": {
+      "avg": 0.299275120935233,
+      "min": 0,
+      "med": 0,
+      "max": 331.9798,
+      "p(90)": 0,
+      "p(95)": 0.5131
+    },
+    "http_req_waiting": {
+      "avg": 6302.158632041108,
+      "min": 4.8469,
+      "med": 8075.34425,
+      "max": 119995.4152,
+      "p(90)": 10013.77951,
+      "p(95)": 10137.096654999998
+    },
+    "checks": {
+      "passes": 13905,
+      "fails": 12082,
+      "thresholds": {
+        "rate>0.99": true
+      },
+      "value": 0.5350752299226537
+    },
+    "http_req_duration{expected_response:true}": {
+      "p(90)": 9482.73758,
+      "p(95)": 9902.80078,
+      "avg": 4022.1472809960887,
+      "min": 7.0689,
+      "med": 2915.2688,
+      "max": 20154.1862
+    },
+    "http_req_duration{operation:read}": {
+      "max": 10943.6022,
+      "p(90)": 10010.27376,
+      "p(95)": 10049.667089999999,
+      "avg": 6328.091093243339,
+      "min": 4.8469,
+      "med": 9746.599,
+      "thresholds": {
+        "p(95)<800": true
+      }
+    },
+    "http_req_duration": {
+      "max": 119995.4152,
+      "p(90)": 10013.89727,
+      "p(95)": 10137.44298,
+      "avg": 6302.545124825311,
+      "min": 4.8469,
+      "med": 8075.34425
+    },
+    "hold_errors": {
+      "passes": 10959,
+      "fails": 3252,
+      "value": 0.7711631834494406
+    },
+    "data_received": {
+      "count": 86617473,
+      "rate": 260482.06962141904
+    },
+    "vus_max": {
+      "value": 1005,
+      "min": 1005,
+      "max": 1005
+    },
+    "vus": {
+      "max": 1005,
+      "value": 4,
+      "min": 2
+    },
+    "iterations": {
+      "count": 2087572,
+      "rate": 6277.891240762992
+    },
+    "http_req_connecting": {
+      "p(95)": 14.055639999999993,
+      "avg": 3.721464045283522,
+      "min": 0,
+      "med": 0,
+      "max": 450.3234,
+      "p(90)": 7.030929999999995
+    },
+    "iteration_duration": {
+      "avg": 115.02518079558689,
+      "min": 0,
+      "med": 0,
+      "max": 120000.0733,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "http_req_failed": {
+      "passes": 12219,
+      "fails": 17549,
+      "thresholds": {
+        "rate<0.01": true
+      },
+      "value": 0.4104743348562214
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0,
+      "min": 0,
+      "med": 0,
+      "max": 0,
+      "p(90)": 0,
+      "p(95)": 0
+    },
+    "data_sent": {
+      "count": 16322006,
+      "rate": 49084.667977478624
+    },
+    "http_reqs": {
+      "rate": 89.52039328704963,
+      "count": 29768
+    },
+    "session_replaced": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    }
+  },
+  "samples": [
+    {
+      "at": 1797953777161,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 17",
+        "seminar_cache_requests_total{result=\"l1\"} 10",
+        "seminar_cache_requests_total{result=\"l2\"} 6",
+        "seminar_db_query_duration_seconds_sum 0.9099688000000076",
+        "seminar_db_query_duration_seconds_count 209",
+        "process_cpu_seconds_total 2.015",
+        "process_resident_memory_bytes 204963840",
+        "nodejs_eventloop_lag_p99_seconds 0.034144255"
+      ]
+    },
+    {
+      "at": 1797953782099,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 38",
+        "seminar_cache_requests_total{result=\"l1\"} 69",
+        "seminar_cache_requests_total{result=\"l2\"} 44",
+        "seminar_db_query_duration_seconds_sum 2.634893400000002",
+        "seminar_db_query_duration_seconds_count 537",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 3.4370000000000003",
+        "process_resident_memory_bytes 210370560",
+        "nodejs_eventloop_lag_p99_seconds 0.024526847"
+      ]
+    },
+    {
+      "at": 1797953787109,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 65",
+        "seminar_cache_requests_total{result=\"l1\"} 157",
+        "seminar_cache_requests_total{result=\"l2\"} 119",
+        "seminar_db_query_duration_seconds_sum 4.551512700000004",
+        "seminar_db_query_duration_seconds_count 1033",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 5.156000000000001",
+        "process_resident_memory_bytes 216182784",
+        "nodejs_eventloop_lag_p99_seconds 0.024068095"
+      ]
+    },
+    {
+      "at": 1797953792114,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 97",
+        "seminar_cache_requests_total{result=\"l1\"} 267",
+        "seminar_cache_requests_total{result=\"l2\"} 235",
+        "seminar_db_query_duration_seconds_sum 8.066270800000009",
+        "seminar_db_query_duration_seconds_count 1693",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 7.125000000000001",
+        "process_resident_memory_bytes 226689024",
+        "nodejs_eventloop_lag_p99_seconds 0.025264127"
+      ]
+    },
+    {
+      "at": 1797953797136,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 132",
+        "seminar_cache_requests_total{result=\"l1\"} 433",
+        "seminar_cache_requests_total{result=\"l2\"} 383",
+        "seminar_db_query_duration_seconds_sum 12.624737600000044",
+        "seminar_db_query_duration_seconds_count 2602",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 9.781",
+        "process_resident_memory_bytes 238399488",
+        "nodejs_eventloop_lag_p99_seconds 0.026165247"
+      ]
+    },
+    {
+      "at": 1797953802130,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 169",
+        "seminar_cache_requests_total{result=\"l1\"} 587",
+        "seminar_cache_requests_total{result=\"l2\"} 579",
+        "seminar_db_query_duration_seconds_sum 18.197403199999965",
+        "seminar_db_query_duration_seconds_count 3564",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 3",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 12.843",
+        "process_resident_memory_bytes 251764736",
+        "nodejs_eventloop_lag_p99_seconds 0.031916031"
+      ]
+    },
+    {
+      "at": 1797953807140,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 220",
+        "seminar_cache_requests_total{result=\"l1\"} 821",
+        "seminar_cache_requests_total{result=\"l2\"} 794",
+        "seminar_db_query_duration_seconds_sum 24.93442319999995",
+        "seminar_db_query_duration_seconds_count 4926",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 3",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 15.718",
+        "process_resident_memory_bytes 269328384",
+        "nodejs_eventloop_lag_p99_seconds 0.025051135"
+      ]
+    },
+    {
+      "at": 1797953812143,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 274",
+        "seminar_cache_requests_total{result=\"l1\"} 1082",
+        "seminar_cache_requests_total{result=\"l2\"} 1076",
+        "seminar_db_query_duration_seconds_sum 31.94804639999991",
+        "seminar_db_query_duration_seconds_count 6551",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 18.859",
+        "process_resident_memory_bytes 290332672",
+        "nodejs_eventloop_lag_p99_seconds 0.023117823"
+      ]
+    },
+    {
+      "at": 1797953817158,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 339",
+        "seminar_cache_requests_total{result=\"l1\"} 1401",
+        "seminar_cache_requests_total{result=\"l2\"} 1403",
+        "seminar_db_query_duration_seconds_sum 40.525647399999855",
+        "seminar_db_query_duration_seconds_count 8285",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 5",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 22.234",
+        "process_resident_memory_bytes 312266752",
+        "nodejs_eventloop_lag_p99_seconds 0.021790719"
+      ]
+    },
+    {
+      "at": 1797953822177,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 408",
+        "seminar_cache_requests_total{result=\"l1\"} 1766",
+        "seminar_cache_requests_total{result=\"l2\"} 1799",
+        "seminar_db_query_duration_seconds_sum 63.57518149999978",
+        "seminar_db_query_duration_seconds_count 10348",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 3",
+        "process_cpu_seconds_total 26.484",
+        "process_resident_memory_bytes 340385792",
+        "nodejs_eventloop_lag_p99_seconds 0.029212671"
+      ]
+    },
+    {
+      "at": 1797953827184,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 480",
+        "seminar_cache_requests_total{result=\"l1\"} 2163",
+        "seminar_cache_requests_total{result=\"l2\"} 2247",
+        "seminar_db_query_duration_seconds_sum 88.20834269999963",
+        "seminar_db_query_duration_seconds_count 12664",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 3",
+        "process_cpu_seconds_total 31.062",
+        "process_resident_memory_bytes 349712384",
+        "nodejs_eventloop_lag_p99_seconds 0.026591231"
+      ]
+    },
+    {
+      "at": 1797953832193,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 553",
+        "seminar_cache_requests_total{result=\"l1\"} 2616",
+        "seminar_cache_requests_total{result=\"l2\"} 2736",
+        "seminar_db_query_duration_seconds_sum 115.96946000000001",
+        "seminar_db_query_duration_seconds_count 15181",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 3",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 35.625",
+        "process_resident_memory_bytes 349532160",
+        "nodejs_eventloop_lag_p99_seconds 0.025018367"
+      ]
+    },
+    {
+      "at": 1797953837184,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 653",
+        "seminar_cache_requests_total{result=\"l1\"} 3046",
+        "seminar_cache_requests_total{result=\"l2\"} 3229",
+        "seminar_db_query_duration_seconds_sum 254.23395689999916",
+        "seminar_db_query_duration_seconds_count 17570",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 3",
+        "seminar_db_connections{state=\"waiting\"} 0",
+        "process_cpu_seconds_total 39.905",
+        "process_resident_memory_bytes 347062272",
+        "nodejs_eventloop_lag_p99_seconds 0.053280767"
+      ]
+    },
+    {
+      "at": 1797953842189,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 755",
+        "seminar_cache_requests_total{result=\"l1\"} 3545",
+        "seminar_cache_requests_total{result=\"l2\"} 3865",
+        "seminar_db_query_duration_seconds_sum 372.631835",
+        "seminar_db_query_duration_seconds_count 20108",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 3",
+        "process_cpu_seconds_total 44.155",
+        "process_resident_memory_bytes 347492352",
+        "nodejs_eventloop_lag_p99_seconds 0.047710207"
+      ]
+    },
+    {
+      "at": 1797953847202,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 887",
+        "seminar_cache_requests_total{result=\"l1\"} 3997",
+        "seminar_cache_requests_total{result=\"l2\"} 4460",
+        "seminar_db_query_duration_seconds_sum 779.6191353999992",
+        "seminar_db_query_duration_seconds_count 23046",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 3",
+        "process_cpu_seconds_total 48.828",
+        "process_resident_memory_bytes 348311552",
+        "nodejs_eventloop_lag_p99_seconds 0.025214975"
+      ]
+    },
+    {
+      "at": 1797953852205,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 996",
+        "seminar_cache_requests_total{result=\"l1\"} 4482",
+        "seminar_cache_requests_total{result=\"l2\"} 5120",
+        "seminar_db_query_duration_seconds_sum 1245.196274199998",
+        "seminar_db_query_duration_seconds_count 25920",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 88",
+        "process_cpu_seconds_total 52.734",
+        "process_resident_memory_bytes 348151808",
+        "nodejs_eventloop_lag_p99_seconds 0.023216127"
+      ]
+    },
+    {
+      "at": 1797953857218,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1111",
+        "seminar_cache_requests_total{result=\"l1\"} 4873",
+        "seminar_cache_requests_total{result=\"l2\"} 5811",
+        "seminar_db_query_duration_seconds_sum 1826.0226149999928",
+        "seminar_db_query_duration_seconds_count 28514",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 88",
+        "process_cpu_seconds_total 56.718",
+        "process_resident_memory_bytes 395280384",
+        "nodejs_eventloop_lag_p99_seconds 0.025968639"
+      ]
+    },
+    {
+      "at": 1797953862311,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1198",
+        "seminar_cache_requests_total{result=\"l1\"} 5142",
+        "seminar_cache_requests_total{result=\"l2\"} 6220",
+        "seminar_db_query_duration_seconds_sum 2909.87796639999",
+        "seminar_db_query_duration_seconds_count 30232",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 253",
+        "process_cpu_seconds_total 59.54600000000001",
+        "process_resident_memory_bytes 450027520",
+        "nodejs_eventloop_lag_p99_seconds 0.087097343"
+      ]
+    },
+    {
+      "at": 1797953867230,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1367",
+        "seminar_cache_requests_total{result=\"l1\"} 5516",
+        "seminar_cache_requests_total{result=\"l2\"} 6726",
+        "seminar_db_query_duration_seconds_sum 4192.885290499993",
+        "seminar_db_query_duration_seconds_count 32677",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 253",
+        "process_cpu_seconds_total 63.937000000000005",
+        "process_resident_memory_bytes 509927424",
+        "nodejs_eventloop_lag_p99_seconds 0.048267263"
+      ]
+    },
+    {
+      "at": 1797953872234,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1517",
+        "seminar_cache_requests_total{result=\"l1\"} 5864",
+        "seminar_cache_requests_total{result=\"l2\"} 7309",
+        "seminar_db_query_duration_seconds_sum 5627.870399499983",
+        "seminar_db_query_duration_seconds_count 35115",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 382",
+        "process_cpu_seconds_total 68.046",
+        "process_resident_memory_bytes 509374464",
+        "nodejs_eventloop_lag_p99_seconds 0.024281087"
+      ]
+    },
+    {
+      "at": 1797953877246,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1672",
+        "seminar_cache_requests_total{result=\"l1\"} 6194",
+        "seminar_cache_requests_total{result=\"l2\"} 7863",
+        "seminar_db_query_duration_seconds_sum 7398.423316799977",
+        "seminar_db_query_duration_seconds_count 37568",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 382",
+        "process_cpu_seconds_total 71.95200000000001",
+        "process_resident_memory_bytes 511365120",
+        "nodejs_eventloop_lag_p99_seconds 0.030507007"
+      ]
+    },
+    {
+      "at": 1797953882301,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1780",
+        "seminar_cache_requests_total{result=\"l1\"} 6429",
+        "seminar_cache_requests_total{result=\"l2\"} 8350",
+        "seminar_db_query_duration_seconds_sum 8913.298017799996",
+        "seminar_db_query_duration_seconds_count 39191",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 530",
+        "process_cpu_seconds_total 75.296",
+        "process_resident_memory_bytes 511082496",
+        "nodejs_eventloop_lag_p99_seconds 0.170131455"
+      ]
+    },
+    {
+      "at": 1797953887271,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 2156",
+        "seminar_cache_requests_total{result=\"l1\"} 6804",
+        "seminar_cache_requests_total{result=\"l2\"} 8510",
+        "seminar_db_query_duration_seconds_sum 12096.68570289995",
+        "seminar_db_query_duration_seconds_count 41666",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 530",
+        "process_cpu_seconds_total 79.046",
+        "process_resident_memory_bytes 511758336",
+        "nodejs_eventloop_lag_p99_seconds 0.030408703"
+      ]
+    },
+    {
+      "at": 1797953892424,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 2784",
+        "seminar_cache_requests_total{result=\"l1\"} 6977",
+        "seminar_cache_requests_total{result=\"l2\"} 8519",
+        "seminar_db_query_duration_seconds_sum 13856.276280099963",
+        "seminar_db_query_duration_seconds_count 43528",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 528",
+        "process_cpu_seconds_total 83.09400000000001",
+        "process_resident_memory_bytes 529465344",
+        "nodejs_eventloop_lag_p99_seconds 0.084279295"
+      ]
+    },
+    {
+      "at": 1797953897290,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 2962",
+        "seminar_cache_requests_total{result=\"l1\"} 7114",
+        "seminar_cache_requests_total{result=\"l2\"} 8634",
+        "seminar_db_query_duration_seconds_sum 16697.96284209995",
+        "seminar_db_query_duration_seconds_count 44464",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 528",
+        "process_cpu_seconds_total 85.04700000000001",
+        "process_resident_memory_bytes 528834560",
+        "nodejs_eventloop_lag_p99_seconds 0.154009599"
+      ]
+    },
+    {
+      "at": 1797953902713,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3022",
+        "seminar_cache_requests_total{result=\"l1\"} 7178",
+        "seminar_cache_requests_total{result=\"l2\"} 9013",
+        "seminar_db_query_duration_seconds_sum 18207.36742629994",
+        "seminar_db_query_duration_seconds_count 45007",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 597",
+        "process_cpu_seconds_total 86.59300000000002",
+        "process_resident_memory_bytes 527921152",
+        "nodejs_eventloop_lag_p99_seconds 0.284688383"
+      ]
+    },
+    {
+      "at": 1797953907736,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3079",
+        "seminar_cache_requests_total{result=\"l1\"} 7193",
+        "seminar_cache_requests_total{result=\"l2\"} 9357",
+        "seminar_db_query_duration_seconds_sum 19106.85686289993",
+        "seminar_db_query_duration_seconds_count 45143",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 597",
+        "process_cpu_seconds_total 87.59300000000002",
+        "process_resident_memory_bytes 535982080",
+        "nodejs_eventloop_lag_p99_seconds 1.810890751"
+      ]
+    },
+    {
+      "at": 1797953914371,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3149",
+        "seminar_cache_requests_total{result=\"l1\"} 7211",
+        "seminar_cache_requests_total{result=\"l2\"} 9604",
+        "seminar_db_query_duration_seconds_sum 19824.864791399923",
+        "seminar_db_query_duration_seconds_count 45239",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 491",
+        "process_cpu_seconds_total 88.98400000000002",
+        "process_resident_memory_bytes 530231296",
+        "nodejs_eventloop_lag_p99_seconds 1.081081855"
+      ]
+    },
+    {
+      "at": 1797953917363,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3212",
+        "seminar_cache_requests_total{result=\"l1\"} 7225",
+        "seminar_cache_requests_total{result=\"l2\"} 10015",
+        "seminar_db_query_duration_seconds_sum 20526.366820199935",
+        "seminar_db_query_duration_seconds_count 45378",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 491",
+        "process_cpu_seconds_total 90.23400000000002",
+        "process_resident_memory_bytes 529022976",
+        "nodejs_eventloop_lag_p99_seconds 0.390070271"
+      ]
+    },
+    {
+      "at": 1797953922564,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3299",
+        "seminar_cache_requests_total{result=\"l1\"} 7378",
+        "seminar_cache_requests_total{result=\"l2\"} 10176",
+        "seminar_db_query_duration_seconds_sum 22114.531952099944",
+        "seminar_db_query_duration_seconds_count 46075",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 815",
+        "process_cpu_seconds_total 91.51500000000003",
+        "process_resident_memory_bytes 529973248",
+        "nodejs_eventloop_lag_p99_seconds 0.171442175"
+      ]
+    },
+    {
+      "at": 1797953927417,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3393",
+        "seminar_cache_requests_total{result=\"l1\"} 7511",
+        "seminar_cache_requests_total{result=\"l2\"} 10575",
+        "seminar_db_query_duration_seconds_sum 25205.298522699894",
+        "seminar_db_query_duration_seconds_count 46863",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 815",
+        "process_cpu_seconds_total 93.48400000000002",
+        "process_resident_memory_bytes 530124800",
+        "nodejs_eventloop_lag_p99_seconds 0.136052735"
+      ]
+    },
+    {
+      "at": 1797953932404,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3485",
+        "seminar_cache_requests_total{result=\"l1\"} 7810",
+        "seminar_cache_requests_total{result=\"l2\"} 10888",
+        "seminar_db_query_duration_seconds_sum 30820.77387339994",
+        "seminar_db_query_duration_seconds_count 48466",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 1238",
+        "process_cpu_seconds_total 96.24900000000002",
+        "process_resident_memory_bytes 530444288",
+        "nodejs_eventloop_lag_p99_seconds 0.148897791"
+      ]
+    },
+    {
+      "at": 1797953937412,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3593",
+        "seminar_cache_requests_total{result=\"l1\"} 8076",
+        "seminar_cache_requests_total{result=\"l2\"} 11135",
+        "seminar_db_query_duration_seconds_sum 36318.991046399926",
+        "seminar_db_query_duration_seconds_count 50365",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 1238",
+        "process_cpu_seconds_total 99.29600000000002",
+        "process_resident_memory_bytes 561926144",
+        "nodejs_eventloop_lag_p99_seconds 0.072024063"
+      ]
+    },
+    {
+      "at": 1797953942416,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3667",
+        "seminar_cache_requests_total{result=\"l1\"} 8401",
+        "seminar_cache_requests_total{result=\"l2\"} 11494",
+        "seminar_db_query_duration_seconds_sum 42512.007202099936",
+        "seminar_db_query_duration_seconds_count 52516",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 1098",
+        "process_cpu_seconds_total 103.89000000000001",
+        "process_resident_memory_bytes 595341312",
+        "nodejs_eventloop_lag_p99_seconds 0.089128959"
+      ]
+    },
+    {
+      "at": 1797953947427,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3790",
+        "seminar_cache_requests_total{result=\"l1\"} 8727",
+        "seminar_cache_requests_total{result=\"l2\"} 11868",
+        "seminar_db_query_duration_seconds_sum 47885.93122259975",
+        "seminar_db_query_duration_seconds_count 54869",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 1098",
+        "process_cpu_seconds_total 107.84300000000002",
+        "process_resident_memory_bytes 596115456",
+        "nodejs_eventloop_lag_p99_seconds 0.047513599"
+      ]
+    },
+    {
+      "at": 1797953952466,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 3938",
+        "seminar_cache_requests_total{result=\"l1\"} 8971",
+        "seminar_cache_requests_total{result=\"l2\"} 12127",
+        "seminar_db_query_duration_seconds_sum 51711.13635639976",
+        "seminar_db_query_duration_seconds_count 56818",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 766",
+        "process_cpu_seconds_total 111.76500000000001",
+        "process_resident_memory_bytes 597815296",
+        "nodejs_eventloop_lag_p99_seconds 0.112132095"
+      ]
+    },
+    {
+      "at": 1797953957487,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 4281",
+        "seminar_cache_requests_total{result=\"l1\"} 9224",
+        "seminar_cache_requests_total{result=\"l2\"} 12226",
+        "seminar_db_query_duration_seconds_sum 55975.298336499836",
+        "seminar_db_query_duration_seconds_count 58635",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 766",
+        "process_cpu_seconds_total 114.68700000000001",
+        "process_resident_memory_bytes 597782528",
+        "nodejs_eventloop_lag_p99_seconds 0.090636287"
+      ]
+    },
+    {
+      "at": 1797953962469,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 4680",
+        "seminar_cache_requests_total{result=\"l1\"} 9439",
+        "seminar_cache_requests_total{result=\"l2\"} 12309",
+        "seminar_db_query_duration_seconds_sum 59017.65589889971",
+        "seminar_db_query_duration_seconds_count 60518",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 635",
+        "process_cpu_seconds_total 118.18700000000001",
+        "process_resident_memory_bytes 596303872",
+        "nodejs_eventloop_lag_p99_seconds 0.050757631"
+      ]
+    },
+    {
+      "at": 1797953967471,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 4847",
+        "seminar_cache_requests_total{result=\"l1\"} 9625",
+        "seminar_cache_requests_total{result=\"l2\"} 12552",
+        "seminar_db_query_duration_seconds_sum 61862.248372499605",
+        "seminar_db_query_duration_seconds_count 61947",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 635",
+        "process_cpu_seconds_total 121.26500000000001",
+        "process_resident_memory_bytes 623357952",
+        "nodejs_eventloop_lag_p99_seconds 0.081264639"
+      ]
+    },
+    {
+      "at": 1797953972600,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 4903",
+        "seminar_cache_requests_total{result=\"l1\"} 9843",
+        "seminar_cache_requests_total{result=\"l2\"} 13002",
+        "seminar_db_query_duration_seconds_sum 65157.146908399656",
+        "seminar_db_query_duration_seconds_count 63275",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 821",
+        "process_cpu_seconds_total 123.82800000000002",
+        "process_resident_memory_bytes 670457856",
+        "nodejs_eventloop_lag_p99_seconds 0.141164543"
+      ]
+    },
+    {
+      "at": 1797953977505,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 4991",
+        "seminar_cache_requests_total{result=\"l1\"} 10083",
+        "seminar_cache_requests_total{result=\"l2\"} 13372",
+        "seminar_db_query_duration_seconds_sum 68832.41589149984",
+        "seminar_db_query_duration_seconds_count 64836",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 821",
+        "process_cpu_seconds_total 126.64000000000001",
+        "process_resident_memory_bytes 710774784",
+        "nodejs_eventloop_lag_p99_seconds 0.065044479"
+      ]
+    },
+    {
+      "at": 1797953982532,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5051",
+        "seminar_cache_requests_total{result=\"l1\"} 10423",
+        "seminar_cache_requests_total{result=\"l2\"} 13785",
+        "seminar_db_query_duration_seconds_sum 73451.06827329994",
+        "seminar_db_query_duration_seconds_count 66743",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 998",
+        "process_cpu_seconds_total 129.79700000000003",
+        "process_resident_memory_bytes 710852608",
+        "nodejs_eventloop_lag_p99_seconds 0.051806207"
+      ]
+    },
+    {
+      "at": 1797953987530,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5116",
+        "seminar_cache_requests_total{result=\"l1\"} 10683",
+        "seminar_cache_requests_total{result=\"l2\"} 14162",
+        "seminar_db_query_duration_seconds_sum 78303.62758059967",
+        "seminar_db_query_duration_seconds_count 68728",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 998",
+        "process_cpu_seconds_total 133.29600000000002",
+        "process_resident_memory_bytes 712523776",
+        "nodejs_eventloop_lag_p99_seconds 0.041582591"
+      ]
+    },
+    {
+      "at": 1797953992571,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5176",
+        "seminar_cache_requests_total{result=\"l1\"} 10969",
+        "seminar_cache_requests_total{result=\"l2\"} 14531",
+        "seminar_db_query_duration_seconds_sum 82256.24896320004",
+        "seminar_db_query_duration_seconds_count 70631",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 913",
+        "process_cpu_seconds_total 136.46800000000002",
+        "process_resident_memory_bytes 713838592",
+        "nodejs_eventloop_lag_p99_seconds 0.068943871"
+      ]
+    },
+    {
+      "at": 1797953997532,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5252",
+        "seminar_cache_requests_total{result=\"l1\"} 11350",
+        "seminar_cache_requests_total{result=\"l2\"} 14990",
+        "seminar_db_query_duration_seconds_sum 87050.30722710033",
+        "seminar_db_query_duration_seconds_count 73162",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 913",
+        "process_cpu_seconds_total 140.37400000000002",
+        "process_resident_memory_bytes 713924608",
+        "nodejs_eventloop_lag_p99_seconds 0.035061759"
+      ]
+    },
+    {
+      "at": 1797954002550,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5297",
+        "seminar_cache_requests_total{result=\"l1\"} 11592",
+        "seminar_cache_requests_total{result=\"l2\"} 15361",
+        "seminar_db_query_duration_seconds_sum 90379.00162270007",
+        "seminar_db_query_duration_seconds_count 74834",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 686",
+        "process_cpu_seconds_total 142.99900000000002",
+        "process_resident_memory_bytes 713695232",
+        "nodejs_eventloop_lag_p99_seconds 0.103088127"
+      ]
+    },
+    {
+      "at": 1797954007550,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5356",
+        "seminar_cache_requests_total{result=\"l1\"} 11888",
+        "seminar_cache_requests_total{result=\"l2\"} 15814",
+        "seminar_db_query_duration_seconds_sum 94013.97761830027",
+        "seminar_db_query_duration_seconds_count 77129",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 686",
+        "process_cpu_seconds_total 146.37500000000003",
+        "process_resident_memory_bytes 713797632",
+        "nodejs_eventloop_lag_p99_seconds 0.048955391"
+      ]
+    },
+    {
+      "at": 1797954012559,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5436",
+        "seminar_cache_requests_total{result=\"l1\"} 12094",
+        "seminar_cache_requests_total{result=\"l2\"} 16113",
+        "seminar_db_query_duration_seconds_sum 96825.48223360036",
+        "seminar_db_query_duration_seconds_count 78662",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 708",
+        "process_cpu_seconds_total 149.46900000000002",
+        "process_resident_memory_bytes 713736192",
+        "nodejs_eventloop_lag_p99_seconds 0.066879487"
+      ]
+    },
+    {
+      "at": 1797954017563,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5521",
+        "seminar_cache_requests_total{result=\"l1\"} 12343",
+        "seminar_cache_requests_total{result=\"l2\"} 16513",
+        "seminar_db_query_duration_seconds_sum 100505.14470030057",
+        "seminar_db_query_duration_seconds_count 80527",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 708",
+        "process_cpu_seconds_total 152.75000000000003",
+        "process_resident_memory_bytes 714018816",
+        "nodejs_eventloop_lag_p99_seconds 0.045940735"
+      ]
+    },
+    {
+      "at": 1797954022575,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5702",
+        "seminar_cache_requests_total{result=\"l1\"} 12503",
+        "seminar_cache_requests_total{result=\"l2\"} 16728",
+        "seminar_db_query_duration_seconds_sum 102685.85567120093",
+        "seminar_db_query_duration_seconds_count 81865",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 788",
+        "process_cpu_seconds_total 155.21800000000002",
+        "process_resident_memory_bytes 713543680",
+        "nodejs_eventloop_lag_p99_seconds 0.072876031"
+      ]
+    },
+    {
+      "at": 1797954027590,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 5967",
+        "seminar_cache_requests_total{result=\"l1\"} 12694",
+        "seminar_cache_requests_total{result=\"l2\"} 16829",
+        "seminar_db_query_duration_seconds_sum 107354.72332970097",
+        "seminar_db_query_duration_seconds_count 83499",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 788",
+        "process_cpu_seconds_total 157.937",
+        "process_resident_memory_bytes 714584064",
+        "nodejs_eventloop_lag_p99_seconds 0.091881471"
+      ]
+    },
+    {
+      "at": 1797954032589,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 6388",
+        "seminar_cache_requests_total{result=\"l1\"} 12935",
+        "seminar_cache_requests_total{result=\"l2\"} 16927",
+        "seminar_db_query_duration_seconds_sum 110964.44904890106",
+        "seminar_db_query_duration_seconds_count 85466",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 771",
+        "process_cpu_seconds_total 160.953",
+        "process_resident_memory_bytes 715300864",
+        "nodejs_eventloop_lag_p99_seconds 0.041156607"
+      ]
+    },
+    {
+      "at": 1797954037594,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 6574",
+        "seminar_cache_requests_total{result=\"l1\"} 13186",
+        "seminar_cache_requests_total{result=\"l2\"} 17147",
+        "seminar_db_query_duration_seconds_sum 114364.18786500113",
+        "seminar_db_query_duration_seconds_count 87372",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 771",
+        "process_cpu_seconds_total 163.921",
+        "process_resident_memory_bytes 713875456",
+        "nodejs_eventloop_lag_p99_seconds 0.039682047"
+      ]
+    },
+    {
+      "at": 1797954042608,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 6834",
+        "seminar_cache_requests_total{result=\"l1\"} 13455",
+        "seminar_cache_requests_total{result=\"l2\"} 17410",
+        "seminar_db_query_duration_seconds_sum 118076.9830913013",
+        "seminar_db_query_duration_seconds_count 89068",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 802",
+        "process_cpu_seconds_total 166.656",
+        "process_resident_memory_bytes 714428416",
+        "nodejs_eventloop_lag_p99_seconds 0.067371007"
+      ]
+    },
+    {
+      "at": 1797954047625,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 7287",
+        "seminar_cache_requests_total{result=\"l1\"} 13813",
+        "seminar_cache_requests_total{result=\"l2\"} 17410",
+        "seminar_db_query_duration_seconds_sum 121368.21543570126",
+        "seminar_db_query_duration_seconds_count 91094",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 802",
+        "process_cpu_seconds_total 169.796",
+        "process_resident_memory_bytes 714838016",
+        "nodejs_eventloop_lag_p99_seconds 0.040239103"
+      ]
+    },
+    {
+      "at": 1797954052875,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 7731",
+        "seminar_cache_requests_total{result=\"l1\"} 13984",
+        "seminar_cache_requests_total{result=\"l2\"} 17418",
+        "seminar_db_query_duration_seconds_sum 124376.77478500128",
+        "seminar_db_query_duration_seconds_count 92701",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 545",
+        "process_cpu_seconds_total 173.156",
+        "process_resident_memory_bytes 712609792",
+        "nodejs_eventloop_lag_p99_seconds 0.071237631"
+      ]
+    },
+    {
+      "at": 1797954057889,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 7771",
+        "seminar_cache_requests_total{result=\"l1\"} 14064",
+        "seminar_cache_requests_total{result=\"l2\"} 17760",
+        "seminar_db_query_duration_seconds_sum 125481.86554050123",
+        "seminar_db_query_duration_seconds_count 93087",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 545",
+        "process_cpu_seconds_total 174.687",
+        "process_resident_memory_bytes 712609792",
+        "nodejs_eventloop_lag_p99_seconds 0.230162431"
+      ]
+    },
+    {
+      "at": 1797954063938,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 7874",
+        "seminar_cache_requests_total{result=\"l1\"} 14077",
+        "seminar_cache_requests_total{result=\"l2\"} 18023",
+        "seminar_db_query_duration_seconds_sum 126129.49808560118",
+        "seminar_db_query_duration_seconds_count 93174",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 395",
+        "process_cpu_seconds_total 176.01500000000001",
+        "process_resident_memory_bytes 711401472",
+        "nodejs_eventloop_lag_p99_seconds 1.543503871"
+      ]
+    },
+    {
+      "at": 1797954068035,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8047",
+        "seminar_cache_requests_total{result=\"l1\"} 14107",
+        "seminar_cache_requests_total{result=\"l2\"} 18205",
+        "seminar_db_query_duration_seconds_sum 126716.20478930122",
+        "seminar_db_query_duration_seconds_count 93231",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 395",
+        "process_cpu_seconds_total 177.26600000000002",
+        "process_resident_memory_bytes 711467008",
+        "nodejs_eventloop_lag_p99_seconds 0.548405247"
+      ]
+    },
+    {
+      "at": 1797954073057,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8103",
+        "seminar_cache_requests_total{result=\"l1\"} 14144",
+        "seminar_cache_requests_total{result=\"l2\"} 18456",
+        "seminar_db_query_duration_seconds_sum 127753.95243490118",
+        "seminar_db_query_duration_seconds_count 93425",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 395",
+        "process_cpu_seconds_total 178.26500000000001",
+        "process_resident_memory_bytes 712597504",
+        "nodejs_eventloop_lag_p99_seconds 0.702545919"
+      ]
+    },
+    {
+      "at": 1797954077722,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8298",
+        "seminar_cache_requests_total{result=\"l1\"} 14386",
+        "seminar_cache_requests_total{result=\"l2\"} 18619",
+        "seminar_db_query_duration_seconds_sum 130806.62669680099",
+        "seminar_db_query_duration_seconds_count 94624",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 615",
+        "process_cpu_seconds_total 180.57700000000003",
+        "process_resident_memory_bytes 712237056",
+        "nodejs_eventloop_lag_p99_seconds 0.142606335"
+      ]
+    },
+    {
+      "at": 1797954082721,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8418",
+        "seminar_cache_requests_total{result=\"l1\"} 14658",
+        "seminar_cache_requests_total{result=\"l2\"} 18801",
+        "seminar_db_query_duration_seconds_sum 135592.8323633004",
+        "seminar_db_query_duration_seconds_count 96283",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 615",
+        "process_cpu_seconds_total 183.26500000000001",
+        "process_resident_memory_bytes 713195520",
+        "nodejs_eventloop_lag_p99_seconds 0.059965439"
+      ]
+    },
+    {
+      "at": 1797954087751,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8533",
+        "seminar_cache_requests_total{result=\"l1\"} 15024",
+        "seminar_cache_requests_total{result=\"l2\"} 18925",
+        "seminar_db_query_duration_seconds_sum 140676.4791590008",
+        "seminar_db_query_duration_seconds_count 98131",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 908",
+        "process_cpu_seconds_total 185.937",
+        "process_resident_memory_bytes 713244672",
+        "nodejs_eventloop_lag_p99_seconds 0.095551487"
+      ]
+    },
+    {
+      "at": 1797954092751,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8665",
+        "seminar_cache_requests_total{result=\"l1\"} 15364",
+        "seminar_cache_requests_total{result=\"l2\"} 19210",
+        "seminar_db_query_duration_seconds_sum 146186.47386159995",
+        "seminar_db_query_duration_seconds_count 101012",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 908",
+        "process_cpu_seconds_total 189.76500000000001",
+        "process_resident_memory_bytes 713519104",
+        "nodejs_eventloop_lag_p99_seconds 0.034177023"
+      ]
+    },
+    {
+      "at": 1797954097757,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8723",
+        "seminar_cache_requests_total{result=\"l1\"} 15782",
+        "seminar_cache_requests_total{result=\"l2\"} 19446",
+        "seminar_db_query_duration_seconds_sum 147564.311776",
+        "seminar_db_query_duration_seconds_count 103964",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 369",
+        "process_cpu_seconds_total 193.453",
+        "process_resident_memory_bytes 713564160",
+        "nodejs_eventloop_lag_p99_seconds 0.027967487"
+      ]
+    },
+    {
+      "at": 1797954102764,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 8741",
+        "seminar_cache_requests_total{result=\"l1\"} 15927",
+        "seminar_cache_requests_total{result=\"l2\"} 19635",
+        "seminar_db_query_duration_seconds_sum 147576.73224120028",
+        "seminar_db_query_duration_seconds_count 104908",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 369",
+        "process_cpu_seconds_total 195.422",
+        "process_resident_memory_bytes 712126464",
+        "nodejs_eventloop_lag_p99_seconds 0.032800767"
+      ]
+    }
+  ]
+}

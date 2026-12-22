@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import UnitRecords from "./UnitRecords";
@@ -73,7 +74,7 @@ test("countdown không refetch vô hạn khi backend đã xác nhận quá hạn
 test("UNIT chỉ hiện tiêu chí và tải summary sau khi máy chủ xác nhận được xem", async () => {
   const { record } = setup();
   getEvaluation.mockResolvedValueOnce({ ...record, criteriaVisible: false, criteria: [] });
-  render(<UnitRecords />);
+  render(<MemoryRouter><UnitRecords /></MemoryRouter>);
   // Spinner không được đổi tên truy cập thành loading Làm mới khi đang chờ dữ liệu
   expect(screen.getByRole("button", { name: "Làm mới", exact: true })).toHaveAccessibleName("Làm mới");
   expect(await screen.findByText("Kỳ đánh giá chưa đến giờ mở tiêu chí")).toBeInTheDocument();
@@ -94,7 +95,7 @@ test("giữ nháp qua refresh, lưu bằng API rồi nhận tổng và quyền t
     getScoreSummary.mockResolvedValue({ selfTotal: 8, maxTotalScore: 300, selfPercent: 2.67, ratingLabel: "Chưa đạt", scoredCount: 1, leafCount: 1 });
     return { results: [{ criterionId: "leaf", ok: true }] };
   });
-  render(<UnitRecords />);
+  render(<MemoryRouter><UnitRecords /></MemoryRouter>);
   const input = await screen.findByRole("spinbutton", { name: "Điểm 1" });
   fireEvent.change(input, { target: { value: "8" } });
   expect(screen.getByText(/Tổng tự chấm tạm tính: 8\/300/u)).toBeInTheDocument();
@@ -106,7 +107,7 @@ test("giữ nháp qua refresh, lưu bằng API rồi nhận tổng và quyền t
   expect(screen.getByRole("spinbutton", { name: "Điểm 1" })).toHaveValue("8.00");
   fireEvent.click(screen.getByRole("button", { name: "Lưu tiêu chí 1" }));
   expect(await screen.findByText("Đã lưu điểm và diễn giải")).toBeInTheDocument();
-  expect(saveSelfScores).toHaveBeenCalledWith("evaluation-1", [{ criterionId: "leaf", selfScore: 8, selfNote: null }]);
+  expect(saveSelfScores).toHaveBeenCalledWith("evaluation-1", [{ criterionId: "leaf", selfScore: 8 }]);
   expect(await screen.findByText(/Tổng tự chấm tạm tính: 8\/300/u)).toBeInTheDocument();
   expect(screen.getByRole("spinbutton", { name: "Điểm 1" })).toBeDisabled();
 });
@@ -119,7 +120,7 @@ test("lỗi từng ô không xóa nháp và nộp thành công chỉ sau xác nh
   const { record } = setup();
   saveSelfScores.mockResolvedValueOnce({ results: [{ criterionId: "leaf", ok: false, error: { message: "Điểm không hợp lệ" } }] }).mockResolvedValueOnce({ results: [{ criterionId: "leaf", ok: true }] });
   submitEvaluation.mockImplementation(async () => { record.status = "PENDING_REVIEW"; record.canSubmit = false; record.criteria[0].canEditSelf = false; });
-  render(<UnitRecords />);
+  render(<MemoryRouter><UnitRecords /></MemoryRouter>);
   const scoreInput = await screen.findByRole("spinbutton", { name: "Điểm 1" });
   fireEvent.change(scoreInput, { target: { value: "1" } });
   fireEvent.change(scoreInput, { target: { value: "0" } });
@@ -135,4 +136,18 @@ test("lỗi từng ô không xóa nháp và nộp thành công chỉ sau xác nh
   fireEvent.click((await screen.findAllByRole("button", { name: "Nộp hồ sơ" }))[1]);
   expect(await screen.findByText("Đã nộp hồ sơ, nội dung tự chấm đã khóa chỉnh sửa")).toBeInTheDocument();
   expect(submitEvaluation).toHaveBeenCalledWith("evaluation-1");
+});
+
+test("liên kết kỳ cũ chọn đúng hồ sơ, ID hết quyền không được tự chuyển kỳ",async()=>{
+  const {period,record}=setup();
+  evaluationPeriodService.getEvaluationPeriods.mockResolvedValue({items:[{...period,id:"newer",year:2099},{...period,year:2026}],total:2});
+  const view=render(<MemoryRouter initialEntries={["/unit/records?periodId=period-1&evaluationId=evaluation-1"]}><UnitRecords/></MemoryRouter>);
+  await screen.findByRole("spinbutton",{name:"Điểm 1"});
+  expect(getEvaluation).toHaveBeenCalledWith(record.id);
+  view.unmount();
+  getEvaluation.mockRejectedValueOnce({status:403});
+  render(<MemoryRouter initialEntries={["/unit/records?periodId=period-1&evaluationId=other"]}><UnitRecords/></MemoryRouter>);
+  expect(await screen.findByText(/Liên kết hồ sơ không còn hiệu lực/)).toBeInTheDocument();
+  expect(screen.queryByRole("spinbutton",{name:"Điểm 1"})).toBeNull();
+  expect(listEvaluations).not.toHaveBeenCalled();
 });

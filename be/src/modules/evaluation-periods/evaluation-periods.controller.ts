@@ -70,7 +70,7 @@ export class EvaluationPeriodsController {
   }
 
   /** Chuyển giai đoạn theo đồ thị có điều kiện thay cho nhận phase qua PATCH
-   * dto chỉ mang đích, user.id lấy từ JWT còn giờ và dấu chốt do server cấp
+   * Khi mở bổ sung cần cả hai mốc có offset; user.id và giờ kiểm tra do server cấp
    * Service khóa kỳ/hồ sơ và giữ audit, history, thông báo trong cùng transaction
    */
   @Post(":id/transition-phase")
@@ -78,7 +78,7 @@ export class EvaluationPeriodsController {
   @HttpCode(200)
   @ApiOperation({ summary: "[ADMIN] Chuyển giai đoạn kỳ đánh giá khi đáp ứng các điều kiện nghiệp vụ" })
   transition(@Param("id", ParseUUIDPipe) id: string, @Body() dto: TransitionPhaseDto, @GetCurrentUser() user: CurrentUser) {
-    return this.workflow.transition(id, dto.phase, user.id, dto.supplementStartAt);
+    return this.workflow.transition(id, dto.phase, user.id, dto.supplementStartAt, dto.supplementDeadline);
   }
 
   @Get()

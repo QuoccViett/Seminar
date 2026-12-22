@@ -1,0 +1,82 @@
+{
+  "summary": {
+    "runId": "299c5166-7b09-42e8-b86e-b8a988062635",
+    "commit": "13b99f6",
+    "version": "after",
+    "mode": "C",
+    "count": 1000,
+    "pool": "5",
+    "ready": 1000,
+    "t0": 1797941386719,
+    "sent": 1000,
+    "sendSpan": 17,
+    "skew95": 15,
+    "skewMax": 17,
+    "skewMin": 0,
+    "arrivals": 1000,
+    "within1s": 759,
+    "business": 1000,
+    "peakHttp": 1000,
+    "peakBusiness": 1000,
+    "ok": 570,
+    "p50": 7612.9857,
+    "p95": 11960.0808,
+    "p99": 12263.7955,
+    "errorP95": 12519.1259,
+    "rps": 80,
+    "unauthorized": 0,
+    "limited": 0,
+    "serverErrors": 430,
+    "aborted": 0,
+    "timeout": 0,
+    "cellErrors": 0,
+    "mfa": 0,
+    "duplicates": 0,
+    "unmatched": 0,
+    "valid": 570,
+    "pairs": 17100,
+    "verified": false,
+    "revision": "bulk-digest",
+    "passed": false
+  },
+  "samples": [
+    {
+      "at": 1797941388029,
+      "metrics": [
+        "seminar_db_query_duration_seconds_sum 541.4534882999998",
+        "seminar_db_query_duration_seconds_count 1024",
+        "process_cpu_seconds_total 5.531",
+        "process_resident_memory_bytes 279322624",
+        "nodejs_eventloop_lag_p99_seconds 0.163971071"
+      ]
+    },
+    {
+      "at": 1797941392441,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1000",
+        "seminar_db_query_duration_seconds_sum 556.0476719",
+        "seminar_db_query_duration_seconds_count 3016",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 862",
+        "process_cpu_seconds_total 12.155999999999999",
+        "process_resident_memory_bytes 438378496",
+        "nodejs_eventloop_lag_p99_seconds 0.099024895"
+      ]
+    },
+    {
+      "at": 1797941397442,
+      "metrics": [
+        "seminar_cache_requests_total{result=\"miss\"} 1000",
+        "seminar_db_query_duration_seconds_sum 576.7302451999976",
+        "seminar_db_query_duration_seconds_count 6228",
+        "seminar_db_connections{state=\"total\"} 5",
+        "seminar_db_connections{state=\"idle\"} 0",
+        "seminar_db_connections{state=\"waiting\"} 862",
+        "process_cpu_seconds_total 17.625",
+        "process_resident_memory_bytes 470700032",
+        "nodejs_eventloop_lag_p99_seconds 0.033390591"
+      ]
+    }
+  ]
+}

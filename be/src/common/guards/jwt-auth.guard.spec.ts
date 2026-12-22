@@ -204,7 +204,7 @@ test("guard từ chối JWT thiếu sid và phiên đã bị thay thế trước
   const request = createContext({ headers: { authorization: "Bearer token" } });
   const missing = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never);
   await assert.rejects(missing.canActivate(request), UnauthorizedException);
-  const replaced = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", sid: "old", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never, undefined, { touch: async () => false } as never);
+  const replaced = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", sid: "old", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never, undefined, { check: async () => { throw new UnauthorizedException({ code: "SESSION_REPLACED" }); } } as never);
   await assert.rejects(replaced.canActivate(request), (error: unknown) => ((error as UnauthorizedException).getResponse() as { code: string }).code === "SESSION_REPLACED");
   assert.equal(reads, 0);
 });

@@ -18,7 +18,7 @@ import { useAuth } from "../contexts/AuthContext";
 import styles from "./AdminLayout.module.css";
 import { getUnreadCount } from "../services/notificationService";
 import { PERIOD_KEY } from "../services/periodSelection";
-import SessionNotice from "../components/common/SessionNotice";
+import UsageRequirements from "../components/common/UsageRequirements";
 import { startVisiblePolling } from "../services/visiblePolling";
 import BackToTop from "../components/common/BackToTop";
 
@@ -31,6 +31,7 @@ export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const contentRef = useRef(null);
+  const [help, setHelp] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -84,6 +85,7 @@ export default function AdminLayout() {
     items: [
       { key: "password", label: "Đổi mật khẩu", onClick: () => navigate("/change-password") },
       ...(user?.mfaAvailable === false ? [] : [{ key: "security", label: "Xác thực hai bước", onClick: () => navigate("/security") }]),
+      { key: "requirements", label: "Cấu hình sử dụng", onClick: () => setHelp(true) },
       { key: "logout", icon: <LogoutOutlined />, label: "Đăng xuất", onClick: () => logout() },
     ],
   };
@@ -91,7 +93,8 @@ export default function AdminLayout() {
   return (
     <Layout className={styles.layoutContainer}>
       {/* SIDEBAR TRẮNG */}
-      <Sider trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
+      <a className="skip-link" href="#workspace-content">Đến nội dung chính</a>
+      <Sider aria-label="Hệ Thống Đánh Giá Xếp Loại" trigger={null} collapsible collapsed={collapsed} breakpoint="lg" onBreakpoint={setCollapsed} width={280} collapsedWidth={64} className={styles.sider}>
         <div className={styles.siderHeader}>
           {!collapsed && <span className={styles.logoText}><span>Hệ Thống Đánh Giá</span><span>Xếp Loại</span></span>}
           <button aria-label={collapsed ? "Mở menu quản trị" : "Thu gọn menu quản trị"} aria-expanded={!collapsed} aria-controls="workspace-menu" className={styles.collapseBtn} onClick={() => setCollapsed(!collapsed)}>
@@ -111,9 +114,9 @@ export default function AdminLayout() {
       <Layout className={styles.mainLayout}>
         {/* HEADER TRẮNG */}
         <Header className={styles.header}>
-          <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 600, color: "var(--app-text)" }}>
+          <h1 style={{ margin: 0, fontSize: "19px", fontWeight: 600, color: "var(--app-text)" }}>
             {currentTitle}
-          </h2>
+          </h1>
 
           {/* Bên phải*/}
           <div className={styles.headerRight}>
@@ -121,8 +124,8 @@ export default function AdminLayout() {
               <Button type="text" aria-label="Mở hộp thư thông báo" onClick={() => navigate(inboxPath)} icon={<BellOutlined style={{ fontSize: 18, color: "var(--app-muted)" }} />} />
             </Badge>
 
-            <Dropdown menu={userMenu} placement="bottomRight" trigger={["click"]}>
-              <button className={styles.userInfo} aria-label="Mở tùy chọn tài khoản">
+            <Dropdown popupRender={menu => <nav aria-label="Tùy chọn tài khoản">{menu}</nav>} menu={userMenu} placement="bottomRight" trigger={["click"]}>
+              <button className={styles.userInfo} aria-label={`Mở tùy chọn tài khoản: ${user?.fullName || user?.username || ""}`}>
                 <Avatar size="small" icon={<UserOutlined />} />
                 <span>{user?.fullName || user?.username}</span>
               </button>
@@ -131,9 +134,9 @@ export default function AdminLayout() {
         </Header>
 
         {/* CONTENT */}
-        <Content ref={contentRef} className={styles.content}>
+        <Content id="workspace-content" tabIndex={-1} ref={contentRef} className={styles.content}>
           <div className={styles.innerContent}>
-             <SessionNotice />
+             <UsageRequirements open={help} onClose={() => setHelp(false)} />
              <Breadcrumb items={[{ title: "Quản trị" }, { title: currentTitle }]} style={{ marginBottom: 16 }} />
              <Outlet />
           </div>

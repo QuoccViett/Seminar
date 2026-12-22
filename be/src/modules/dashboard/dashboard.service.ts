@@ -1,3 +1,4 @@
+import { progressTrend, type TrendQuery } from "./progress-trend.js";
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 import { decimal, toApiNumber } from "../../common/utils/decimal.util.js";
@@ -37,6 +38,16 @@ export class DashboardService {
     @Inject(PrismaService)
     private readonly prisma: PrismaService
   ) {}
+
+  async trend({ periodId, range }: TrendQuery) {
+    const period = await this.prisma.evaluationPeriod.findUniqueOrThrow({ where: { id: periodId },
+      select: { selfEvalStart: true, publishedAt: true, finalizedAt: true } });
+    const rows = await this.prisma.evaluation.findMany({ where: { periodId },
+      select: { submittedAt: true, firstReviewedAt: true, finalizedAt: true } });
+    const now = new Date();
+    return { periodId, range, updatedAt: now.toISOString(),
+      points: progressTrend(period.publishedAt && period.selfEvalStart, period.finalizedAt, now, range, rows) };
+  }
 
   /** Tổng hợp hồ sơ theo trạng thái trong một kỳ UUID
    * Kết quả chính thức chỉ lấy FINALIZED; ba nhóm tiến độ loại trừ nhau và kỳ rỗng có tiến độ 0

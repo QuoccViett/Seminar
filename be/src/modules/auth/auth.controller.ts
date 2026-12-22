@@ -87,13 +87,21 @@ export class AuthController {
     return this.authService.getMe(user.id);
   }
 
+  @SetMetadata("auth:allow-password-change", true)
+  @Post("activity")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({ summary: "Ghi nhận thao tác chủ động, trả hạn không hoạt động theo đồng hồ máy chủ" })
+  activity(@GetCurrentUser() user: CurrentUser) { return this.authService.activity(user); }
+
   @SetMetadata("auth:heartbeat", true)
   @SetMetadata("auth:allow-password-change", true)
   @Post("heartbeat")
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Gia hạn phiên đăng nhập" })
+  @ApiOperation({ summary: "Kiểm tra phiên, không gia hạn" })
   heartbeat(): void {}
 
   @Post("refresh")

@@ -1,0 +1,22 @@
+{
+  "scenario": "shared",
+  "version": "159.0.8154.6",
+  "writes": [],
+  "scans": {
+    "403": [],
+    "validation": [],
+    "requirements": [],
+    "push-invalid": [],
+    "account-menu": [],
+    "change-password": [],
+    "security": [],
+    "not-found-test": []
+  },
+  "returnFocus": true,
+  "idleMs": 179979,
+  "activities": 2,
+  "twoTabs": true,
+  "syncedLogout": true,
+  "elapsedMs": 11368,
+  "passed": true
+}

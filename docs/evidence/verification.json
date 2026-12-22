@@ -1,0 +1,142 @@
+{
+  "node": "22.23.2",
+  "commit": "13b99f69",
+  "test": {
+    "unit-final": {
+      "tests": 351,
+      "pass": 351,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 199903.1469
+    },
+    "performance": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 17823.278
+    },
+    "vc-extra/vc08": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 18839.9352,
+      "names": [
+        "VC08 công bố cạnh tranh và ẩn tiêu chí theo giờ server qua HTTP thật"
+      ]
+    },
+    "vc-batch/vc09": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 28991.471,
+      "names": [
+        "VC09 hồ sơ tự chấm, quyền, transaction, cạnh tranh và khóa quá hạn qua HTTP thật"
+      ]
+    },
+    "vc-new/vc11": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 17340.4077,
+      "names": [
+        "VC11 chạy bù và cạnh tranh trên PostgreSQL cùng công cụ demo được bảo vệ"
+      ]
+    },
+    "vc-batch/vc12": {
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 118564.8165,
+      "names": [
+        "ngưỡng tùy chỉnh thống nhất mọi consumer và giữ khóa sau công bố",
+        "Excel 1/34/100 dòng giữ preview khô và confirm idempotent",
+        "VC12 kiểm quyền, lý do, accept-all, hoàn tất và chốt cạnh tranh",
+        "ma trận HTTP quyền thẩm định, validation, IDOR và projection riêng Admin",
+        "lưu chờ mở rồi kích hoạt lịch chung nguyên tử, từ chối lịch cũ và lệnh cạnh tranh",
+        "baseline loại trừ hoàn tác, minh chứng bổ sung và nộp đủ từng mục",
+        "statement DB chặn điểm, file và nộp sát hạn dù lần kiểm service còn quyền",
+        "upload kiểm lại deadline sau I/O và không xác nhận tệp vượt hạn",
+        "race lưu và nộp bổ sung không ghi xuyên trạng thái đã khóa",
+        "race chờ khóa qua deadline giữa lưu, nộp và scheduler",
+        "phase SUPPLEMENT khóa thẩm định và CLOSED đợi mọi kết quả",
+        "finalize rollback, độ chính xác Decimal, preview và hai lệnh chốt cạnh tranh",
+        "chốt trả nhãn xếp loại thực tế khi điểm thay đổi sau preview"
+      ]
+    },
+    "vc-new/vc13": {
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 43745.4121,
+      "names": [
+        "VC13 phản hồi, lịch sử và audit trên HTTP/PostgreSQL thật"
+      ]
+    },
+    "vc-new/vc14": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 12805.2389,
+      "names": [
+        "VC14 dashboard, xếp hạng và phổ điểm trên HTTP/PostgreSQL"
+      ]
+    },
+    "vc-extra/system": {
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "durationMs": 40514.1977,
+      "names": [
+        "VC17 golden path Import → đổi mật khẩu → công bố → minh chứng → bổ sung/hết hạn → báo cáo",
+        "VC17 refresh cạnh tranh và reuse không để lại refresh token còn hiệu lực",
+        "VC17 mật khẩu 7/8/9/10 ký tự, Unicode và 72/73 byte qua HTTP thật",
+        "VC17 reset không chờ provider và kết quả credential cũ không ghi đè phiên bản mới",
+        "VC17 kiểm mọi route có ID bằng phiên sai vai trò hoặc UNIT khác",
+        "VC17 nested validation và mass assignment không làm thay đổi điểm hoặc rò giá trị",
+        "VC17 round-trip Prisma UTC, Decimal và BigInt lớn qua serializer thật",
+        "VC17 hai worker retry chỉ gửi một lần và token cũ không ghi đè kết quả",
+        "VC17 tải nhẹ 34 người lưu và đọc dashboard có số đo p95 và hậu điều kiện DB"
+      ]
+    },
+    "vc16-browser": {
+      "checks": 24,
+      "mockBackend": false,
+      "passed": true
+    },
+    "race": {
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0
+    },
+    "target": {
+      "tests": 40,
+      "pass": 40,
+      "fail": 0,
+      "skipped": 0
+    }
+  },
+  "fe": [
+    "Test Files  35 passed (35)",
+    "Tests  193 passed (193)",
+    "Duration  569.60s (import 48%, tests 40%, environment 8%, setup 3%, worker 1%)"
+  ],
+  "fe-targeted": [
+    "Test Files  9 passed (9)",
+    "Tests  72 passed (72)",
+    "Duration  116.07s (tests 50%, import 37%, environment 9%, setup 2%, transform 1%, worker 1%)"
+  ],
+  "fe-earlier": [
+    "Test Files  35 passed (35)",
+    "Tests  191 passed (191)",
+    "Duration  505.04s (tests 44%, import 43%, environment 9%, setup 3%, worker 1%)"
+  ]
+}

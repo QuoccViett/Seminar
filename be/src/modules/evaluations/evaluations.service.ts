@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { isDeadlineReminderDue } from "../../common/services/deadline-calculator.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
-import { AllExceptionsFilter } from "../../common/filters/all-exceptions.filter.js";
+import { checkVersion, writeScores, selfValues } from "./score-batch.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { lockPeriod } from "../../common/services/period-lock.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
@@ -23,7 +23,7 @@ type Context = Prisma.EvaluationGetPayload<{ include: typeof contextInclude }>;
 const detailInclude = {
   unit: true,
   period: { include: { criteria: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], omit: { createdAt: true, updatedAt: true, periodId: true } }, ratingThresholds: true } },
-  criterionScores: { omit: { createdAt: true, updatedAt: true, evaluationId: true }, include: {
+  criterionScores: { omit: { createdAt: true, evaluationId: true }, include: {
     reviewedBy: { select: { fullName: true } },
     evidences: { select: { id: true, kind: true, round: true, fileName: true, mimeType: true, sizeBytes: true, externalUrl: true, description: true, previewStatus: true, createdAt: true } },
   } },
@@ -119,9 +119,7 @@ export class EvaluationsService {
         period: { include: { ...contextInclude.period.include, criteria: { ...contextInclude.period.include.criteria, where: { OR: [{ id: scoreCriterionId }, { parentId: scoreCriterionId }] } } } },
         criterionScores: { ...contextInclude.criterionScores, where: { criterionId: scoreCriterionId } },
       } : contextInclude;
-      const loaded = this.cache
-        ? await this.withConfiguration(await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include: { ...include, period: true }, relationLoadStrategy: "join" }), tx)
-        : await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include });
+      const loaded = await tx.evaluation.findFirst({ where: { id, ...this.scope(user) }, include, relationLoadStrategy: "join" });
       const context = loaded && scoreCriterionId ? { ...loaded, period: { ...loaded.period,
         criteria: loaded.period.criteria.filter(criterion => criterion.id === scoreCriterionId || criterion.parentId === scoreCriterionId),
       } } : loaded;
@@ -253,7 +251,7 @@ export class EvaluationsService {
           evidenceRequired: criterion.evidenceRequired, allowText: criterion.allowText, allowFile: criterion.allowFile, allowLink: criterion.allowLink,
           children, canEditSelf: reason === null, lockedReason: reason, serverTime: now.toISOString(),
           ...(!children.length ? {
-            selfScore: score?.selfScore?.toNumber() ?? null, selfNote: score?.selfNote ?? null,
+            updatedAt: score?.updatedAt.toISOString(), selfScore: score?.selfScore?.toNumber() ?? null, selfNote: score?.selfNote ?? null,
             needsSupplement: (user.role === "ADMIN" || context.supplementRequestedAt !== null) && (score?.needsSupplement ?? false),
             ...((user.role === "ADMIN" || context.status === "SUPPLEMENT_REQUESTED") && score?.needsSupplement ? { supplementNote: score.supplementNote } : {}),
             ...(user.role === "ADMIN" ? { adminScore: score?.adminScore?.toNumber() ?? null, adminComment: score?.adminComment ?? null, reviewedById: score?.reviewedById ?? null, reviewedByName: score?.reviewedBy?.fullName ?? null, reviewedAt: score?.reviewedAt?.toISOString() ?? null, supplementedAt: score?.supplementedAt?.toISOString() ?? null, supplementBaseline: score?.supplementBaseline ?? null, supplementChanged: score ? supplementChanged(score) : false } : {}),
@@ -306,8 +304,8 @@ export class EvaluationsService {
       if (dto.selfScore === undefined && dto.selfNote === undefined) return new BadRequestException({ code: "VALIDATION_ERROR", message: "Cần gửi điểm tự chấm hoặc diễn giải để lưu" });
       if (dto.selfScore !== undefined && dto.selfScore !== null && new Prisma.Decimal(dto.selfScore).gt(criterion.maxScore)) return this.rule("Điểm tự chấm không được vượt quá điểm tối đa của tiêu chí", "selfScore");
       if (!criterion.allowText && dto.selfNote?.trim()) return this.rule("Tiêu chí này không cho phép minh chứng bằng diễn giải", "selfNote");
-      const selfScore = dto.selfScore === undefined ? score.selfScore : dto.selfScore === null && context.period.criteriaMode !== "FLAT_300" ? null : new Prisma.Decimal(dto.selfScore ?? 0);
-      const selfNote = dto.selfNote === undefined ? score.selfNote : dto.selfNote;
+      checkVersion(score, dto.expectedUpdatedAt);
+      const { value: selfScore, note: selfNote } = selfValues(score, criterion, context.period, dto);
       const changed = (selfScore?.toString() ?? null) !== (score.selfScore?.toString() ?? null) || selfNote !== score.selfNote;
       if (!changed) return { evaluationId: id, criterionId, selfScore: score.selfScore?.toNumber() ?? null, selfNote: score.selfNote, updatedAt: score.updatedAt.toISOString() };
       const writeTime = await this.state.databaseNow(tx);
@@ -326,19 +324,17 @@ export class EvaluationsService {
     }, criterionId);
   }
 
-  /** Lưu tuần tự từng ô bằng transaction độc lập, giữ kết quả theo thứ tự request
-   * Lỗi trigger/DB một ô đã rollback trước khi chuyển ô sau, không catch trong transaction abort
-   * Bộ chuẩn hóa dùng chung filter HTTP để tuyệt đối không trả exception/provider/SQL thô
-   */
   async saveBatch(id: string, dto: BatchSelfScoreDto, user: CurrentUser) {
-    await this.run(id, user, async () => null);
-    const filter = new AllExceptionsFilter();
-    const results = [];
-    for (const item of dto.items) {
-      try { results.push({ criterionId: item.criterionId, ok: true, data: await this.save(id, item.criterionId, item, user) }); }
-      catch (error) { results.push({ criterionId: item.criterionId, ok: false, error: filter.toApiError(error) }); }
-    }
-    return { results };
+    if (user.role !== "UNIT") throw new ForbiddenException();
+    return this.run(id, user, async (tx, context, now) => {
+      const parents = new Set(context.period.criteria.map(c => c.parentId));
+      const leaves = context.period.criteria.filter(c => !parents.has(c.id));
+      const result = await writeScores(tx, this.audit, context, context.period, context.criterionScores, leaves, dto.items, user.id, false, now);
+      const end = await this.state.databaseNow(tx);
+      await this.state.reconcileInitial(tx, context, context.period, end);
+      await this.state.reconcileSupplement(tx, context, context.period, end);
+      return result;
+    });
   }
 
   /** Nộp INITIAL sớm sau khi mọi lá có điểm và đủ ít nhất một minh chứng được cấu hình

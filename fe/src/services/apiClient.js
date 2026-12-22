@@ -22,6 +22,7 @@ apiClient.interceptors.request.use((config) => {
     config.withCredentials = true;
     config.headers["X-Browser-Session"] = "1";
   }
+  config.sessionAtSend = getSessionKey();
   const token = getAccessToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -45,7 +46,7 @@ export function refreshSession() {
       const result = response.data?.data ?? response.data;
       if (!result?.accessToken || (!result?.refreshToken && !result?.refreshCookie) || !result?.user) throw new Error("Phản hồi làm mới phiên không hợp lệ.");
       // Không phục hồi lại phiên nếu người dùng đã đăng xuất hoặc thay phiên trong lúc chờ
-      if (getSessionKey() !== sessionKey) throw new Error("Phiên đăng nhập đã thay đổi.");
+      if (getSessionKey() !== sessionKey || (result.sessionId && result.sessionId !== sessionKey)) throw new Error("Phiên đăng nhập đã thay đổi.");
       setSession(result);
     })().finally(() => { refreshFlights.delete(sessionKey); });
     refreshFlights.set(sessionKey, pending);
@@ -77,6 +78,10 @@ export function unwrapResponse(payload) {
 
 apiClient.interceptors.response.use(
   (response) => {
+    const sent = response.config?.sessionAtSend;
+    if (sent && sent !== getSessionKey()) {
+      return Promise.reject({ code: "SESSION_CHANGED", message: "Phiên đăng nhập đã thay đổi. Vui lòng tải lại dữ liệu." });
+    }
     if (response.status === 204) return null;
     if (response.config.responseType === "blob") return response;
     return unwrapResponse(response.data);
@@ -85,6 +90,7 @@ apiClient.interceptors.response.use(
    * Khi làm mới thất bại thì xóa phiên và phát sự kiện để giao diện chuyển về đăng nhập
    */
   async (error) => {
+    if (error.config?.sessionAtSend && error.config.sessionAtSend !== getSessionKey()) return Promise.reject(normalizeError(error));
     if (error.response?.status === 403 && error.response?.data?.code === "MFA_ENROLLMENT_REQUIRED") {
       window.dispatchEvent(new CustomEvent("auth:mfa-required"));
     }
@@ -100,11 +106,11 @@ apiClient.interceptors.response.use(
       && ["MFA_INVALID", "INVALID_CREDENTIALS"].includes(error.response?.data?.code)) {
       return Promise.reject(normalizeError(error));
     }
-    if (error.response?.status === 401 && !publicAuth && error.response?.data?.code === "SESSION_REPLACED") {
+    if (error.response?.status === 401 && !publicAuth && ["SESSION_REPLACED", "SESSION_IDLE_TIMEOUT"].includes(error.response?.data?.code)) {
       const sentToken = config?.headers?.Authorization?.replace(/^Bearer\s+/i, "");
       if (sentToken && sentToken === getAccessToken()) {
         clearSession();
-        window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason: "replaced" } }));
+        window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason: error.response.data.code === "SESSION_IDLE_TIMEOUT" ? "idle" : "replaced" } }));
       }
       return Promise.reject(normalizeError(error));
     }
@@ -121,7 +127,7 @@ apiClient.interceptors.response.use(
         // Chỉ phiên vẫn trùng mốc bắt đầu mới nhận thông báo hết hạn và lệnh xóa kho nháp
         if (getSessionKey() === sessionKeyAtStart) {
           clearSession();
-          const reason = refreshError.response?.data?.code === "SESSION_REPLACED" ? "replaced" : undefined;
+          const reason = ({ SESSION_REPLACED: "replaced", SESSION_IDLE_TIMEOUT: "idle" })[refreshError.response?.data?.code];
           window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason } }));
         }
       }

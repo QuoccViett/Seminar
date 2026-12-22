@@ -56,7 +56,7 @@ test("lưu chờ mở rồi kích hoạt lịch chung nguyên tử, từ chối 
   const queued = await h.request("GET", `evaluations?periodId=${s.periodId}&reviewQueue=PENDING_SUPPLEMENT`, h.adminToken);
   assert.deepEqual(queued.body.items.map((item) => item.id), [r.evaluationId]);
   const phasePath = `evaluation-periods/${s.periodId}/transition-phase`;
-  const schedule = { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6) };
+  const schedule = { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6), supplementDeadline: new Date(Date.parse(h.futureWeekday(6)) + 90 * 60000).toISOString() };
   assert.equal((await h.request("POST", phasePath, h.adminToken, schedule)).status, 400);
   await h.firstReview(s.records[1].evaluationId);
   assert.equal((await h.request("POST", phasePath, h.adminToken, { phase: "FINAL_REVIEW" })).status, 400);
@@ -71,7 +71,7 @@ test("lưu chờ mở rồi kích hoạt lịch chung nguyên tử, từ chối 
   const race = await Promise.all([h.request("POST", phasePath, h.adminToken, schedule), h.request("POST", phasePath, h.adminToken, schedule)]);
   assert.deepEqual(race.map((item) => item.status).sort(), [200, 400]);
   const saved = await h.prisma.evaluation.findUniqueOrThrow({ where: { id: r.evaluationId } });
-  assert.equal(saved.supplementDeadline!.getTime() - saved.supplementStartAt!.getTime(), 48 * 3600000);
+  assert.equal(saved.supplementDeadline!.getTime() - saved.supplementStartAt!.getTime(), 90 * 60000);
   assert.equal(await h.prisma.statusHistory.count({ where: { evaluationId: r.evaluationId, toStatus: "SUPPLEMENT_REQUESTED" } }), 1);
   assert.equal(await h.prisma.evaluationFeedback.count({ where: { evaluationId: r.evaluationId, type: "SUPPLEMENT_REQUEST" } }), 1);
   assert.equal((await h.request("POST", `${path}/supplement-request`, h.adminToken, body)).status, 403);

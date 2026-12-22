@@ -53,7 +53,7 @@ async function verify() {
     await page.goto(`${origin}/login`);
     await page.locator('form input[type="text"]').fill(username);
     await page.locator('form input[type="password"]').fill(password);
-    const [response] = await Promise.all([page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/login"), page.locator('form button[type="submit"]').click()]);
+    const [response] = await Promise.all([page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/login/start" && response.request().method() === "POST"), page.locator('form button[type="submit"]').click()]);
     assert.equal(response.status(), 200, "Đăng nhập fixture phải được backend xác nhận");
     console.log("VC16: đăng nhập fixture được backend xác nhận");
     await page.waitForURL(`**/${target}`);
@@ -61,9 +61,9 @@ async function verify() {
 
   /** Chọn kỳ qua giao diện trước khi thao tác hồ sơ tương ứng. */
   async function selectUnitPeriod(name) {
-    await unit.waitForURL("**/unit/records");
+    await unit.waitForURL("**/unit/records**");
     await unit.getByRole("heading", { name: "Hồ sơ tự chấm", exact: true, level: 2 }).waitFor();
-    await unit.getByRole("combobox", { name: "Chọn đợt thi đua", exact: true }).click();
+    await unit.getByRole("combobox", { name: "Chọn kỳ đánh giá", exact: true }).click();
     await unit.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: name }).click();
   }
 
@@ -144,7 +144,7 @@ async function verify() {
     const importButton = admin.getByRole("button", { name: /Import Excel/u });
     await importButton.waitFor();
     assert.equal(await importButton.evaluate((node) => window.getComputedStyle(node).color), "rgb(37, 50, 71)");
-    assert.equal(await importButton.evaluate((node) => window.getComputedStyle(node).borderTopColor), "rgb(213, 220, 229)");
+    assert.equal(await importButton.evaluate((node) => window.getComputedStyle(node).borderTopColor), "rgb(110, 127, 150)");
     stage = "Import: mở hộp thoại"; console.log(`VC16: ${stage}`);
     // Tên truy cập có thêm nhãn của icon upload, khớp phần chữ để vẫn thao tác bằng ngữ nghĩa nút
     await admin.getByRole("button", { name: /Import Excel/u }).click();
@@ -158,6 +158,8 @@ async function verify() {
     await admin.locator('.ant-modal:visible input[type="file"]').setInputFiles({ name: "Danh sách có lỗi.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
     await admin.getByRole("button", { name: "Xem trước và kiểm tra", exact: true }).click();
     await admin.getByText(/1 dòng, 0 hợp lệ, 1 có lỗi/u).waitFor();
+    await admin.getByLabel("Chỉ dòng lỗi").check();
+    await admin.getByRole("cell",{name:"2",exact:true}).first().waitFor();
     await admin.getByText("Tên đơn vị: Tên đơn vị là bắt buộc.", { exact: false }).waitFor();
     assert.doesNotMatch(await admin.locator(".ant-modal:visible").innerText(), /\bREQUIRED\b|unitName là bắt buộc/u);
     assert.equal(await admin.getByRole("button", { name: "Xác nhận tạo tài khoản", exact: true }).isDisabled(), true);
@@ -203,17 +205,19 @@ async function verify() {
     await importedRow.getByRole("cell", { name: "Tài khoản đã sửa VC16", exact: true }).waitFor();
     await importedRow.getByRole("button", { name: /Đặt lại mật khẩu$/u }).click();
     await admin.getByRole("dialog").getByRole("button", { name: "Đặt lại", exact: true }).click();
-    await admin.getByRole("dialog").getByText(/Email chưa được gửi vì kênh gửi chưa sẵn sàng/u).waitFor();
-    assert.equal(await admin.getByRole("dialog").locator("input").count(), 0);
-    assert.doesNotMatch(await admin.getByRole("dialog").innerText(), /12345678|\$2[aby]\$/u);
-    await admin.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true }).click();
+    const resetResult=admin.getByRole("dialog").filter({hasText:/Email chưa được gửi vì kênh gửi chưa sẵn sàng/u});
+    await resetResult.waitFor();
+    assert.equal(await resetResult.locator("input").count(),0);
+    assert.doesNotMatch(await resetResult.innerText(),/12345678|\$2[aby]\$/u);
+    await resetResult.getByRole("button",{name:"Đóng",exact:true}).click();
+    await resetResult.waitFor({state:"hidden"});
     for (const button of ["Khóa", "Mở"]) {
       await importedRow.getByRole("button", { name: new RegExp(`${button}$`, "u") }).click();
-      await admin.getByRole("dialog").getByRole("button", { name: "Xác nhận", exact: true }).click();
+      await admin.getByRole("dialog").filter({has:admin.getByRole("button",{name:"Xác nhận",exact:true})}).getByRole("button",{name:"Xác nhận",exact:true}).click();
       await importedRow.getByRole("button", { name: new RegExp(`${button === "Khóa" ? "Mở" : "Khóa"}$`, "u") }).waitFor();
     }
     await importedRow.getByRole("button", { name: "Trạng thái gửi", exact: true }).click();
-    await admin.getByText(/Chưa cấu hình khóa mã hóa để cấp tự động|Còn kênh chưa tiếp nhận thông tin đăng nhập/u).waitFor();
+    await admin.getByText(/Chưa có lượt gửi thông tin đăng nhập|Còn kênh chưa tiếp nhận thông tin đăng nhập/u).waitFor();
     await admin.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true }).click();
     const importedUser = await prisma.user.findUniqueOrThrow({ where: { username: importedUsername } });
     assert.equal(importedUser.fullName, "Tài khoản đã sửa VC16"); assert.equal(importedUser.isActive, true); assert.equal(importedUser.mustChangePassword, true);
@@ -273,14 +277,17 @@ async function verify() {
     ]);
     assert.equal(createdPeriod.status(), 201);
     stage = "cấu hình: thêm tiêu chí"; console.log(`VC16: ${stage}`);
-    await admin.getByRole("button", { name: /Thêm tiêu chí/u }).click();
-    const criterionDialog = admin.getByRole("dialog");
-    await criterionDialog.getByLabel("Mã tiêu chí", { exact: true }).fill("UI16");
-    await criterionDialog.getByLabel("Tên tiêu chí", { exact: true }).fill("Tiêu chí tạo qua UI VC16");
-    await criterionDialog.getByLabel("Điểm tối đa", { exact: true }).fill("100");
-    stage = "cấu hình: lưu tiêu chí"; console.log(`VC16: ${stage}`);
-    await criterionDialog.getByRole("button", { name: "Lưu tiêu chí", exact: true }).click();
-    await admin.getByRole("cell", { name: "Tiêu chí tạo qua UI VC16", exact: true }).waitFor();
+    for (let index=1; index<=10; index++) {
+      await admin.getByRole("button", { name: /Thêm tiêu chí/u }).click();
+      const criterionDialog = admin.getByRole("dialog");
+      const name="Tiêu chí tạo qua UI VC16 "+index;
+      await criterionDialog.getByLabel("Mã tiêu chí", { exact: true }).fill("UI16."+index);
+      await criterionDialog.getByLabel("Tên tiêu chí", { exact: true }).fill(name);
+      await criterionDialog.getByLabel("Điểm tối đa (5–15)", { exact: true }).fill("10");
+      await criterionDialog.getByLabel("Thứ tự hiển thị", { exact: true }).fill(String(index));
+      await criterionDialog.getByRole("button", { name: "Lưu tiêu chí", exact: true }).click();
+      await admin.getByRole("cell", { name, exact: true }).waitFor();
+    }
     await admin.getByRole("button", { name: /Hoàn tất & Quay lại danh sách/u }).click();
     const configuredRow = admin.getByRole("row").filter({ has: admin.getByRole("cell", { name: configuredName, exact: true }) });
     stage = "cấu hình: công bố"; console.log(`VC16: ${stage}`);
@@ -290,7 +297,8 @@ async function verify() {
     const configuredPeriod = await prisma.evaluationPeriod.findUniqueOrThrow({ where: { year: nextYear }, include: { ratingThresholds: true, criteria: true } });
     assert.ok(configuredPeriod.publishedAt); assert.equal(configuredPeriod.phase, "SETUP");
     assert.ok(configuredPeriod.selfEvalStart > new Date() && configuredPeriod.selfEvalDeadline > configuredPeriod.selfEvalStart);
-    assert.equal(configuredPeriod.ratingThresholds.length, 4); assert.equal(configuredPeriod.criteria.length, 1);
+    assert.equal(configuredPeriod.ratingThresholds.length, 4); assert.equal(configuredPeriod.criteria.length, 10);
+    assert.equal(configuredPeriod.criteria.reduce((total,c)=>total+c.maxScore.toNumber(),0),100);
     checks.push("realPeriodCriteriaThresholdsAndPublish");
 
     // Chuyển khỏi trang làm unmount bảng, quay lại phải khôi phục nháp RAM và chỉ xóa sau lưu thành công
@@ -352,7 +360,7 @@ async function verify() {
     const [profileSaved] = await Promise.all([unit.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/users/${fixture.unit.userId}` && response.request().method() === "PATCH"), unit.getByRole("button", { name: "Lưu thay đổi", exact: true }).click()]);
     assert.equal(profileSaved.status(), 200);
     await unit.getByText("Đã cập nhật hồ sơ cá nhân.", { exact: true }).waitFor();
-    assert.match(await unit.getByRole("button", { name: "Mở tùy chọn tài khoản", exact: true }).innerText(), /Người dùng đã cập nhật hồ sơ VC16/u);
+    assert.match(await unit.getByRole("button", { name: /Mở tùy chọn tài khoản/ }).innerText(), /Người dùng đã cập nhật hồ sơ VC16/u);
     await unit.reload();
     await unit.getByLabel("Họ và tên", { exact: true }).waitFor();
     assert.equal(await unit.getByLabel("Họ và tên", { exact: true }).inputValue(), "Người dùng đã cập nhật hồ sơ VC16");
@@ -371,17 +379,23 @@ async function verify() {
     assert.equal(await unit.getByText(hiddenText, { exact: true }).count(), 0);
     // Lưu hàm gốc để phép thử lệch giờ không vô tình biến các bước mạng phía sau thành thử JWT hết hạn
     // Khôi phục ngay sau khi backend đã chứng minh vẫn giấu tiêu chí dù đồng hồ client vượt xa thời điểm mở
-    await unit.evaluate(() => { Date.vc17OriginalNow = Date.now; Date.now = () => 2100000000000; });
+    // Lệch đồng hồ sau thao tác chủ động, trước khi gửi GET. Không mô phỏng phản hồi.
+    const hiddenUrl = `**/api/v1/evaluations/${fixture.waiting.evaluationId}`;
+    await unitContext.route(hiddenUrl, async route => {
+      if (route.request().method()==="GET") await unit.evaluate(() => { Date.vc17OriginalNow=Date.now; Date.now=()=>2100000000000; });
+      await route.continue();
+    });
     const [hiddenResponse] = await Promise.all([
-      unit.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/evaluations/${fixture.waiting.evaluationId}` && response.status() === 200),
-      unit.getByRole("button", { name: "Làm mới", exact: true }).click(),
+      unit.waitForResponse(response=>new URL(response.url()).pathname===`/api/v1/evaluations/${fixture.waiting.evaluationId}` && response.status()===200),
+      unit.getByRole("button",{name:"Làm mới",exact:true}).click(),
     ]);
+    await unitContext.unroute(hiddenUrl);
     assert.equal((await hiddenResponse.json()).criteriaVisible, false);
     await unit.getByText("Kỳ đánh giá chưa đến giờ mở tiêu chí", { exact: true }).waitFor();
     assert.equal(await unit.getByText(hiddenText, { exact: true }).count(), 0);
     await unit.evaluate(() => { Date.now = Date.vc17OriginalNow; delete Date.vc17OriginalNow; });
     await prisma.evaluationPeriod.update({ where: { id: fixture.waiting.periodId }, data: { selfEvalStart: new Date(Date.now() - 1000) } });
-    await unit.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await unit.getByRole("button",{name:"Làm mới",exact:true}).click();
     await unit.getByText(hiddenText, { exact: true }).waitFor();
     checks.push("serverTimeVisibilityAndClientClockSkew");
 
@@ -426,7 +440,7 @@ async function verify() {
     await card.locator('input[type="file"]').setInputFiles({ name: "Minh chứng VC16.pdf", mimeType: "application/pdf", buffer: pdf });
     await card.getByText("Minh chứng VC16.pdf: Đã gắn minh chứng", { exact: true }).waitFor();
     await card.getByRole("button", { name: "Xem trước", exact: true }).focus(); await unit.keyboard.press("Enter");
-    await unit.getByRole("dialog", { name: "Minh chứng VC16.pdf", exact: true }).waitFor();
+    await unit.getByRole("dialog", { name: "VC16 · Tự chấm · Minh chứng VC16.pdf", exact: true }).waitFor();
     assert.match(await unit.locator('iframe[title="Xem trước PDF minh chứng"]').getAttribute("src"), /^blob:/);
     await unit.keyboard.press("Escape"); checks.push("realPdfUploadPreviewKeyboard");
 
@@ -462,7 +476,7 @@ async function verify() {
      */
     async function confirmReview(button) {
       await admin.getByRole("button", { name: button, exact: true }).click();
-      await admin.getByRole("dialog").getByRole("button", { name: "Xác nhận", exact: true }).click();
+      await admin.getByRole("dialog").filter({has:admin.getByRole("button",{name:"Xác nhận",exact:true})}).getByRole("button",{name:"Xác nhận",exact:true}).click();
     }
     // Cả lượt đầu, preview thứ Sáu, gửi yêu cầu, nộp lại và chốt đều qua UI có xác nhận
     // Chỉ mốc chờ của fixture được rút ngắn, baseline và mọi trạng thái vẫn do nghiệp vụ thật ghi
@@ -470,28 +484,44 @@ async function verify() {
     await confirmReview("Chấp nhận các ô chưa duyệt");
     await admin.getByText("Đã chấp nhận các ô chưa duyệt", { exact: true }).waitFor();
     await confirmReview("Hoàn tất thẩm định lần đầu");
-    await admin.getByText("Đã hoàn tất thẩm định lần đầu", { exact: true }).waitFor();
+    await admin.getByText("Đã hoàn tất thẩm định lần đầu", { exact: true }).last().waitFor();
     const friday = new Date(Date.now() + 7 * 86400000 + 7 * 3600000);
     while (friday.getUTCDay() !== 6) friday.setUTCDate(friday.getUTCDate() + 1);
     const formattedStart = `${String(friday.getUTCDate()).padStart(2, "0")}/${String(friday.getUTCMonth() + 1).padStart(2, "0")}/${friday.getUTCFullYear()} 23:00`;
-    await admin.getByLabel("Ngày giờ mở bổ sung theo giờ Việt Nam", { exact: true }).fill(formattedStart);
-    await admin.getByLabel("Ngày giờ mở bổ sung theo giờ Việt Nam", { exact: true }).press("Enter");
-    const formattedEnd = formattedStart.replace("23:00", "23:45");
-    await admin.getByLabel("Ngày giờ kết thúc bổ sung", { exact: true }).fill(formattedEnd);
-    await admin.getByLabel("Ngày giờ kết thúc bổ sung", { exact: true }).press("Enter");
     await admin.getByRole("checkbox", { name: "Chọn bổ sung A", exact: true }).check();
     await admin.getByRole("textbox", { name: "Yêu cầu bổ sung A", exact: true }).fill("Bổ sung diễn giải tiêu chí A qua kiểm VC16");
-    const [scheduleResponse] = await Promise.all([admin.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/supplement-schedule/preview")), admin.getByRole("button", { name: "Xem trước lịch bổ sung", exact: true }).click()]);
-    assert.equal(scheduleResponse.status(), 200);
-    const schedule = await scheduleResponse.json();
-    assert.equal(Date.parse(schedule.supplementDeadline) - Date.parse(schedule.supplementStartAt), 45 * 60000);
-    await confirmReview("Gửi yêu cầu bổ sung");
-    await admin.getByText("Đã gửi yêu cầu bổ sung theo lịch đã chọn", { exact: true }).waitFor();
+    await admin.getByRole("button",{name:"Lưu yêu cầu chờ mở bổ sung"}).click();
+    await admin.getByText(/Đã lưu yêu cầu chờ mở bổ sung/).waitFor();
+    // Hồ sơ khác chỉ là điều kiện trước của kỳ, hoàn tất bằng API thật để kiểm UI chuyển phase và chốt hồ sơ chính
+    const otherId = fixture.review.records[1].evaluationId;
+    assert.equal((await adminRequest("POST", `admin/evaluations/${otherId}/accept-all`, {})).status, 200);
+    assert.equal((await adminRequest("POST", `admin/evaluations/${otherId}/first-review-complete`, {})).status, 200);
+    async function choosePhase(name) {
+      await Promise.all([admin.waitForResponse(r=>r.url().endsWith("/phase-options") && r.status()===200),admin.getByRole("button",{name:"Làm mới",exact:true}).click()]);
+      await admin.getByRole("combobox",{name:"Giai đoạn muốn chuyển"}).click();
+      await admin.locator(".ant-select-dropdown:visible .phase-option-content > span").filter({hasText:name}).click();
+      await admin.getByRole("button",{name:"Chuyển giai đoạn",exact:true}).click();
+    }
+    await choosePhase("Bổ sung");
+    const formattedEnd = formattedStart.replace("23:00", "23:45");
+    for(const [label,value] of [["Ngày giờ mở bổ sung chung",formattedStart],["Hạn bổ sung chung",formattedEnd]]) {
+      const field=admin.getByLabel(label,{exact:true});
+      await field.fill(value);await field.press("Enter");
+    }
+    const [scheduleResponse,activation] = await Promise.all([
+      admin.waitForResponse(r=>r.url().endsWith("/supplement-schedule/preview")&&r.request().method()==="POST"),
+      admin.waitForResponse(r=>r.url().endsWith("/transition-phase")&&r.request().method()==="POST"),
+      admin.getByRole("button",{name:"Xác nhận mở bổ sung"}).click()
+    ]);
+    assert.equal(scheduleResponse.status(),200);assert.equal(activation.status(),200);
+    const schedule=await scheduleResponse.json(),activated=await activation.json();
+    assert.equal(Date.parse(schedule.supplementDeadline)-Date.parse(schedule.supplementStartAt),45*60000);
+    assert.equal(activated.supplementDeadline,schedule.supplementDeadline);
     // Chuyển điều kiện trước về cửa sổ đang mở trong DB test, không đổi đồng hồ hoặc tính hạn bằng supplementHours
     // Request và baseline vẫn do nghiệp vụ thật tạo, chỉ rút ngắn thời gian chờ của bài browser
     await prisma.evaluation.update({ where: { id: fixture.unit.evaluationId }, data: { supplementStartAt: new Date(Date.now() - 60000), supplementDeadline: new Date(Date.now() + 1800000) } });
     await selectUnitPeriod("Kỳ thẩm định VC16");
-    await unit.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await unit.getByRole("button",{name:"Làm mới",exact:true}).click();
     const reviewCard = unit.locator(".ant-card").filter({ has: unit.getByText("Tiêu chí A", { exact: true }) });
     await reviewCard.getByRole("textbox", { name: "Diễn giải A", exact: true }).fill("Diễn giải đã bổ sung VC16");
     assert.equal(await reviewCard.getByRole("spinbutton", { name: "Điểm B", exact: true }).isDisabled(), true);
@@ -500,27 +530,17 @@ async function verify() {
     await reviewCard.getByRole("button", { name: "Nộp bổ sung", exact: true }).click();
     await unit.locator(".ant-popconfirm:visible").getByRole("button", { name: "Nộp hồ sơ", exact: true }).click();
     await reviewCard.getByText("Đã nộp nội dung bổ sung và khóa chỉnh sửa", { exact: true }).waitFor();
-    await admin.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await choosePhase("Thẩm định cuối");
+    await admin.locator(".ant-popconfirm:visible").getByRole("button",{name:"Chuyển giai đoạn",exact:true}).click();
     await admin.getByRole("spinbutton", { name: "Điểm thẩm định A", exact: true }).fill("49");
     await admin.getByRole("textbox", { name: "Lý do thẩm định A", exact: true }).fill("Đã kiểm lại nội dung bổ sung VC16");
     await admin.getByRole("button", { name: "Lưu tiêu chí A", exact: true }).click();
     await admin.getByText("Đã lưu thẩm định", { exact: true }).waitFor();
-    // Hồ sơ khác chỉ là điều kiện trước của kỳ, hoàn tất bằng API thật để kiểm UI chuyển phase và chốt hồ sơ chính
-    const otherId = fixture.review.records[1].evaluationId;
-    assert.equal((await adminRequest("POST", `admin/evaluations/${otherId}/accept-all`, {})).status, 200);
-    assert.equal((await adminRequest("POST", `admin/evaluations/${otherId}/first-review-complete`, {})).status, 200);
-    // Chờ quyền chuyển phase tải lại từ HTTP thật, không chọn option theo snapshot trước lệnh API vừa thực hiện
-    const [phaseRefresh] = await Promise.all([admin.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/phase-options") && response.request().method() === "GET"), admin.getByRole("button", { name: "Làm mới", exact: true }).click()]);
-    assert.equal(phaseRefresh.status(), 200);
-    await admin.getByRole("combobox", { name: "Giai đoạn muốn chuyển", exact: true }).click();
-    await admin.locator(".ant-select-dropdown:visible .ant-select-item-option-content").filter({ hasText: "Thẩm định cuối" }).click();
-    await admin.getByRole("button", { name: "Chuyển giai đoạn", exact: true }).click();
-    await admin.locator(".ant-popconfirm:visible").getByRole("button", { name: "Chuyển giai đoạn", exact: true }).click();
     await admin.getByRole("button", { name: "Xem trước và chốt hồ sơ", exact: true }).click();
     await admin.getByRole("dialog").getByRole("button", { name: /Xác nhận chốt/u }).click();
     await admin.getByText("Đã chốt thành công", { exact: true }).waitFor();
     await admin.getByText("Đã chốt: 84 điểm · 84% · Tốt", { exact: true }).waitFor();
-    await unit.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await unit.getByRole("button",{name:"Làm mới",exact:true}).click();
     await reviewCard.getByText(/Kết quả đã chốt: 84 điểm/u).waitFor();
     const finalized = await prisma.evaluation.findUniqueOrThrow({ where: { id: fixture.unit.evaluationId } });
     assert.equal(finalized.status, "FINALIZED"); assert.equal(finalized.finalScore.toNumber(), 84);
@@ -539,14 +559,16 @@ async function verify() {
     const rankingPayload = await rankingResponse.json();
     const ranked = (rankingPayload.data ?? rankingPayload).items.find((item) => item.evaluationId === fixture.unit.evaluationId);
     assert.ok(ranked?.ratingLabel && /^#[0-9a-f]{6}$/i.test(ranked.ratingColor));
-    const ratingTag = admin.locator(`tr[data-row-key="${ranked.evaluationId}"]`).getByText(ranked.ratingLabel, { exact: true });
+    await admin.getByRole("tab",{name:/Bảng xếp hạng/}).click();
+    const ratingTag = admin.getByRole("tabpanel").locator(`tr[data-row-key="${ranked.evaluationId}"]`).getByText(ranked.ratingLabel, { exact: true });
     await ratingTag.waitFor();
     const expectedBackground = `rgb(${[1, 3, 5].map((offset) => parseInt(ranked.ratingColor.slice(offset, offset + 2), 16)).join(", ")})`;
     assert.equal(await ratingTag.evaluate((node) => window.getComputedStyle(node).backgroundColor), expectedBackground);
     assert.equal(await admin.locator(".ant-table-thead th").first().evaluate((node) => window.getComputedStyle(node).backgroundColor), "rgb(228, 233, 238)");
-    const distributionTag = admin.locator(".ant-card").filter({ has: admin.getByText("Xếp loại chính thức", { exact: true }) }).getByText(ranked.ratingLabel, { exact: true });
+    await admin.getByRole("tab",{name:/Phân tích/}).click();
+    const distributionTag = admin.getByRole("tabpanel").locator(".ant-card").filter({ has: admin.getByText("Xếp loại chính thức", { exact: true }) }).getByText(ranked.ratingLabel, { exact: true });
     assert.equal(await distributionTag.evaluate((node) => window.getComputedStyle(node).backgroundColor), expectedBackground);
-    await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-style-guide-desktop.png", fullPage: true });
+    await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-style-guide-desktop.png", fullPage: true, mask: [admin.locator("header, input, .ant-qrcode, .ant-modal")] });
     checks.push("styleGuideTableHeaderAndConfiguredRatingColors");
     stage = "403 404 responsive và UNIT không có menu ADMIN";
     await admin.setViewportSize({ width: 390, height: 844 });
@@ -556,18 +578,21 @@ async function verify() {
     const selectorBox = await admin.getByRole("combobox", { name: "Hồ sơ đơn vị", exact: true }).boundingBox();
     assert.ok(selectorBox && selectorBox.x + selectorBox.width <= 390);
     assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-mobile.png", fullPage: true });
+    await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-mobile.png", fullPage: true, mask: [admin.locator("header, input, .ant-qrcode, .ant-modal")] });
     await unit.setViewportSize({ width: 390, height: 844 });
     assert.equal(await unit.getByRole("menuitem", { name: /Quản lý Tài khoản/u }).count(), 0);
     assert.ok(await unit.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await unit.screenshot({ path: ".tmp/vc16-artifacts/unit-mobile.png", fullPage: true });
+    await unit.screenshot({ path: ".tmp/vc16-artifacts/unit-mobile.png", fullPage: true, mask: [unit.locator("header, input, .ant-qrcode, .ant-modal")] });
     await unit.goto(`${origin}/admin/users`); await unit.getByText("Bạn không có quyền truy cập trang này", { exact: true }).waitFor();
     await unit.goto(`${origin}/duong-dan-khong-co-vc16`); await unit.getByText("Không tìm thấy trang được yêu cầu", { exact: true }).waitFor();
+    await unit.getByRole("link",{name:"Về trang chính"}).click();
+    await unit.waitForURL("**/unit/dashboard");
     checks.push("responsiveRoleGuardAnd404");
 
     // Giữ request sau khi người dùng bấm lưu, đẩy deadline DB tới quá hạn rồi mới cho request đến Nest
     // Điểm đã commit trước đó phải giữ nguyên dù UI đã nhìn thấy quyền sửa trong snapshot cũ
     stage = "hết hạn trong lúc lưu khóa server và giữ nháp"; console.log(`VC16: ${stage}`);
+    await unit.getByRole("heading",{name:"Tổng quan đơn vị"}).waitFor();
     await unit.goto(`${origin}/unit/records`);
     await selectUnitPeriod("Kỳ đang tự chấm VC16");
     await card.getByRole("spinbutton", { name: "Điểm VC16", exact: true }).fill("81");
@@ -591,15 +616,16 @@ async function verify() {
     // Giao diện phải xóa phiên và báo hết hạn, không tiếp tục hiển thị quyền từ cache
     stage = "tài khoản bị khóa làm phiên mất hiệu lực"; console.log(`VC16: ${stage}`);
     assert.equal((await adminRequest("PATCH", `users/${fixture.unit.userId}/status`, { isActive: false })).status, 200);
-    await unit.evaluate(() => window.dispatchEvent(new Event("focus")));
+    // A pending detail reload may already have revoked the session before a button can be clicked.
+    // Foreground polling must observe revocation even without an explicit refresh click.
+    await unit.bringToFront();
     await unit.waitForURL("**/login");
     await unit.getByText("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", { exact: true }).waitFor();
     checks.push("lockedAccountSessionExpiry");
     await writeFile(".tmp/vc16-artifacts/browser-results.json", JSON.stringify({ checks, mockBackend: false }, null, 2));
     console.log(JSON.stringify({ checks, mockBackend: false }));
   } catch (error) {
-    await admin.screenshot({ path: ".tmp/vc16-artifacts/admin-failure.png", fullPage: true }).catch(() => undefined);
-    await unit.screenshot({ path: ".tmp/vc16-artifacts/unit-failure.png", fullPage: true }).catch(() => undefined);
+    const failedLine = error.stack?.match(/vc16\.frontend\.mjs:(\d+):/)?.[1];
     const session = await admin.evaluate(() => ({ hasSessionMarker: Boolean(sessionStorage.getItem("browserSessionId")), tokensInStorage: Boolean(sessionStorage.getItem("accessToken") || sessionStorage.getItem("refreshToken")), path: location.pathname })).catch(() => null);
     // Chỉ giữ nhãn locator đang chờ khi timeout, bỏ DOM và đối tượng lỗi có thể chứa credential hoặc URL ký
     const waitingFor = error.name === "TimeoutError" ? error.log?.find((line) => line.includes("waiting for"))?.slice(0, 240) : undefined;
@@ -607,7 +633,7 @@ async function verify() {
     const locatorHint = /strict mode violation/.test(error.message) ? error.message.split("\n")[0].slice(0, 240) : undefined;
     // Chỉ lưu nhãn chẩn đoán cố định, không sao chép DOM hoặc nội dung thao tác có thể chứa credential
     const interactionHints = ["element is not visible", "element is not enabled", "element is not stable", "intercepts pointer events", "element was detached", "element is outside of the viewport"].filter((hint) => error.log?.some((line) => line.includes(hint)));
-    await writeFile(".tmp/vc16-artifacts/browser-results.json", JSON.stringify({ checks, failedStage: stage, failureKind: error.name, waitingFor, locatorHint, interactionHints, authResponses, failedRequests, session, mockBackend: false }, null, 2));
+    await writeFile(".tmp/vc16-artifacts/browser-results.json", JSON.stringify({ checks, failedStage: stage, failedLine, failureKind: error.name, waitingFor, locatorHint, interactionHints, authResponses, failedRequests, session, mockBackend: false }, null, 2));
     throw error;
   } finally { await prisma.$disconnect(); await adminContext.close(); await unitContext.close(); await browser.close(); }
 }

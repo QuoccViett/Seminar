@@ -1,0 +1,46 @@
+{
+  "checks": [
+    "adminPeriodAcrossPagesAndReload",
+    "adminScreens",
+    "notificationDeliveryUsesVietnameseLabels",
+    "adminListNetworkErrorAndRealRetry",
+    "importPreviewErrorsUseVietnameseFields",
+    "realExcelDropPreviewConfirmDisabledChannels",
+    "realUserEditResetStatusAndLockUnlock",
+    "realUnitEdit",
+    "pastPeriodStartBlockedBeforeSave",
+    "realPeriodCriteriaThresholdsAndPublish",
+    "adminReviewDraftSaveDirectReload",
+    "realPasswordSevenRejectedEightAccepted",
+    "forcedPasswordBackendAndFrontend",
+    "realUnitProfileValidationSaveSessionAndReload",
+    "serverTimeVisibilityAndClientClockSkew",
+    "unitDraftNavigationOfflineSlowRealSave",
+    "realPdfUploadPreviewKeyboard",
+    "realFeedbackPlainTextAndHistory",
+    "realInitialSubmit",
+    "realReviewSupplementSubmitFinalizeAndOfficialResult",
+    "styleGuideTableHeaderAndConfiguredRatingColors",
+    "responsiveRoleGuardAnd404",
+    "deadlineRaceKeepsDatabaseAndDraft",
+    "lockedAccountSessionExpiry"
+  ],
+  "mockBackend": false,
+  "results": [
+    {
+      "stage": "migrate-browser",
+      "passed": true,
+      "milliseconds": 5219,
+      "exitCode": 0,
+      "skipped": false
+    },
+    {
+      "stage": "browser",
+      "passed": true,
+      "milliseconds": 192974,
+      "exitCode": 0,
+      "skipped": false
+    }
+  ],
+  "complete": true
+}

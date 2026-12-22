@@ -1,0 +1,67 @@
+{
+  "chromium": "159.0.8154.6",
+  "pages": {
+    "login": {
+      "overflow": 0,
+      "violations": []
+    },
+    "unit-dashboard": {
+      "overflow": 0,
+      "violations": []
+    },
+    "unit-profile": {
+      "overflow": 0,
+      "violations": []
+    },
+    "unit-notifications": {
+      "overflow": 0,
+      "violations": []
+    },
+    "unit-records": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-dashboard": {
+      "overflow": 0,
+      "violations": []
+    },
+    "trend": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-users": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-units": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-config": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-reports": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-notifications": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-audit-log": {
+      "overflow": 0,
+      "violations": []
+    },
+    "admin-records": {
+      "overflow": 0,
+      "violations": []
+    },
+    "review": {
+      "overflow": 0,
+      "violations": []
+    }
+  },
+  "unitLoginMs": 582,
+  "adminLoginMs": 480
+}

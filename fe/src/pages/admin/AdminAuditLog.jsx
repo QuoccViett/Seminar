@@ -125,15 +125,32 @@ const ACTION_CODES = ["CREATE", "UPDATE", "DELETE", "PUBLISH", "FINALIZE", "AUTO
 /** Đổi bộ lọc giờ Việt Nam sang ISO có offset để server kiểm khoảng thời gian rõ ràng
  * Input datetime-local không có timezone nên gắn +07:00, không phụ thuộc múi giờ máy
  */
+export function auditWeek(now = Date.now()) {
+  const local = ms => new Date(ms + 7 * 3600000).toISOString();
+  return { from: local(now - 6 * 86400000).slice(0, 10) + "T00:00", to: local(now).slice(0, 23) };
+}
+
 function filters(values) {
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim()).map(([key, value]) => [key, ["from", "to"].includes(key) ? `${value}:00+07:00` : key === "actorId" && value.trim().toLocaleLowerCase("vi") === "hệ thống" ? "SYSTEM" : value.trim()]));
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim()).map(([key, value]) => [key, ["from", "to"].includes(key) ? `${value}${value.length === 16 ? key === "to" ? ":59.999" : ":00" : ""}+07:00` : key === "actorId" && value.trim().toLocaleLowerCase("vi") === "hệ thống" ? "SYSTEM" : value.trim()]));
 }
 
 /** Truy vấn audit thật theo trang, lọc người/đối tượng/hành động/thời gian và xem snapshot
  * Bỏ chart không có API, hiển thị lỗi/empty rõ và hủy kết quả tải muộn khi đổi bộ lọc
  */
 export default function AdminAuditLog() {
-  const [query, setQuery] = useState({}); const [page, setPage] = useState(1); const pageSize = PAGE_SIZE;
+  const [form] = Form.useForm();
+  const [initial] = useState(() => auditWeek());
+  const [query, setQuery] = useState(() => filters(initial));
+  const [automatic, setAutomatic] = useState(true);
+  function recent(reset = false, keepPage = false) {
+    if (reset) form.resetFields();
+    const dates = auditWeek();
+    form.setFieldsValue(dates);
+    setQuery(current => ({ ...(reset ? {} : current), ...filters(dates) }));
+    setAutomatic(true);
+    if (!keepPage) setPage(1);
+  }
+   const [page, setPage] = useState(1); const pageSize = PAGE_SIZE;
   const [rows, setRows] = useState({ items: [], total: 0 }); const [loading, setLoading] = useState(false);
   const [error, setError] = useState(""); const [refresh, setRefresh] = useState(0);
   const [detail, setDetail] = useState(null); const [detailError, setDetailError] = useState(""); const [detailLoading, setDetailLoading] = useState(false);
@@ -161,13 +178,13 @@ export default function AdminAuditLog() {
   return <ConfigProvider locale={viVN}><Space orientation="vertical" size="large" style={{ width: "100%" }}>
     <Typography.Title level={2}>Nhật ký hoạt động</Typography.Title>
     <Card title="Tìm và lọc nhật ký">
-      <Form className={styles.filterForm} layout="vertical" onFinish={(values) => { setQuery(filters(values)); setPage(1); }}>
+      <Form form={form} initialValues={initial} className={styles.filterForm} layout="vertical" onFinish={(values) => { setAutomatic(false); setQuery(filters(values)); setPage(1); }}>
         {[['actorId', 'Mã người thực hiện hoặc Hệ thống'], ['entityId', 'Mã đối tượng']].map(([name, label]) => <Form.Item key={name} name={name}><Input aria-label={label} placeholder={label} allowClear /></Form.Item>)}
         <Form.Item name="entity"><Select aria-label="Loại đối tượng" placeholder="Loại đối tượng" allowClear showSearch optionFilterProp="label" style={{ width: 220 }} options={Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))} /></Form.Item>
         <Form.Item name="action"><Select aria-label="Hành động" placeholder="Hành động" allowClear showSearch optionFilterProp="label" style={{ width: 260 }} options={ACTION_CODES.map((value) => ({ value, label: actionLabel(value) }))} /></Form.Item>
-        <Form.Item name="from" label="Từ giờ Việt Nam"><Input aria-label="Từ giờ Việt Nam" type="datetime-local" /></Form.Item>
-        <Form.Item name="to" label="Đến giờ Việt Nam"><Input aria-label="Đến giờ Việt Nam" type="datetime-local" /></Form.Item>
-        <Space className={styles.filterActions} wrap size="middle"><Button htmlType="submit" type="primary">Lọc nhật ký</Button><Button onClick={() => setRefresh((value) => value + 1)} loading={loading}>Tải lại nhật ký</Button></Space>
+        <Form.Item name="from" label="Từ giờ Việt Nam"><Input aria-label="Từ giờ Việt Nam" type="datetime-local" step="0.001" /></Form.Item>
+        <Form.Item name="to" label="Đến giờ Việt Nam"><Input aria-label="Đến giờ Việt Nam" type="datetime-local" step="0.001" /></Form.Item>
+        <Space className={styles.filterActions} wrap size="middle"><Button htmlType="submit" type="primary">Lọc nhật ký</Button><Button onClick={() => recent()}>7 ngày gần nhất</Button><Button onClick={() => recent(true)}>Đặt lại</Button><Button onClick={() => automatic ? recent(false, true) : setRefresh((value) => value + 1)} loading={loading}>Tải lại nhật ký</Button></Space>
       </Form>
     </Card>
     {error && <Alert type="error" title={error} showIcon />}

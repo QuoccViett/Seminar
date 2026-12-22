@@ -13,7 +13,7 @@ export class HttpLoggingMiddleware implements NestMiddleware {
    * Đầu vào là request và response Express, sau khi đăng ký sự kiện thì chuyển tiếp
    */
   use(request: Request & { requestId?: string }, response: Response, next: NextFunction): void {
-    const requestId = randomUUID();
+    const requestId = request.requestId ?? randomUUID();
     const startedAt = Date.now();
     request.requestId = requestId;
     response.setHeader("X-Request-Id", requestId);

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import SessionNotice from "../components/common/SessionNotice";
+import { useNavigate } from "react-router-dom";
 import { authService } from "../services/authService";
 import { refreshSession } from "../services/apiClient";
 import {
@@ -18,7 +19,7 @@ const AuthContext = createContext(null);
  */
 export function AuthProvider({ children }) {
   const navigate = useNavigate();
-  const location = useLocation();
+
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [restoreError, setRestoreError] = useState("");
@@ -51,7 +52,10 @@ export function AuthProvider({ children }) {
         // Hồ sơ cache không xác nhận được quyền, lỗi mạng cho thử lại thay vì mở trang bằng role cũ
         setUser(null);
         const status = err.status ?? err.response?.status;
-        if (status === 401) clearSession();
+        if (status === 401) {
+          if (err.response?.data?.code === "SESSION_IDLE_TIMEOUT") setSessionMessage("Phiên đã hết hạn do không thao tác. Vui lòng đăng nhập lại.");
+          clearSession();
+        }
         else setRestoreError("Không thể kiểm tra phiên đăng nhập, vui lòng thử lại");
       } finally {
         if (!cancelled) setLoading(false);
@@ -64,7 +68,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const onUnauthorized = (event) => {
-      const text = event.detail?.reason === "replaced" ? "Tài khoản vừa đăng nhập ở nơi khác" : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+      const text = event.detail?.reason === "idle" ? "Phiên đã hết hạn do không thao tác trong 3 phút. Vui lòng đăng nhập lại." : event.detail?.reason === "replaced" ? "Tài khoản vừa đăng nhập ở nơi khác" : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
       // Guard cũng điều hướng khi user thành null và có thể ghi đè location.state của lệnh navigate
       // Giữ câu thông báo trong provider tới lần đăng nhập/đăng xuất có chủ đích để nhiều 401 không làm mất lý do
       setSessionMessage(text);
@@ -85,15 +89,6 @@ export function AuthProvider({ children }) {
     window.addEventListener("auth:mfa-required", onMfa);
     return () => { window.removeEventListener("auth:unauthorized", onUnauthorized); window.removeEventListener("auth:session", onSession); window.removeEventListener("auth:password-required", onPassword); window.removeEventListener("auth:mfa-required", onMfa); };
   }, [navigate]);
-
-  /** Gửi credential và nhận toàn bộ cặp token/hồ sơ/TTL từ backend, thiếu dữ liệu thì từ chối phiên
-   * Không dùng role nhập từ client để dựng user, sự kiện session đồng bộ các thành phần cùng tab
-   */
-  useEffect(() => {
-    if (!user || location.pathname === "/security") return undefined;
-    const timer = setInterval(() => { authService.heartbeat().catch(() => {}); }, 60_000);
-    return () => clearInterval(timer);
-  }, [user, location.pathname]);
 
   const acceptLogin = useCallback((result) => {
     // contract login: { accessToken, refreshToken, tokenType, expiresIn, user }
@@ -126,16 +121,20 @@ export function AuthProvider({ children }) {
    * Lỗi mạng không ghi đối tượng lỗi vì đối tượng đó có thể chứa thông tin xác thực
    */
   const logout = useCallback(async () => {
+    const key = getSessionKey();
     const refreshToken = getRefreshToken();
     try {
       await authService.logout(refreshToken);
     } catch {
       console.warn("Không thể thu hồi phiên trên máy chủ, phiên cục bộ đã được xóa");
     } finally {
+      if (getSessionKey() === key) {
+        window.dispatchEvent(new Event("auth:logout"));
       clearSession();
       setSessionMessage("");
       setUser(null);
-      navigate("/login", { replace: true });
+        navigate("/login", { replace: true });
+      }
     }
   }, [navigate]);
 
@@ -167,7 +166,7 @@ export function AuthProvider({ children }) {
     mustChangePassword: !!user?.mustChangePassword,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}{user && <SessionNotice key={getSessionKey()} logout={logout} />}</AuthContext.Provider>;
 }
 
 /** Trả ngữ cảnh đăng nhập cho component và báo lỗi rõ ràng khi thiếu provider */

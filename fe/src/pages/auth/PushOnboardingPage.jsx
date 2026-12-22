@@ -27,10 +27,10 @@ export default function PushOnboardingPage() {
   /** Không tự xin permission khi vừa mở link để người nhận nhận biết thao tác bảo mật */
   useEffect(() => { if (!token) setState({ busy: false, message: "Liên kết mời không hợp lệ.", success: false }); }, [token]);
 
-  return <Card style={{ maxWidth: 520, margin: "5rem auto" }} title="Đăng ký thông báo đẩy">
+  return <main><Card style={{ maxWidth: 520, margin: "5rem auto" }} title={<Typography.Title level={1} style={{fontSize:24}}>Đăng ký thông báo đẩy</Typography.Title>}>
     <Typography.Paragraph>Chỉ đăng ký trên thiết bị của chính bạn. Sau khi đăng ký, hãy đăng nhập và đổi mật khẩu ban đầu.</Typography.Paragraph>
     {state.message && <Alert type={state.success ? "success" : "error"} message={state.message} showIcon style={{ marginBottom: 16 }} />}
     <Button type="primary" loading={state.busy} disabled={!token || state.success} onClick={register}>Đăng ký thiết bị này</Button>
     {state.success && <Button href="/login" style={{ marginLeft: 8 }}>Đến đăng nhập</Button>}
-  </Card>;
+  </Card></main>;
 }

@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiBody, ApiOkResponse, ApiOperation, ApiResponse, ApiTa
 import { GetCurrentUser, type CurrentUser } from "../../common/decorators/current-user.js";
 import { Roles } from "../../common/decorators/roles.decorator.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
-import { BatchFinalizeDto, BatchReviewDto, ReviewScoreDto, SupplementRequestDto } from "./dto/review.dto.js";
+import { AcceptSelectedDto, BatchFinalizeDto, BatchReviewDto, ReviewScoreDto, SupplementRequestDto } from "./dto/review.dto.js";
 import { ReviewService } from "./review.service.js";
 import { SubmitEvaluationDto } from "./dto/evaluation.dto.js";
 import { EvaluationsService } from "./evaluations.service.js";
@@ -44,6 +44,14 @@ export class ReviewController {
   /** Chấp nhận các ô chưa duyệt có điểm tự chấm, giữ nguyên ô đã thẩm định
    * Body rỗng được validation kiểm, service khóa lại và ghi audit cho từng ô
    */
+  @Post(":evaluationId/accept-selected")
+  @HttpCode(200)
+  @ApiBody({ type: AcceptSelectedDto })
+  @ApiOperation({ summary: "[ADMIN] Chỉ chấp nhận điểm tự chấm của các lá đã chọn, không ghi đè" })
+  acceptSelected(@Param("evaluationId", new ParseUUIDPipe({ version: "4" })) id: string, @Body() body: AcceptSelectedDto, @GetCurrentUser() user: CurrentUser) {
+    return this.service.acceptSelected(id, user, body.criterionIds);
+  }
+
   @Post(":evaluationId/accept-all")
   @HttpCode(200)
   @ApiBody({ type: SubmitEvaluationDto })
@@ -86,7 +94,7 @@ export class ReviewController {
   }
 
   /** Lưu nhiều ô độc lập, kết quả từng ô được trả theo thứ tự đầu vào
-   * Mỗi ô đi qua cùng kiểm tra và transaction như endpoint thẩm định đơn
+   * Dùng cùng quy tắc với lưu lẻ, cùng khóa và savepoint cô lập các ô lỗi
    */
   @Put(":evaluationId/scores/review-batch")
   @ApiBody({ type: BatchReviewDto })

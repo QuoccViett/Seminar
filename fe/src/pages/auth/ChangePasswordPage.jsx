@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Form, Input, Button, Card, Typography, message } from "antd";
 import { LockOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
@@ -14,6 +14,7 @@ export default function ChangePasswordPage() {
   const { changePassword, user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [form] = Form.useForm();
 
   /** Gửi mật khẩu tới backend sau khi kiểm tra xác nhận, rồi điều hướng theo vai trò đã đăng nhập
@@ -24,7 +25,8 @@ export default function ChangePasswordPage() {
       return message.error("Mật khẩu xác nhận không khớp!");
     }
     
-    setLoading(true);
+    if (submitting.current) return;
+    submitting.current = true; setLoading(true);
     try {
       await changePassword(values.currentPassword, values.newPassword);
       message.success("Đổi mật khẩu thành công!");
@@ -37,30 +39,30 @@ export default function ChangePasswordPage() {
       }
       message.error(error.message || "Đổi mật khẩu thất bại");
     } finally {
-      setLoading(false);
+      submitting.current = false; setLoading(false);
     }
   };
 
   return (
-    <div className={styles.container}>
+    <main className={styles.container}>
       <Card className={styles.card}>
         <div className={styles.header}>
-          <Title level={3}>Đổi Mật Khẩu</Title>
+          <Title level={1} style={{fontSize:26}}>Đổi Mật Khẩu</Title>
           <p className={styles.subtitle}>{user.mustChangePassword ? "Bạn cần đổi mật khẩu trước khi tiếp tục sử dụng hệ thống" : "Đổi mật khẩu cho tài khoản đang đăng nhập"}</p>
           <p>Mật khẩu mới có ít nhất 8 ký tự, gồm chữ và số, khác tên đăng nhập và mật khẩu cũ, không dùng mật khẩu phổ biến hoặc 123456</p>
         </div>
 
-        <Form form={form} name="change-password" onFinish={onFinish} size="large">
-          <Form.Item name="currentPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu hiện tại!" }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu hiện tại" />
+        <Form layout="vertical" form={form} name="change-password" onFinish={onFinish} size="large">
+          <Form.Item label="Mật khẩu hiện tại" name="currentPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu hiện tại!" }]}>
+            <Input.Password prefix={<LockOutlined />} autoComplete="current-password" placeholder="Mật khẩu hiện tại" />
           </Form.Item>
 
-          <Form.Item name="newPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu mới!" }, { validator: (_, value) => !value || [...value].length >= 8 ? Promise.resolve() : Promise.reject(new Error("Mật khẩu mới phải có ít nhất 8 ký tự.")) }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu mới" />
+          <Form.Item label="Mật khẩu mới" name="newPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu mới!" }, { validator: (_, value) => !value || [...value].length >= 8 ? Promise.resolve() : Promise.reject(new Error("Mật khẩu mới phải có ít nhất 8 ký tự.")) }]}>
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" placeholder="Mật khẩu mới" />
           </Form.Item>
 
-          <Form.Item name="confirmPassword" rules={[{ required: true, message: "Vui lòng xác nhận mật khẩu mới!" }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Xác nhận mật khẩu mới" />
+          <Form.Item label="Xác nhận mật khẩu mới" name="confirmPassword" rules={[{ required: true, message: "Vui lòng xác nhận mật khẩu mới!" }]}>
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" placeholder="Xác nhận mật khẩu mới" />
           </Form.Item>
 
           <Form.Item>
@@ -70,6 +72,6 @@ export default function ChangePasswordPage() {
           </Form.Item>
         </Form>
       </Card>
-    </div>
+    </main>
   );
 }

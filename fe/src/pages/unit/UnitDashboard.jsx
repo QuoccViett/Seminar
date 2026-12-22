@@ -65,7 +65,7 @@ export default function UnitDashboard() {
           return;
         }
         const record = await getEvaluation(metadata.id);
-        const summary = record.criteriaVisible ? await getScoreSummary(record.id) : null;
+        const summary = record.criteriaVisible ? record.summary ?? await getScoreSummary(record.id) : null;
         if (active) setSnapshot({ record, summary, thresholds });
       } catch (failure) {
         if (active) setError(failure.message || "Không thể tải tiến độ tự chấm.");
@@ -92,7 +92,7 @@ export default function UnitDashboard() {
     <Space wrap>
       <Select aria-label="Chọn đợt thi đua" placeholder="Chọn đợt thi đua" style={{ width: 360, maxWidth: "100%" }} value={periodId || undefined} options={periods.map((item) => ({ value: item.id, label: `${item.name} (${item.year})` }))} onChange={setPeriodId} />
       <Button aria-label="Làm mới" loading={loading || periodLoading} disabled={!periodId} onClick={() => setRefresh((value) => value + 1)}>Làm mới</Button>
-      <Button type="primary" onClick={() => navigate("/unit/records")}>Mở hồ sơ tự chấm</Button>
+      <Button type="primary" onClick={() => navigate("/unit/records?" + new URLSearchParams({ periodId, ...(record?.id ? { evaluationId: record.id } : {}) }))}>Mở hồ sơ tự chấm</Button>
     </Space>
     {error && <Alert type="error" showIcon title={error} action={<Button onClick={() => setRefresh((value) => value + 1)}>Thử lại</Button>} />}
     {periodLoading && <Card loading title="Đang tải đợt thi đua" />}
@@ -111,7 +111,7 @@ export default function UnitDashboard() {
           <Col xs={24} sm={12} lg={8}><Statistic title="Tổng điểm tự chấm" value={summary ? summary.selfTotal : "—"} suffix={summary ? `/ ${summary.maxTotalScore}` : undefined} /></Col>
           <Col xs={24} sm={12} lg={8}><Statistic title="Xếp loại hiện tại" value={record.finalResult ? ratingLabel(record.finalResult.rating, finalRatingLabel, snapshot.thresholds) : ratingLabel(summary?.suggestedRating, summary?.ratingLabel)} /></Col>
         </Row>
-        {Number.isFinite(progress) && <div className="unit-progress" style={{ marginTop: 20 }}><Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} showInfo={false} /><Typography.Text>{summary.scoredCount}/{summary.leafCount} tiêu chí · {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%</Typography.Text></div>}
+        {Number.isFinite(progress) && <div className="unit-progress" style={{ marginTop: 20 }}><Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} showInfo={false} /><Typography.Text>{summary.scoredCount}/{summary.leafCount} tiêu chí · Còn thiếu {summary.leafCount-summary.scoredCount} · {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%</Typography.Text></div>}
         <Row gutter={[20, 12]} style={{ marginTop: 20 }}>
           <Col xs={24} md={12}><Typography.Text strong>Thời gian mở tự chấm: </Typography.Text>{dateTime(record.period.selfEvalStart)}</Col>
           <Col xs={24} md={12}><Typography.Text strong>Hạn thao tác: </Typography.Text>{dateTime(dueDate)}</Col>
@@ -120,8 +120,8 @@ export default function UnitDashboard() {
         {record.deadlineWarning && <Alert style={{ marginTop: 12 }} type="warning" showIcon title={record.deadlineWarning} />}
       </Card>
       <Card title="Việc cần xử lý">
-        {record.canSubmit ? <Alert type="warning" showIcon message="Hồ sơ đang mở. Hãy hoàn tất điểm và minh chứng, sau đó nộp hồ sơ." action={<Button type="primary" onClick={() => navigate("/unit/records")}>Tiếp tục tự chấm</Button>} />
-          : record.canSubmitSupplement ? <Alert type="warning" showIcon message="Hồ sơ đang trong thời hạn bổ sung. Hãy cập nhật các tiêu chí được yêu cầu rồi nộp bổ sung." action={<Button type="primary" onClick={() => navigate("/unit/records")}>Cập nhật bổ sung</Button>} />
+        {record.canSubmit ? <Alert type="warning" showIcon message="Hồ sơ đang mở. Hãy hoàn tất điểm và minh chứng, sau đó nộp hồ sơ." action={<Button type="primary" onClick={() => navigate("/unit/records?" + new URLSearchParams({ periodId, ...(record?.id ? { evaluationId: record.id } : {}) }))}>Tiếp tục tự chấm</Button>} />
+          : record.canSubmitSupplement ? <Alert type="warning" showIcon message="Hồ sơ đang trong thời hạn bổ sung. Hãy cập nhật các tiêu chí được yêu cầu rồi nộp bổ sung." action={<Button type="primary" onClick={() => navigate("/unit/records?" + new URLSearchParams({ periodId, ...(record?.id ? { evaluationId: record.id } : {}) }))}>Cập nhật bổ sung</Button>} />
             : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hiện không có thao tác nào cần xử lý" />}
       </Card>
       {snapshot.thresholds?.length > 0 && <Card title="Ngưỡng xếp loại của đợt">

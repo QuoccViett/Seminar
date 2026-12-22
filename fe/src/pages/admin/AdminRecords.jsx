@@ -27,6 +27,7 @@ export default function AdminRecords() {
   const [periods, setPeriods] = useState([]); const [periodId, setPeriodId] = usePeriodSelection();
   const [page, setPage] = useState(1); const [rows, setRows] = useState({ items: [], total: 0 });
   const [reviewQueue, setReviewQueue] = useState();
+  const [status,setStatus] = useState(() => ["DRAFT","SUPPLEMENT_REQUESTED"].includes(searchParams.get("status")) ? searchParams.get("status") : undefined);
   const [detail, setDetail] = useState(null); const [detailError, setDetailError] = useState(false);
   const [error, setError] = useState(""); const [listLoading, setListLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false); const [recordBusy, setRecordBusy] = useState(false);
@@ -35,10 +36,12 @@ export default function AdminRecords() {
   const [selectionRecords, setSelectionRecords] = useState([]); const [dirtyRecords, setDirtyRecords] = useState({});
   const [phaseTarget, setPhaseTarget] = useState(); const [finalize, setFinalize] = useState(null);
   const [supplementDialog, setSupplementDialog] = useState(false);
+  const detailRequest = useRef(0);
+  const opener = useRef(null);
   const activeId = useRef(null); const sending = useRef(false);
   const busy = recordBusy || actionBusy || detailLoading;
   const canTransition = Boolean(phaseTarget && phaseTarget !== phaseOptions?.phase && phaseOptions?.options.some((item) => item.phase === phaseTarget && item.allowed));
-  const transitionDisabled = busy || !canTransition || Object.values(dirtyRecords).some(Boolean);
+  const transitionDisabled = busy || !canTransition || Object.values(dirtyRecords).some(value=>value===periodId);
 
   // Ưu tiên snapshot mới nhất; giữ metadata của các hồ sơ đã chọn ở trang khác.
   const canPreviewRecord = (id) => {
@@ -47,7 +50,10 @@ export default function AdminRecords() {
     return snapshots.every(hasFinalizePermission) && !dirtyRecords[id] && !(activeId.current === id && detailError);
   };
   const canPreviewSelected = selected.length > 0 && selected.every(canPreviewRecord);
-  const onDirtyChange = useCallback((id, dirty) => setDirtyRecords((current) => current[id] === dirty ? current : { ...current, [id]: dirty }), []);
+  const onDirtyChange = useCallback((id, dirty) => setDirtyRecords(current => {
+    const owner = dirty ? periodId : null;
+    return current[id] === owner ? current : { ...current, [id]: owner };
+  }), [periodId]);
 
   /** Mở hồ sơ từ URL cả khi quay lại lịch sử trình duyệt, bỏ lệnh trùng hồ sơ đang chọn
    * API vẫn kiểm quyền và kỳ thực, query không được dùng làm dữ liệu hoặc identity
@@ -70,7 +76,7 @@ export default function AdminRecords() {
   /** Đọc đúng trang và kỳ hiện tại, làm mới không xóa hồ sơ và nháp đang thẩm định */
   useEffect(() => {
     let active = true; setListLoading(true);
-    listEvaluations({ periodId, page, pageSize: PAGE_SIZE, reviewQueue }).then((result) => {
+    listEvaluations({ periodId, page, pageSize: PAGE_SIZE, reviewQueue, ...(status ? {status} : {}) }).then((result) => {
       if (!active) return;
       setRows(result);
       if (page > Math.max(1, Math.ceil(result.total / PAGE_SIZE))) setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)));
@@ -78,7 +84,7 @@ export default function AdminRecords() {
       setSelected((current) => current.filter((id) => !lockedIds.has(id)));
     }).catch((failure) => { if (active) { setRows({ items: [], total: 0 }); setSelected([]); setSelectionRecords([]); setError(failure.message || "Không thể tải danh sách hồ sơ"); } }).finally(() => { if (active) setListLoading(false); });
     return () => { active = false; };
-  }, [periodId, page, refresh, reviewQueue]);
+  }, [periodId, page, refresh, reviewQueue, status]);
 
   /** Đọc cạnh phase từ backend khi chọn kỳ hoặc sau thao tác làm thay đổi hồ sơ
    * Không dựng quyền chuyển phase bằng đồng hồ hoặc số hồ sơ do FE tính
@@ -94,12 +100,14 @@ export default function AdminRecords() {
    * Danh tính request phải còn trùng hồ sơ đang chọn để phản hồi chậm không ghi đè màn khác
    */
   const reloadDetail = useCallback(async (id) => {
+    const request = ++detailRequest.current;
     try {
-      const [record, summary] = await Promise.all([getReview(id), getScoreSummary(id)]);
-      if (activeId.current === id) { setDetail({ record, summary }); setDetailError(false); }
+      const record = await getReview(id);
+      const summary = record.summary ?? await getScoreSummary(id);
+      if (activeId.current === id && request === detailRequest.current) { setDetail({ record, summary }); setDetailError(false); }
       return record;
     } catch (failure) {
-      if (activeId.current === id) { setDetailError(true); setError(failure.message || "Không thể tải chi tiết hồ sơ"); }
+      if (activeId.current === id && request === detailRequest.current) { setDetailError(true); setError(failure.message || "Không thể tải chi tiết hồ sơ"); }
       throw failure;
     }
   }, []);
@@ -138,6 +146,7 @@ export default function AdminRecords() {
   }
 
   function changeReviewQueue(value) {
+    setStatus(undefined);
     setReviewQueue(value === reviewQueue ? undefined : value);
     setPage(1); setSelected([]); setSelectionRecords([]);
   }
@@ -182,6 +191,7 @@ export default function AdminRecords() {
       <Button type={reviewQueue === "PENDING_SUPPLEMENT" ? "primary" : "default"} aria-pressed={reviewQueue === "PENDING_SUPPLEMENT"} disabled={busy || listLoading} onClick={() => changeReviewQueue("PENDING_SUPPLEMENT")}>Chờ mở bổ sung ({rows.reviewQueueCounts?.pendingSupplement ?? "—"})</Button>
       <Button type={reviewQueue === "SUPPLEMENT_REVIEW" ? "primary" : "default"} aria-pressed={reviewQueue === "SUPPLEMENT_REVIEW"} disabled={busy || listLoading} onClick={() => changeReviewQueue("SUPPLEMENT_REVIEW")}>Chấm hồ sơ bổ sung ({rows.reviewQueueCounts?.supplementReview ?? "—"})</Button>
     </Space>
+    {status && <Space wrap>Đang lọc: {statusLabels[status]}<Button onClick={()=>{setStatus(undefined);setPage(1);setSearchParams(periodId?{periodId}:{},{replace:true});}}>Xem mọi trạng thái</Button></Space>}
     {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : reviewQueue === "PENDING_SUPPLEMENT" ? "Đang xem hồ sơ đã hoàn tất lượt đầu, có tiêu chí yêu cầu bổ sung và chưa được kích hoạt." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
     {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn:</Typography.Text><PeriodPhaseSelect phase={phaseOptions.phase} options={phaseOptions.options} value={phaseTarget} disabled={busy} onChange={setPhaseTarget} />{phaseTarget === "SUPPLEMENT" ? <Button disabled={transitionDisabled} onClick={() => setSupplementDialog(true)}>Chuyển giai đoạn</Button> : <Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={transitionDisabled}>Chuyển giai đoạn</Button></Popconfirm>}</Space>}
     {error && <Alert type="error" showIcon title={error} />}
@@ -195,8 +205,13 @@ export default function AdminRecords() {
         {row.reviewProgress.pendingSupplement > 0 && <Typography.Text type="warning">Chờ mở bổ sung: {row.reviewProgress.pendingSupplement} tiêu chí</Typography.Text>}
         {row.firstReviewedAt && <Typography.Text type="secondary">Đã hoàn tất thẩm định lần đầu</Typography.Text>}
       </Space> : "—" },
-      { title: "Chi tiết", render: (_, row) => <Button disabled={busy} onClick={() => inspect(row.id)}>Thẩm định {row.unit.code}</Button> },
+      { title: "Chi tiết", render: (_, row) => <Button disabled={busy} onClick={event => {opener.current=event.currentTarget;void inspect(row.id);}}>Thẩm định {row.unit.code}</Button> },
     ]} />
+    {detail && <Space wrap>
+      <Button disabled={busy} onClick={()=>{activeId.current=null;setSearchParams({}, {replace:true});setDetail(null);opener.current?.focus();}}>Quay lại danh sách</Button>
+      {rows.items.some((row,index)=>index>0 && rows.items[index-1].id===detailId) &&
+        <Button disabled={busy || dirtyRecords[detailId]} onClick={()=>inspect(rows.items[rows.items.findIndex(r=>r.id===detailId)+1].id)}>Hồ sơ kế tiếp</Button>}
+    </Space>}
     {detail && <ReviewCard key={detail.record.id} record={detail.record} summary={detail.summary} ratingThresholds={periods.find((period) => period.id === detail.record.period.id)?.ratingThresholds} disconnected={detailError || actionBusy} onReload={afterWrite} onBusyChange={(value) => { sending.current = value; setRecordBusy(value); }} onDirtyChange={onDirtyChange} onFinalize={openFinalize} />}
     {detail && <FeedbackPanel key={`feedback-${detail.record.id}`} evaluationId={detail.record.id} status={detail.record.status} />}
     {supplementDialog && phaseOptions && <SupplementTransitionModal periodId={periodId} options={phaseOptions} onClose={() => setSupplementDialog(false)} onChanged={afterWrite} />}

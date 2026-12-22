@@ -38,7 +38,7 @@ export const evaluationDetailSchema: SchemaObject = {
       criterionId: { type: "string", format: "uuid" }, code: { type: "string" }, name: { type: "string" }, description: nullableText, maxScore: { type: "number" },
       evidenceRequirement: nullableText, evidenceRequired: { type: "boolean" }, allowText: { type: "boolean" }, allowFile: { type: "boolean" }, allowLink: { type: "boolean" },
       children: { type: "array", items: { type: "object", description: "Nút tiêu chí con cùng cấu trúc, lá có children rỗng" } },
-      selfScore: nullableNumber, selfNote: nullableText, canEditSelf: { type: "boolean" }, lockedReason: nullableText, serverTime: { type: "string", format: "date-time" },
+      updatedAt: time, selfScore: nullableNumber, selfNote: nullableText, canEditSelf: { type: "boolean" }, lockedReason: nullableText, serverTime: { type: "string", format: "date-time" },
       needsSupplement: { type: "boolean" }, supplementNote: nullableText,
       adminScore: { ...nullableNumber, description: "Chỉ trả cho ADMIN" }, adminComment: { ...nullableText, description: "Chỉ trả cho ADMIN" },
       reviewedById: { ...nullableText, description: "Chỉ trả cho ADMIN" }, reviewedByName: nullableText, reviewedAt: time, supplementedAt: time,

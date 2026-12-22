@@ -1,3 +1,4 @@
+import { checkVersion, reviewValues, writeScores } from "./score-batch.js";
 import { ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client.js";
 import { randomUUID } from "node:crypto";
@@ -39,10 +40,8 @@ export class ReviewService {
       if (!reviewPermissions(evaluation.period, current, now).canReview) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
       const score = await tx.criterionScore.findUnique({ where: { evaluationId_criterionId: { evaluationId: id, criterionId } }, include: { criterion: { include: { children: { select: { id: true } } } } } });
       if (!score || score.criterion.periodId !== ref.periodId || score.criterion.children.length) return { error: new NotFoundException({ code: "NOT_FOUND", message: "Không tìm thấy tiêu chí lá trong hồ sơ" }) };
-      const value = new Prisma.Decimal(dto.adminScore);
-      if (value.gt(score.criterion.maxScore)) return { error: new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Điểm thẩm định không được vượt quá điểm tối đa của tiêu chí" }) };
-      const comment = dto.adminComment?.trim() || null;
-      if ((!score.selfScore || !value.eq(score.selfScore)) && !comment) return { error: new UnprocessableEntityException({ code: "BUSINESS_RULE_VIOLATION", message: "Cần nhập lý do khi điểm thẩm định khác điểm tự chấm hoặc chưa có điểm tự chấm" }) };
+      checkVersion(score, dto.expectedUpdatedAt);
+      const { value, note: comment } = reviewValues(score, score.criterion.maxScore, dto);
       const after = await tx.criterionScore.update({ where: { id: score.id }, data: { adminScore: value, adminComment: comment, reviewedById: user.id, reviewedAt: now, updatedAt: now } });
       await this.audit.record({ actorId: user.id, action: "REVIEW_SCORE", entity: "CriterionScore", entityId: score.id, before: { adminScore: score.adminScore?.toString() ?? null, adminComment: score.adminComment }, after: { adminScore: after.adminScore?.toString() ?? null, adminComment: after.adminComment } }, tx);
       return { value: { evaluationId: id, criterionId, adminScore: after.adminScore!.toNumber(), adminComment: after.adminComment, reviewedById: after.reviewedById, reviewedAt: after.reviewedAt!.toISOString() } };
@@ -55,7 +54,12 @@ export class ReviewService {
    * Khóa kỳ trước hồ sơ để tuần tự với lưu điểm, chuyển phase và các lệnh duyệt khác
    * Không ghi đè điểm đã duyệt, bỏ qua điểm tự chấm null và audit mỗi ô thực sự thay đổi
    */
-  async acceptAll(id: string, user: CurrentUser) {
+  async acceptSelected(id: string, user: CurrentUser, ids: string[]) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || new Set(ids.map(id => id.toLowerCase())).size !== ids.length) throw new UnprocessableEntityException("Cần chọn 1–100 tiêu chí khác nhau");
+    return this.acceptAll(id, user, ids.map(value => value.toLowerCase()));
+  }
+
+  async acceptAll(id: string, user: CurrentUser, ids?: string[]) {
     if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được thẩm định hồ sơ" });
     return this.prisma.$transaction(async (tx) => {
       if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
@@ -68,12 +72,25 @@ export class ReviewService {
       const now = await this.state.databaseNow(tx);
       const current = await this.state.reconcileSupplement(tx, evaluation, evaluation.period, now);
       if (!reviewPermissions(evaluation.period, current, now).canReview) return { error: new ForbiddenException({ code: "REVIEW_LOCKED", message: "Hồ sơ chưa ở trạng thái được phép thẩm định" }) };
-      const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, adminScore: null, selfScore: { not: null }, criterion: { children: { none: {} } } }, orderBy: { id: "asc" } });
-      for (const score of scores) {
-        await tx.criterionScore.update({ where: { id: score.id }, data: { adminScore: score.selfScore, adminComment: null, reviewedById: user.id, reviewedAt: now, updatedAt: now } });
-        await this.audit.record({ actorId: user.id, action: "REVIEW_SCORE", entity: "CriterionScore", entityId: score.id, before: { adminScore: null, adminComment: score.adminComment }, after: { adminScore: score.selfScore?.toString() ?? null, adminComment: null } }, tx);
+      const candidates = await tx.criterionScore.findMany({ where: { evaluationId: id,
+        ...(ids ? { criterionId: { in: ids } } : { adminScore: null, selfScore: { not: null } }),
+        criterion: { periodId: ref.periodId, children: { none: {} } } }, select: {id:true, criterionId:true, adminScore:true, adminComment:true, selfScore:true} });
+      const byId = new Map(candidates.map(s => [s.criterionId, s]));
+      const results = (ids ?? candidates.map(s => s.criterionId)).map(criterionId => {
+        const score = byId.get(criterionId);
+        const reason = !score ? "Không thuộc hồ sơ" : score.adminScore !== null ? "Đã duyệt" : score.selfScore === null ? "Chưa tự chấm" : null;
+        return { criterionId, ok: !reason, reason };
+      });
+      const scores = candidates.filter(s => s.adminScore === null && s.selfScore !== null);
+      if (scores.length) {
+        const updated = await tx.$executeRaw`UPDATE criterion_scores SET admin_score=self_score, admin_comment=NULL,
+          reviewed_by_id=${user.id}::uuid, reviewed_at=${now}, updated_at=greatest(${now}::timestamp,updated_at+interval '1 millisecond')
+          WHERE evaluation_id=${id}::uuid AND id IN (${Prisma.join(scores.map(s => Prisma.sql`${s.id}::uuid`))}) AND admin_score IS NULL AND self_score IS NOT NULL`;
+        if (updated !== scores.length) throw new Error("Số dòng duyệt không khớp");
+        await this.audit.recordMany(scores.map(score => ({ actorId: user.id, action: "REVIEW_SCORE", entity: "CriterionScore", entityId: score.id,
+          before: { adminScore: null, adminComment: score.adminComment }, after: { adminScore: score.selfScore!.toString(), adminComment: null } })), tx);
       }
-      return { evaluationId: id, acceptedCount: scores.length };
+      return { evaluationId: id, acceptedCount: scores.length, ...(ids ? { results } : {}) };
     }, { timeout: 30_000, maxWait: 10_000 }).then((result) => {
       if ("error" in result) throw result.error;
       return result;
@@ -177,18 +194,21 @@ export class ReviewService {
         && score.reviewedAt > new Date((score.supplementBaseline as { capturedAt: string }).capturedAt))));
   }
 
-  /** Gọi use-case thẩm định đơn tuần tự để từng ô có transaction và audit riêng
-   * Chuẩn hóa mọi lỗi qua filter dùng chung, không trả ngoại lệ hay SQL thô
-   */
+  /** Một snapshot có khóa; chỉ tách nhóm thực sự lỗi bên trong savepoint. */
   async batchReview(id: string, dto: BatchReviewDto, user: CurrentUser) {
-    if (user.role !== "ADMIN") throw new ForbiddenException({ code: "FORBIDDEN", message: "Chỉ quản trị viên được thẩm định hồ sơ" });
-    const filter = new AllExceptionsFilter();
-    const results = [];
-    for (const item of dto.items) {
-      try { results.push({ criterionId: item.criterionId, ok: true, data: await this.review(id, item.criterionId, item, user) }); }
-      catch (error) { results.push({ criterionId: item.criterionId, ok: false, error: filter.toApiError(error) }); }
-    }
-    return { results };
+    if (user.role !== "ADMIN") throw new ForbiddenException();
+    return this.prisma.$transaction(async tx => {
+      const ref = await tx.evaluation.findUniqueOrThrow({ where: { id }, select: { periodId: true } });
+      await lockPeriod(tx, ref.periodId, "shared");
+      await tx.$queryRaw`SELECT id FROM evaluations WHERE id = ${id}::uuid FOR UPDATE`;
+      const record = await tx.evaluation.findUniqueOrThrow({ where: { id }, include: { period: true } });
+      const scores = await tx.criterionScore.findMany({ where: { evaluationId: id, criterionId: { in: dto.items.map(i => i.criterionId) },
+        criterion: { periodId: ref.periodId, children: { none: {} } } }, include: { criterion: true } });
+      const now = await this.state.databaseNow(tx);
+      const current = await this.state.reconcileSupplement(tx, record, record.period, now);
+      if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
+      return writeScores(tx, this.audit, current, record.period, scores, scores.map(s => s.criterion), dto.items, user.id, true, now);
+    }, { timeout: 30000, maxWait: 10000 });
   }
 
   /** Chốt từng hồ sơ tuần tự bằng use-case đơn, giữ kết quả độc lập và đúng thứ tự

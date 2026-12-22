@@ -22,6 +22,14 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
   const [link, setLink] = useState("");
   const [description, setDescription] = useState("");
   const [preview, setPreview] = useState(null);
+  const files = (row.evidences ?? []).filter(item=>item.kind==="FILE");
+  const fileIndex = files.findIndex(item=>item.id===preview?.id);
+  useEffect(()=>{
+    if(!busy || !row.canEditSelf) return;
+    const warn = e=>{e.preventDefault();e.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[busy,row.canEditSelf]);
   const active = useRef(true);
   const working = useRef(false);
   const objectUrls = useRef(new Set());
@@ -54,10 +62,10 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
    * File lỗi được hủy reservation độc lập, hủy lỗi do mạng để backend cleanup sau TTL
    * Mỗi lần xin một file nên chọn nhiều hơn mười vẫn được xử lý theo kết quả quota thực tế
    */
-  async function upload(files) {
+  async function upload(files, retryKey) {
     if (!row.canEditSelf || disabled || !begin()) return;
     const selected = files.map((file) => ({ file, key: crypto.randomUUID(), name: file.name, percent: 0, text: "Đang chờ", failed: false }));
-    setJobs(selected);
+    setJobs(current=>[...current.filter(item=>item.failed && item.key!==retryKey),...selected]);
     try {
       for (const item of selected) {
         let uploadId;
@@ -111,7 +119,8 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
       const html = result.mimeType === "text/html" ? await result.blob.text() : null;
       if (!active.current) return;
       const url = URL.createObjectURL(result.blob); objectUrls.current.add(url);
-      setPreview({ url, mimeType: result.mimeType, name: item.fileName, html });
+      closePreview();
+      setPreview({ id:item.id, round:item.round, url, mimeType: result.mimeType, name: item.fileName, html });
     } catch (failure) { if (active.current) setError(failure.message || "Không thể mở tệp minh chứng"); }
     finally { finish(); }
   }
@@ -134,12 +143,15 @@ export default function EvidencePanel({ evaluationId, row, onReload = () => {}, 
       {item.canDelete && <Popconfirm title="Xóa minh chứng này?" okText="Xóa" cancelText="Giữ lại" onConfirm={() => remove(item)}><Button danger size="small" disabled={!canEdit}>Xóa</Button></Popconfirm>}
     </div>)}
     {row.allowFile && row.canEditSelf && <Upload.Dragger multiple accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" disabled={!canEdit} showUploadList={false} beforeUpload={(file, files) => { if (files[0] === file) void upload(files); return false; }}>
-      <Typography.Text>Kéo thả hoặc chọn nhiều tệp minh chứng</Typography.Text><br /><Typography.Text type="secondary">JPG, PNG, PDF, Word · Tối đa 10 MiB/tệp, 10 tệp/tiêu chí</Typography.Text>
+      <Typography.Text>Kéo thả hoặc chọn nhiều tệp minh chứng</Typography.Text><br /><Typography.Text type="secondary">JPG, PNG, PDF, Word · Tối đa 10 MiB/tệp, 10 tệp/tiêu chí, 100 MiB/hồ sơ</Typography.Text>
     </Upload.Dragger>}
-    {jobs.map((item) => <div key={item.key}><Typography.Text>{item.name}: {item.text}</Typography.Text><Progress percent={item.percent} status={item.failed ? "exception" : item.percent === 100 ? "success" : "active"} /></div>)}
+    {jobs.map((item) => <div key={item.key}><Typography.Text>{item.name}: {item.text}</Typography.Text><Progress percent={item.percent} status={item.failed ? "exception" : item.percent === 100 ? "success" : "active"} />
+      {item.failed && <Button disabled={!canEdit || files.some(f=>f.fileName===item.name && Number(f.sizeBytes)===item.file.size)} onClick={()=>upload([item.file],item.key)}>Thử lại {item.name}</Button>}</div>)}
     {row.allowLink && row.canEditSelf && <Space orientation="vertical"><Input aria-label={`Liên kết ${row.code}`} placeholder="https://..." maxLength={2048} value={link} disabled={!canEdit} onChange={(event) => setLink(event.target.value)} /><Input aria-label={`Mô tả liên kết ${row.code}`} placeholder="Mô tả liên kết" maxLength={2000} value={description} disabled={!canEdit} onChange={(event) => setDescription(event.target.value)} /><Button disabled={!canEdit || !link.trim()} onClick={addLink}>Thêm liên kết</Button></Space>}
     {error && <Alert type="error" showIcon title={error} />}
-    <Modal title={preview?.name || "Xem trước minh chứng"} open={Boolean(preview)} onCancel={closePreview} footer={null} width={900} destroyOnHidden>
+    <Modal title={preview ? `${row.code} · ${preview.round==="SUPPLEMENT"?"Bổ sung":"Tự chấm"} · ${preview.name}` : "Xem trước minh chứng"} open={Boolean(preview)} onCancel={closePreview} footer={null} width={900} destroyOnHidden>
+      {files.length>1 && <Space wrap><Button disabled={busy||fileIndex<=0} onClick={()=>open(files[fileIndex-1])}>Tệp trước</Button>
+        <span>{fileIndex+1}/{files.length}</span><Button disabled={busy||fileIndex<0||fileIndex===files.length-1} onClick={()=>open(files[fileIndex+1])}>Tệp sau</Button></Space>}
       {preview?.mimeType.startsWith("image/") ? <img alt="Minh chứng" src={preview.url} style={{ maxWidth: "100%" }} /> : preview?.html ? <><Typography.Paragraph type="secondary">Bản xem trước nội dung Word; bố cục có thể khác tài liệu gốc. DOC hiển thị văn bản; DOCX hiển thị cả bảng và ảnh được hỗ trợ.</Typography.Paragraph><iframe sandbox="" title="Xem trước Word minh chứng" srcDoc={preview.html} style={{ width: "100%", height: "70vh", border: 0 }} /></> : preview && <iframe title="Xem trước PDF minh chứng" src={preview.url} style={{ width: "100%", height: "70vh", border: 0 }} />}
     </Modal>
   </Space>;

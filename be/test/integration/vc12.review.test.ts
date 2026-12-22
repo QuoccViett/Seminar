@@ -1,3 +1,4 @@
+import { checkScoreBatch } from "./score-batch-check.js";
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -92,9 +93,9 @@ test("VC12 kiểm quyền, lý do, accept-all, hoàn tất và chốt cạnh tra
     assert.equal((await request("POST", `${path}/supplement-request`, adminToken, requestBody)).status, 200);
     assert.equal((await prisma.evaluation.findUniqueOrThrow({ where: { id: evaluationId } })).supplementRequestedAt, null);
     assert.equal((await request("POST", `admin/evaluations/${batchEvaluationId}/accept-all`, adminToken, {})).status, 200);
-    assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: start.toISOString() })).status, 200);
+    assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, adminToken, { phase: "SUPPLEMENT", supplementStartAt: start.toISOString(), supplementDeadline: new Date(Date.parse(start.toISOString()) + 90 * 60000).toISOString() })).status, 200);
     const snapshot = await prisma.evaluation.findUniqueOrThrow({ where: { id: evaluationId } });
-    assert.equal(snapshot.supplementDeadline!.getTime() - snapshot.supplementStartAt!.getTime(), 48 * 3600000);
+    assert.equal(snapshot.supplementDeadline!.getTime() - snapshot.supplementStartAt!.getTime(), 90 * 60000);
     assert.equal((await request("POST", `${path}/supplement-request`, adminToken, requestBody)).status, 403);
     assert.equal(await prisma.evaluationFeedback.count({ where: { evaluationId, type: "SUPPLEMENT_REQUEST" } }), 1);
     assert.equal((await request("POST", `evaluations/${evaluationId}/supplement-submit`, unitToken, {})).status, 403);
@@ -122,6 +123,7 @@ test("VC12 kiểm quyền, lý do, accept-all, hoàn tất và chốt cạnh tra
     const retryBatch = await request("POST", "admin/evaluations/finalize-batch", adminToken, { evaluationIds: [evaluationId, batchEvaluationId, randomUUID()] });
     assert.deepEqual((retryBatch.body.results as { ok: boolean }[]).map((item) => item.ok), [false, true, false]);
     assert.equal((await prisma.evaluation.findUniqueOrThrow({ where: { id: batchEvaluationId } })).status, "FINALIZED");
+    await checkScoreBatch(prisma, request, true, adminId, unitId, adminToken, unitToken);
   } finally {
     await app.close();
   }

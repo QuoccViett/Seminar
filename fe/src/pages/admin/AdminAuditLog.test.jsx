@@ -15,7 +15,7 @@ test("audit gửi bộ lọc chuẩn và hiển thị trước sau", async () =>
   fireEvent.mouseDown(action); fireEvent.change(action, { target: { value: "Thẩm định điểm" } });
   fireEvent.click(await screen.findByText("Thẩm định điểm", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByText("Lọc nhật ký"));
-  await waitFor(() => expect(auditLogService.getAuditLogs).toHaveBeenLastCalledWith({ action: "REVIEW_SCORE", page: 1, pageSize: 10 }));
+  await waitFor(() => expect(auditLogService.getAuditLogs).toHaveBeenLastCalledWith({ from: expect.stringMatching(/T00:00:00\+07:00$/), to: expect.stringMatching(/\+07:00$/), action: "REVIEW_SCORE", page: 1, pageSize: 10 }));
   fireEvent.click(await screen.findByText("Xem thay đổi")); await screen.findByText("Trước thay đổi"); expect(await screen.findByText(/Thiếu nội dung/)).toBeInTheDocument();
 });
 
@@ -42,4 +42,10 @@ test("audit hiển thị lỗi rồi tải lại trạng thái không có dữ l
   auditLogService.getAuditLogs.mockRejectedValueOnce(new Error("Không thể tải nhật ký hoạt động")); render(<AdminAuditLog />);
   await screen.findByText("Không thể tải nhật ký hoạt động"); auditLogService.getAuditLogs.mockResolvedValue({ items: [], total: 0 }); fireEvent.click(screen.getByText("Tải lại nhật ký"));
   await waitFor(() => expect(screen.queryByText("Không thể tải nhật ký hoạt động")).toBeNull()); expect(screen.getByText("Không có nhật ký phù hợp")).toBeInTheDocument();
+});
+
+test("mặc định lấy từ nửa đêm Việt Nam, qua năm và giữ mili giây",async()=>{
+  const { auditWeek }=await import("./AdminAuditLog");
+  expect(auditWeek(Date.parse("2026-12-31T17:00:00.123Z"))).toEqual({from:"2026-12-26T00:00",to:"2027-01-01T00:00:00.123"});
+  expect(auditWeek(Date.parse("2026-12-22T09:23:45.678Z")).from).toBe("2026-12-16T00:00");
 });

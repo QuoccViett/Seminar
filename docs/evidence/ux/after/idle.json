@@ -1,0 +1,14 @@
+{
+  "scenario": "idle",
+  "version": "159.0.8154.6",
+  "writes": [],
+  "scans": {
+    "warning": []
+  },
+  "idleMs": 179956,
+  "warningMs": 150341,
+  "logoutMs": 179972,
+  "reloadRejected": true,
+  "elapsedMs": 181607,
+  "passed": true
+}

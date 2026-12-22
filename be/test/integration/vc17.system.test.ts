@@ -85,7 +85,10 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
   const form = new FormData(); form.append("file", new Blob([new Uint8Array(await workbook.xlsx.writeBuffer())]), "don-vi.xlsx");
   const preview = await fetch(`${h.base}/api/v1/users/import/preview`, { method: "POST", headers: { authorization: `Bearer ${h.adminToken}`, "Idempotency-Key": `vc17-${suffix}` }, body: form });
   assert.equal(preview.status, 201); const importId = (await preview.json() as Payload).importId;
-  const imported = await request("POST", `users/import/${importId}/confirm`, h.adminToken, {});
+  // External worker is stopped in this harness. Exercise encrypted dispatch creation without sending mail.
+  const config = h.app.get(ConfigService);
+  config.set("EMAIL_ENABLED", true);
+  const imported = await request("POST", `users/import/${importId}/confirm`, h.adminToken, {}).finally(() => config.set("EMAIL_ENABLED", false));
   assert.equal(imported.status, 200); assert.equal(imported.body.createdCount, 2);
   const units: Array<{ id: string; token: string; userId: string }> = [];
   // Sinh mật khẩu riêng mỗi lượt từ 18 byte ngẫu nhiên, không dùng credential cố định có thể bị hiểu nhầm là secret
@@ -142,7 +145,7 @@ test("VC17 golden path Import → đổi mật khẩu → công bố → minh ch
     await h.firstReview(record.id);
     assert.equal((await request("POST", `admin/evaluations/${record.id}/supplement-request`, h.adminToken, { items: [{ criterionId, note: "Bổ sung báo cáo cho tiêu chí VC17" }] })).status, 200);
   }
-  assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, h.adminToken, { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6) })).status, 200);
+  assert.equal((await request("POST", `evaluation-periods/${periodId}/transition-phase`, h.adminToken, { phase: "SUPPLEMENT", supplementStartAt: h.futureWeekday(6), supplementDeadline: new Date(Date.parse(h.futureWeekday(6)) + 90 * 60000).toISOString() })).status, 200);
   for (let index = 0; index < records.length; index++) {
     const record = records[index]; const unit = units.find((item) => item.id === record.unitId)!;
     const path = `admin/evaluations/${record.id}`;
