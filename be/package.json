@@ -93,13 +93,17 @@
   "overrides": {
     "multer": "2.5.0",
     "js-yaml": "5.5.0",
-    "minimatch": "11.0.7",
+    "minimatch": "11.0.21",
     "effect": "3.22.5",
     "exceljs": {
-      "uuid": "11.1.1"
+      "uuid": "11.1.1",
+      "unzipper": "0.12.5"
     },
     "test-exclude": {
       "glob": "14.0.6"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
     }
   }
 }
