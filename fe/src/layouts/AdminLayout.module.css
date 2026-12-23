@@ -173,3 +173,9 @@
 .userInfo { min-height: 44px; min-width: 44px; }
 
 .mainLayout { min-width: 0; height: 100dvh; overflow: hidden; }
+
+.innerContent:has(> [data-admin-dashboard]) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}

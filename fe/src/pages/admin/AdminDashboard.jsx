@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Col, ConfigProvider, Empty, Row, Select, Space, Statistic, Tabs, Typography } from "antd";
+import { Alert, Button, Card, Col, ConfigProvider, Empty, Row, Select, Statistic, Tabs, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
-import { BarChartOutlined, ClockCircleOutlined, FileDoneOutlined, FolderOpenOutlined, FormOutlined, TrophyOutlined } from "@ant-design/icons";
+import { BarChartOutlined, CalendarOutlined, ClockCircleOutlined, FileDoneOutlined, FolderOpenOutlined, FormOutlined, ReloadOutlined, TrophyOutlined } from "@ant-design/icons";
 import { dashboardService } from "../../services/dashboardService";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { usePeriodSelection } from "../../services/periodSelection";
@@ -12,13 +12,15 @@ import { reconcileData } from "../../services/dataSnapshot";
 import DashboardProgressTab from "./DashboardProgressTab";
 import DashboardLeaderboardTab from "./DashboardLeaderboardTab";
 import DashboardAnalyticsTab from "./DashboardAnalyticsTab";
+import { formatNumber, percentOf } from "./dashboardPresentation";
 import styles from "./AdminDashboard.module.css";
 
-function SummaryCard({ title, value, icon, to, tone = "primary" }) {
-  return <Card className={styles.summaryCard}>
+function SummaryCard({ title, value, total, icon, to, tone = "primary" }) {
+  return <Card className={styles.summaryCard} data-tone={tone}>
     <div className={styles.summaryContent}>
-      <span className={styles.summaryIcon} data-tone={tone} aria-hidden="true">{icon}</span>
-      <Statistic title={to && value ? <Link to={to}>{title}</Link> : title} value={value} className={styles.summaryStatistic} />
+      <Statistic title={to && value ? <Link to={to}>{title}</Link> : title} value={value}
+        formatter={formatNumber} suffix={total > 0 && <span className={styles.share}>{formatNumber(percentOf(value, total))}%</span>} />
+      <span className={styles.summaryIcon} aria-hidden="true">{icon}</span>
     </div>
   </Card>;
 }
@@ -104,23 +106,25 @@ export default function AdminDashboard() {
   const data = snapshot?.periodId === periodId ? snapshot : null;
   const overview = data?.overview;
   const reload = () => setRefresh((value) => value + 1);
-  return <ConfigProvider locale={viVN}><div className={styles.dashboardContainer}>
-    <Typography.Title level={2}>Tổng quan tiến độ thi đua</Typography.Title>
-    <Space wrap className={styles.toolbar}>
-      <Select aria-label="Chọn kỳ đánh giá" placeholder="Chọn kỳ" className={styles.periodSelect} value={periodId} loading={periodLoading} options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))} onChange={setPeriodId} />
-      <Button loading={refreshing} disabled={!periodId || loading || periodLoading} onClick={reload}>Làm mới</Button>
-    </Space>
+  return <ConfigProvider locale={viVN}><div data-admin-dashboard className={styles.dashboardContainer}>
+    <div className={styles.pageHeader}>
+      <Typography.Title level={2}>Tổng quan tiến độ thi đua</Typography.Title>
+      <div className={styles.periodControls}>
+        <Select prefix={<CalendarOutlined />} aria-label="Chọn kỳ đánh giá" placeholder="Chọn kỳ" className={styles.periodSelect} value={periodId} loading={periodLoading} options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))} onChange={setPeriodId} />
+        <Button icon={<ReloadOutlined />} loading={refreshing} disabled={!periodId || loading || periodLoading} onClick={reload}>Làm mới</Button>
+      </div>
+    </div>
     {periodError && <Alert type="error" showIcon title={periodError} action={<Button onClick={() => setPeriodRetry((value) => value + 1)}>Thử lại</Button>} />}
     {periodLoading && <Card loading title="Đang tải kỳ đánh giá" />}
     {!periodLoading && !periodError && !periods.length && <Empty description="Chưa có kỳ đánh giá" />}
     {errors.overview && <Alert type="error" showIcon title={errors.overview} action={<Button onClick={reload}>Thử lại</Button>} />}
     {loading && <Card loading title="Đang tải dashboard" />}
     {overview && <>
-      <Row gutter={[16, 16]} aria-label="Thống kê tổng quan">
+      <Row gutter={[14, 12]} aria-label="Thống kê tổng quan">
         <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}`} title="Tổng hồ sơ kỳ" value={overview.totalUnits} icon={<FolderOpenOutlined />} /></Col>
-        <Col xs={24} sm={12} lg={6}><SummaryCard title="Đã nộp, không chờ bổ sung" value={overview.submittedCount} icon={<FileDoneOutlined />} tone="success" /></Col>
-        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=DRAFT`} title="Chưa nộp" value={overview.notSubmittedCount} icon={<ClockCircleOutlined />} tone="warning" /></Col>
-        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=SUPPLEMENT_REQUESTED`} title="Đang chờ bổ sung" value={overview.supplementPendingCount} icon={<FormOutlined />} tone="warning" /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard total={overview.totalUnits} title="Đã nộp" value={overview.submittedCount} icon={<FileDoneOutlined />} tone="success" /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=DRAFT`} total={overview.totalUnits} title="Chưa nộp" value={overview.notSubmittedCount} icon={<ClockCircleOutlined />} tone="warning" /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=SUPPLEMENT_REQUESTED`} total={overview.totalUnits} title="Chờ bổ sung" value={overview.supplementPendingCount} icon={<FormOutlined />} tone="violet" /></Col>
       </Row>
       <Tabs key={periodId} className={styles.tabs} activeKey={activeTab} onChange={setActiveTab} animated={false} items={[
         { key: "progress", label: "Tiến độ", icon: <ClockCircleOutlined />, children: <DashboardProgressTab active={activeTab === "progress"} refresh={refresh} overview={overview} rows={data.leaderboard ?? []} error={errors.leaderboard} onRetry={reload} periodId={periodId} /> },

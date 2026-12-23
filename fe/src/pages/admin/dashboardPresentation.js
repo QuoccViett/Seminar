@@ -5,3 +5,4 @@ export const matchesName = (name, search) => {
   const normalize = (value) => (value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/gi, "d").toLocaleLowerCase("vi");
   return normalize(name).includes(normalize(search.trim()));
 };
+export const percentOf = (value, total) => total ? value / total * 100 : 0;

@@ -1,95 +1,105 @@
-import { useEffect, useState } from "react";
-import { Alert, Button, Card, Empty, Select, Spin } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Button, Card, Empty, Segmented, Spin } from "antd";
+import { CalendarOutlined, TableOutlined } from "@ant-design/icons";
 import { dashboardService } from "../../services/dashboardService";
+import { formatNumber } from "./dashboardPresentation";
+import styles from "./AdminDashboard.module.css";
 
 const series = [
-  ["submittedAt", "Đơn vị tự nộp", "#1759ae", ""],
-  ["firstReviewedAt", "Đã thẩm định lần đầu", "#824523", "10 4"],
-  ["finalizedAt", "Đã chốt", "#067054", "2 5"],
+  { key: "submittedAt", name: "Đơn vị tự nộp", color: "var(--blue)" },
+  { key: "firstReviewedAt", name: "Thẩm định lần đầu", color: "var(--teal)" },
+  { key: "finalizedAt", name: "Đã chốt", color: "var(--orange)" },
 ];
 const label = (date) => date.split("-").reverse().join("/");
 
+function DailyTable({ points }) {
+  return <details className={styles.dailyTable}>
+    <summary><TableOutlined /> Bảng số liệu theo ngày</summary>
+    <p>Số lũy kế ghi nhận mỗi mốc một lần, không tính tự khóa là tự nộp. Các thẻ tổng quan phản ánh trạng thái hiện tại.</p>
+    <div className="trend-table" tabIndex={0} role="region" aria-label="Số hồ sơ theo ngày">
+      <table>
+        <thead><tr><th>Ngày</th>{series.map(({ key, name }) => <th key={key}>{name}</th>)}</tr></thead>
+        <tbody>{points.map((point) => <tr key={point.date}>
+          <th scope="row">{label(point.date)}</th>
+          {series.map(({ key }) => <td key={key}>{formatNumber(point[key])}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
+}
+
+// Chọn các mốc lũy kế cách đều, luôn giữ cả đầu và cuối kỳ. Bảng vẫn có đủ từng ngày.
+function useMilestones(points, plot) {
+  const [capacity, setCapacity] = useState(7);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width) setCapacity(Math.max(7, Math.min(16, Math.floor(width / 54))));
+    });
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, [plot]);
+  if (points.length <= capacity) return points;
+  return Array.from({ length: capacity }, (_, i) => points[Math.round(i * (points.length - 1) / (capacity - 1))]);
+}
+
 function Plot({ points }) {
-  const max = Math.max(1, ...points.flatMap((p) => series.map(([key]) => p[key])));
-  const step = Math.ceil(max / 4);
-  const top = Math.ceil(max / step) * step;
-  const x = (i) => (points.length === 1 ? 360 : 54 + (i * 622) / (points.length - 1));
-  const y = (n) => 201 - (175 * n) / top;
-  return (
-    <>
-      <div className="trend-legend">
-        {series.map(([key, name, color, dash]) => (
-          <span key={key}>
-            <svg aria-hidden="true" width="36" height="12">
-              <path d="M0 6H36" strokeWidth="3" stroke={color} strokeDasharray={dash} />
-            </svg>{" "}
-            {name}
-          </span>
-        ))}
-      </div>
-      <svg viewBox="0 0 730 238" width="100%" role="img" aria-label="Số hồ sơ lũy kế. Xem bảng số liệu bên dưới.">
-        {Array.from({ length: top / step + 1 }, (_, i) => i * step).map((n) => (
-          <g key={n}>
-            <path d={`M50 ${y(n)}H680`} stroke="#bccadb" />
-            <text x="44" textAnchor="end" y={y(n) + 5}>
-              {n}
-            </text>
-          </g>
-        ))}
-        {series.map(([key, name, color, dash], index) => (
-          <g key={key} stroke={color}>
-            <polyline
-              fill="none"
-              strokeWidth={4 - index}
-              strokeDasharray={dash}
-              points={points.map((p, i) => x(i) + "," + y(p[key])).join(" ")}
-            />
-            {points.map((p, i) => (
-              <circle key={p.date} cx={x(i)} cy={y(p[key])} r={points.length > 60 ? 2 : 5 - index} fill={color}>
-                <title>
-                  {label(p.date)} · {name}: {p[key]}
-                </title>
-              </circle>
-            ))}
-          </g>
-        ))}
-        {points.map(
-          (p, i) =>
-            i % Math.ceil(points.length / 6) === 0 && (
-              <text key={p.date} x={x(i)} y="227" textAnchor="middle">
-                {label(p.date)}
-              </text>
-            ),
-        )}
-      </svg>
-      <details>
-        <summary>Bảng số liệu theo ngày</summary>
-        <div className="trend-table" tabIndex={0} role="region" aria-label="Số hồ sơ theo ngày">
-          <table>
-            <thead>
-              <tr>
-                <th>Ngày</th>
-                {series.map(([key, name]) => (
-                  <th key={key}>{name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {points.map((p) => (
-                <tr key={p.date}>
-                  <th scope="row">{label(p.date)}</th>
-                  {series.map(([key]) => (
-                    <td key={key}>{p[key]}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+  const plot = useRef(null);
+  const dates = useMilestones(points, plot);
+  const [selected, setSelected] = useState(null);
+  const [hovered, setHovered] = useState(null);
+  const current = dates.find((point) => point.date === (hovered ?? selected)) ?? dates.at(-1);
+  const peak = Math.max(0, ...dates.flatMap((point) => series.map(({ key }) => point[key])));
+  const step = Math.max(1, Math.ceil(peak / 5));
+  const ticks = Math.max(1, Math.ceil(peak / step));
+  const height = (value) => value / (step * ticks) * 100;
+  const x = (index) => (index + 0.5) / dates.length * 100;
+  const y = (point) => 100 - height(point.finalizedAt);
+  const line = dates.map((point, i) => {
+    if (!i) return `M${x(i)} ${y(point)}`;
+    const mid = x(i - 0.5);
+    return `C${mid} ${y(dates[i - 1])} ${mid} ${y(point)} ${x(i)} ${y(point)}`;
+  }).join(" ");
+
+  return <>
+    <div className={styles.withSummary}>
+      <figure className={styles.trend} aria-label="Biểu đồ cột và đường tiến độ hồ sơ lũy kế">
+        <figcaption className={styles.legend}>
+          {series.map(({ key, color, name }) => <span key={key} style={{ "--series": color }}>
+            <i className={key === "finalizedAt" ? styles.lineKey : styles.barKey} />{name}
+          </span>)}
+        </figcaption>
+        <div className={styles.plot} ref={plot} onMouseLeave={() => setHovered(null)}>
+          {Array.from({ length: ticks + 1 }, (_, i) => <div key={i} className={styles.tick}
+            style={{ bottom: height(i * step) + "%" }} aria-hidden="true"><span>{formatNumber(i * step)}</span></div>)}
+          {dates.map((point) => <button type="button" key={point.date}
+            className={styles.day} aria-pressed={current === point}
+            aria-label={`${label(point.date)}: ${series.map(({ key, name }) => name + ": " + point[key]).join(", ")}`}
+            onMouseEnter={() => setHovered(point.date)}
+            onFocus={() => { setHovered(null); setSelected(point.date); }}
+            onClick={() => setSelected(point.date)}>
+            <span className={styles.bar} style={{ height: height(point.submittedAt) + "%", "--series": series[0].color }} />
+            <span className={styles.bar} style={{ height: height(point.firstReviewedAt) + "%", "--series": series[1].color }} />
+            <i className={styles.marker} style={{ bottom: height(point.finalizedAt) + "%" }} />
+            <span className={styles.dayLabel}>{label(point.date).slice(0, 5)}</span>
+          </button>)}
+          <svg className={styles.line} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d={line} vectorEffect="non-scaling-stroke" stroke="white" strokeWidth="6" fill="none" />
+            <path d={line} vectorEffect="non-scaling-stroke" stroke="var(--orange)" strokeWidth="3" fill="none" />
+          </svg>
+          {!peak && <span className={styles.noActivity}>Chưa ghi nhận hồ sơ tự nộp, thẩm định hoặc chốt.</span>}
         </div>
-      </details>
-      <p>Số lũy kế ghi nhận mỗi mốc một lần, không tính tự khóa là tự nộp. Thẻ phía trên phản ánh trạng thái hiện tại.</p>
-    </>
-  );
+        {dates.length < points.length && <small>Hiển thị {dates.length} mốc trong {points.length} ngày. Xem đủ từng ngày trong bảng số liệu.</small>}
+      </figure>
+      <aside className={styles.summaryPanel} aria-label="Tóm tắt tiến độ theo ngày">
+        <div className={styles.summaryTitle}><CalendarOutlined /> Lũy kế đến {label(current.date)}</div>
+        {series.map(({ key, color, name }) => <div key={key} className={styles.metric} style={{ "--series": color }}>
+          <span><i className={styles.dot} />{name}</span><strong>{formatNumber(current[key])}</strong>
+        </div>)}
+      </aside>
+    </div>
+    <DailyTable points={points} />
+  </>;
 }
 
 export default function ProgressTrend({ periodId, active, refresh }) {
@@ -100,46 +110,28 @@ export default function ProgressTrend({ periodId, active, refresh }) {
     if (!active || !periodId) return;
     const controller = new AbortController();
     setData(null);
-    dashboardService
-      .trend(periodId, range, controller.signal)
-      .then((value) => {
-        if (!controller.signal.aborted) setData(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setData({ error: true });
-      });
+    dashboardService.trend(periodId, range, controller.signal).then((value) => {
+      if (!controller.signal.aborted) setData(value);
+    }).catch(() => {
+      if (!controller.signal.aborted) setData({ error: true });
+    });
     return () => controller.abort();
   }, [periodId, range, active, retry, refresh]);
-  return (
-    <Card title="Tiến độ xử lý hồ sơ theo ngày">
-      <div className="trend-legend">
-        <Select
-          aria-label="Khoảng thời gian thống kê"
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: "7d", label: "7 ngày" },
-            { value: "30d", label: "30 ngày" },
-            { value: "all", label: "Cả kỳ" },
-          ]}
-        />
-        {data?.updatedAt && (
-          <span>Cập nhật: {new Date(data.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span>
-        )}
+
+  return <Card>
+    <div className={styles.chartHeader}>
+      <div>
+        <h3>Tiến độ xử lý hồ sơ theo ngày</h3>
+        {data?.updatedAt && <span>Cập nhật: {new Date(data.updatedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span>}
       </div>
-      {!data ? (
-        <Spin />
-      ) : data.error ? (
-        <Alert
-          type="error"
-          title="Không tải được tiến độ"
-          action={<Button onClick={() => setRetry((n) => n + 1)}>Thử lại</Button>}
-        />
-      ) : !data.points.length ? (
-        <Empty description="Chưa có ngày tự chấm. Chọn kỳ đã mở để xem tiến độ." />
-      ) : (
-        <Plot points={data.points} />
-      )}
-    </Card>
-  );
+      <Segmented aria-label="Khoảng thời gian thống kê" options={[
+        { value: "7d", label: "7 ngày" }, { value: "30d", label: "30 ngày" }, { value: "all", label: "Cả kỳ" },
+      ]} value={range} onChange={setRange} />
+    </div>
+    {!data ? <div className={styles.loading}><Spin /></div>
+      : data.error ? <Alert type="error" title="Không tải được tiến độ"
+        action={<Button onClick={() => setRetry((n) => n + 1)}>Thử lại</Button>} />
+      : !data.points.length ? <Empty description="Chưa có ngày tự chấm. Chọn kỳ đã mở để xem tiến độ." />
+      : <Plot points={data.points} />}
+  </Card>;
 }

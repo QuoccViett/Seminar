@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import "reflect-metadata";
 import bcrypt from "bcryptjs";
 import { AuthService } from "../../dist/modules/auth/auth.service.js";
-import { MemorySessionStore } from "../../dist/common/session/session.service.js";
+import { SessionService } from "../../dist/common/session/session.service.js";
 
 // Fixture API chỉ phục vụ browser test. Không kết nối dữ liệu triển khai hoặc tài khoản thật.
 const evidence = resolve(process.env.DASHBOARD_EVIDENCE_DIR || ".tmp/dashboard-tabs");
@@ -37,8 +37,7 @@ try {
     const calls = [];
     const user = { id: `user-${role}`, username: "browser-fixture", fullName: "Tài khoản kiểm thử", role, unitId: role === "UNIT" ? "unit-1" : null, mustChangePassword: false, mfaAvailable: true };
     const account = { ...user, passwordHash: await bcrypt.hash("fixture-only-password", 4), credentialVersion: 0, isActive: true, unit: role === "UNIT" ? { isActive: true } : null };
-    const store = new MemorySessionStore();
-    const sessions = { claim: (id, sid, force) => store.claim(id, sid, 60000, force), touch: (id, sid) => store.touch(id, sid, 60000), release: (id, sid) => store.release(id, sid) };
+    const sessions = new SessionService(null, { get: () => undefined }, { observeSessionFailure() {}, observeSessionLatency() {} });
     let oldRefreshRevoked = false;
     const database = { user: { findUnique: async () => account }, $transaction: async (action) => action({
       user: { updateMany: async () => ({ count: 1 }) },
@@ -61,6 +60,13 @@ try {
       else if (path === "/notifications/unread-count") body = { count: 0 };
       else if (path === "/evaluation-periods") body = { items: [{ id: periodId, name: "Kỳ đánh giá kiểm thử", year: 2026, publishedAt: "2026-12-01T00:00:00Z" }], total: 1 };
       else if (path === "/admin/dashboard") body = overview;
+      else if (path === "/admin/dashboard/progress-trend") body = {
+        updatedAt: "2026-12-07T03:30:00Z",
+        points: [3, 6, 10, 12, 15, 17, 18].map((submittedAt, index) => ({
+          date: `2026-12-0${index + 1}`, submittedAt,
+          firstReviewedAt: [1, 4, 6, 9, 10, 12, 14][index], finalizedAt: [0, 1, 2, 4, 4, 6, 8][index],
+        })),
+      };
       else if (path === "/admin/dashboard/leaderboard") body = { items: rows, total: rows.length };
       else if (path === "/admin/dashboard/score-distribution") body = distribution;
       else if (path === "/admin/dashboard/criteria-deductions") body = deductions;
@@ -90,6 +96,16 @@ try {
       assert.equal(await page.getByRole("tab").count(), 3);
       const summary = page.getByLabel("Thống kê tổng quan");
       assert.equal(await summary.locator(".ant-statistic").count(), 4);
+      const trend = page.getByRole("figure", { name: "Biểu đồ cột và đường tiến độ hồ sơ lũy kế" });
+      await trend.waitFor();
+      assert.equal(await trend.getByRole("button").count(), 7);
+      const daily = page.getByLabel("Tóm tắt tiến độ theo ngày");
+      await daily.getByText("Lũy kế đến 07/12/2026").waitFor();
+      await trend.getByRole("button").nth(2).focus();
+      await daily.getByText("Lũy kế đến 03/12/2026").waitFor();
+      assert.deepEqual(await daily.locator("strong").allTextContents(), ["10", "6", "2"]);
+      await trend.getByRole("button").last().focus();
+      results.checks.push("dailyChartFocusAndSummary");
       const before = calls.filter((path) => path.startsWith("/admin/dashboard")).length;
       for (const [tab, filename] of [["Tiến độ", "progress"], ["Bảng xếp hạng", "ranking"], ["Phân tích", "analytics"]]) {
         await page.getByRole("tab", { name: tab }).click();
