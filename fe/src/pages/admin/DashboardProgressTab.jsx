@@ -26,7 +26,7 @@ export default function DashboardProgressTab({ active, refresh, overview, rows, 
     { label: "Đang chờ bổ sung", count: overview.supplementPendingCount, color: "var(--violet)" },
   ];
   return <div className={styles.stack}>
-    <ProgressTrend active={active} periodId={periodId} refresh={refresh} />
+    <ProgressTrend active={active} periodId={periodId} refresh={refresh} totalUnits={totalUnits} closed={overview.period?.phase === "CLOSED"} />
     <div className={styles.pair}>
       <Card title="Tiến độ nộp hồ sơ">
         <div className={styles.breakdown}>

@@ -88,3 +88,40 @@ test("biểu đồ lũy kế giữ mốc đầu, mốc cuối và bảng đủ n
   fireEvent.click(screen.getByText("Bảng số liệu theo ngày"));
   expect(screen.getByLabelText("Số hồ sơ theo ngày").querySelectorAll("tbody tr")).toHaveLength(30);
 });
+
+const dailyPoints = (values) => values.map(([submittedAt, firstReviewedAt, finalizedAt], i) => ({
+  date: `2026-12-${17 + i}`, submittedAt, firstReviewedAt, finalizedAt,
+}));
+
+test.each([
+  [3, [1, 3, 0], ["33,33%", "100%", "0%"]],
+  [15, [14, 15, 9], ["93,33%", "100%", "60%"]],
+])("không vẽ lại cùng số lũy kế suốt 7 ngày cho kỳ có %i hồ sơ", async (total, counts, shares) => {
+  dashboardService.trend.mockResolvedValueOnce({ points: dailyPoints(Array(7).fill(counts)) });
+  render(<ProgressTrend periodId="period" active refresh={0} totalUnits={total} />);
+  const figure = await screen.findByRole("figure", { name: "So sánh các mốc xử lý hồ sơ" });
+  expect(within(figure).queryAllByRole("button")).toHaveLength(0);
+  expect(figure).toHaveTextContent("Lũy kế đến 23/12/2026");
+  for (const share of shares) expect(within(figure).getByText(share)).toBeInTheDocument();
+  expect(screen.getByLabelText("Số hồ sơ theo ngày").querySelectorAll("tbody tr")).toHaveLength(7);
+});
+
+test("kỳ đóng mở cả kỳ, bỏ ngày lặp và không vẽ đường chốt nằm ngang", async () => {
+  const points = dailyPoints([[0, 0, 0], [1, 0, 0], [1, 0, 0], [3, 2, 0], [3, 2, 0]]);
+  dashboardService.trend.mockResolvedValueOnce({ points });
+  render(<ProgressTrend periodId="closed" active closed totalUnits={3} refresh={0} />);
+  const figure = await screen.findByRole("figure", { name: "Biểu đồ cột tiến độ hồ sơ lũy kế" });
+  expect(dashboardService.trend).toHaveBeenCalledWith("closed", "all", expect.any(AbortSignal));
+  expect(within(figure).getAllByRole("button")).toHaveLength(2);
+  expect(within(figure).getByText("18/12")).toBeInTheDocument();
+  expect(within(figure).getByText("20/12")).toBeInTheDocument();
+  expect(figure.querySelector("path")).toBeNull();
+  expect(screen.getByLabelText("Số hồ sơ theo ngày").querySelectorAll("tbody tr")).toHaveLength(5);
+});
+
+test("kỳ chưa có hoạt động không hiển thị biểu đồ bằng không", async () => {
+  dashboardService.trend.mockResolvedValueOnce({ points: dailyPoints([[0, 0, 0], [0, 0, 0]]) });
+  render(<ProgressTrend periodId="empty" active totalUnits={0} refresh={0} />);
+  await screen.findByText("Chưa ghi nhận hồ sơ tự nộp, thẩm định hoặc chốt.");
+  expect(screen.queryByRole("figure")).toBeNull();
+});
