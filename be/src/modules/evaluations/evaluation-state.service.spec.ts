@@ -8,6 +8,7 @@ function fixture() {
   const notices: NotifyUserInput[] = [];
   const service = new EvaluationStateService({ record: async () => {}, recordMany: async () => {} } as never, {
     notifyUser: async (_tx: unknown, item: NotifyUserInput) => { notices.push(item); },
+    deliverMany: async (_tx: unknown, items: NotifyUserInput[]) => { notices.push(...items); },
     enqueueMany: async (_tx: unknown, items: NotifyUserInput[]) => { notices.push(...items); },
   } as never);
   const tx = {

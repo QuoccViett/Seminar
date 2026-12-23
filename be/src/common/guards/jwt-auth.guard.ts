@@ -84,7 +84,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const userId = payload.sub;
-    if (this.sessions && !await this.sessions.touch(userId, payload.sid as string)) throw new UnauthorizedException({ statusCode: 401, code: ERROR_CODES.SESSION_REPLACED, message: "Tài khoản vừa đăng nhập ở nơi khác.", details: [] });
+    await this.sessions?.check(userId, payload.sid);
     if (Reflect.getMetadata("auth:heartbeat", context.getHandler())) return true;
     const readUser = () => this.prisma.user.findUnique({
       where: { id: userId },

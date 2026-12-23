@@ -8,6 +8,7 @@ import { criteriaService } from "../../services/criteriaService";
 export default function CriteriaImport({ periodId, maxTotalScore = 300, published, onImported }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState(null);
+  const [onlyErrors,setOnlyErrors] = useState(false);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -85,8 +86,10 @@ export default function CriteriaImport({ periodId, maxTotalScore = 300, publishe
           <Alert type={preview.totalMaxScore > (preview.periodMaxScore ?? maxTotalScore) ? "error" : "info"} title={`Tổng điểm sau khi nhập: ${preview.totalMaxScore}/${preview.periodMaxScore ?? maxTotalScore}`} description={preview.totalMaxScore > (preview.periodMaxScore ?? maxTotalScore) ? `Tổng điểm vượt ${preview.periodMaxScore ?? maxTotalScore}. Giảm điểm hoặc bớt tiêu chí trong Excel rồi kiểm tra lại.` : preview.remainingScore ? `Còn thiếu ${preview.remainingScore} điểm để công bố kỳ; có thể bổ sung tiêu chí sau khi nhập.` : "Đã đủ tổng điểm cấu hình của kỳ."} />
           <Alert type={preview.invalidRows ? "error" : "success"} showIcon title={`${preview.totalRows} tiêu chí: ${preview.validRows} hợp lệ, ${preview.invalidRows} có lỗi`}
             description={preview.invalidRows ? "Sửa các dòng lỗi trong Excel rồi chọn lại tệp. Chưa có tiêu chí nào được nhập." : "Kiểm tra nội dung rồi bấm Xác nhận nhập tiêu chí để lưu toàn bộ."} />
-          <PaginatedTable rowKey="rowNumber" dataSource={preview.rows.map((row, index) => ({ ...row, ordinal: index + 1 }))} columns={[
+          {!!preview.invalidRows && <label><input type="checkbox" checked={onlyErrors} onChange={e=>setOnlyErrors(e.target.checked)} /> Chỉ dòng lỗi</label>}
+          <PaginatedTable key={String(onlyErrors)} rowKey="rowNumber" dataSource={preview.rows.map((row, index) => ({ ...row, ordinal: index + 1 })).filter(row=>!onlyErrors || !preview.invalidRows || row.errors.length)} columns={[
             { key: "row", title: "STT", dataIndex: "ordinal", render: (value, row) => <span title={`Dòng ${row.rowNumber} trong Excel`}>{value}</span> },
+            { key: "source", title: "Dòng Excel", dataIndex: "rowNumber" },
             { key: "code", title: "Mã", dataIndex: "code" },
             { key: "name", title: "Tên tiêu chí", dataIndex: "name", width: 260 },
             { key: "score", title: "Điểm tối đa", dataIndex: "maxScore", align: "right", },

@@ -13,6 +13,7 @@ export const authService = {
 
   cancelLoginMfa: (challengeToken) => apiClient.post("/auth/login/cancel", { challengeToken }),
 
+  activity: () => apiClient.post("/auth/activity"),
   heartbeat: () => apiClient.post("/auth/heartbeat"),
 
   refresh: (refreshToken) =>

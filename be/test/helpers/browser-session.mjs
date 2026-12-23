@@ -7,7 +7,7 @@ export function watchBrowserSession(page) {
   const session = { token: null, pending: Promise.resolve() };
   sessions.set(page, session);
   page.on("response", response => {
-    if (!/\/api\/v1\/auth\/(?:login|refresh|change-password)$/.test(new URL(response.url()).pathname) || response.status() !== 200) return;
+    if (!/\/api\/v1\/auth\/(?:login(?:\/(?:start|verify))?|refresh|change-password)$/.test(new URL(response.url()).pathname) || response.status() !== 200) return;
     session.pending = response.json().then(body => {
       const result = body.data ?? body;
       if (result.accessToken) session.token = result.accessToken;

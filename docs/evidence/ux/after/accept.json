@@ -1,0 +1,21 @@
+{
+  "scenario": "accept",
+  "version": "159.0.8154.6",
+  "writes": [
+    25,
+    3,
+    1,
+    1
+  ],
+  "scans": {
+    "confirm": []
+  },
+  "idleMs": 179987,
+  "activities": 18,
+  "audit": {
+    "reviews": 30,
+    "pending": 2
+  },
+  "elapsedMs": 51979,
+  "passed": true
+}

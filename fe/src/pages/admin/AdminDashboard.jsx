@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Col, ConfigProvider, Empty, Row, Select, Space, Statistic, Tabs, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
@@ -13,11 +14,11 @@ import DashboardLeaderboardTab from "./DashboardLeaderboardTab";
 import DashboardAnalyticsTab from "./DashboardAnalyticsTab";
 import styles from "./AdminDashboard.module.css";
 
-function SummaryCard({ title, value, icon, tone = "primary" }) {
+function SummaryCard({ title, value, icon, to, tone = "primary" }) {
   return <Card className={styles.summaryCard}>
     <div className={styles.summaryContent}>
       <span className={styles.summaryIcon} data-tone={tone} aria-hidden="true">{icon}</span>
-      <Statistic title={title} value={value} className={styles.summaryStatistic} />
+      <Statistic title={to && value ? <Link to={to}>{title}</Link> : title} value={value} className={styles.summaryStatistic} />
     </div>
   </Card>;
 }
@@ -66,10 +67,11 @@ export default function AdminDashboard() {
       busy = true;
       const signal = controller.signal;
       const keys = ["overview", "leaderboard", "distribution", "deductions"];
+      const overviewRequest = dashboardService.getDashboardStats(periodId, signal);
       const results = await Promise.allSettled([
-        dashboardService.getDashboardStats(periodId, signal),
+        overviewRequest,
         allPages(({ page, pageSize }) => dashboardService.getLeaderboard(periodId, page, pageSize, signal)),
-        dashboardService.getScoreDistribution(periodId, signal),
+        overviewRequest.then(data => data.scoreDistribution ?? dashboardService.getScoreDistribution(periodId, signal)),
         dashboardService.getCriteriaDeductions(periodId, signal),
       ]);
       busy = false;
@@ -115,13 +117,13 @@ export default function AdminDashboard() {
     {loading && <Card loading title="Đang tải dashboard" />}
     {overview && <>
       <Row gutter={[16, 16]} aria-label="Thống kê tổng quan">
-        <Col xs={24} sm={12} lg={6}><SummaryCard title="Tổng hồ sơ kỳ" value={overview.totalUnits} icon={<FolderOpenOutlined />} /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}`} title="Tổng hồ sơ kỳ" value={overview.totalUnits} icon={<FolderOpenOutlined />} /></Col>
         <Col xs={24} sm={12} lg={6}><SummaryCard title="Đã nộp, không chờ bổ sung" value={overview.submittedCount} icon={<FileDoneOutlined />} tone="success" /></Col>
-        <Col xs={24} sm={12} lg={6}><SummaryCard title="Chưa nộp" value={overview.notSubmittedCount} icon={<ClockCircleOutlined />} tone="warning" /></Col>
-        <Col xs={24} sm={12} lg={6}><SummaryCard title="Đang chờ bổ sung" value={overview.supplementPendingCount} icon={<FormOutlined />} tone="warning" /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=DRAFT`} title="Chưa nộp" value={overview.notSubmittedCount} icon={<ClockCircleOutlined />} tone="warning" /></Col>
+        <Col xs={24} sm={12} lg={6}><SummaryCard to={`/admin/records?periodId=${periodId}&status=SUPPLEMENT_REQUESTED`} title="Đang chờ bổ sung" value={overview.supplementPendingCount} icon={<FormOutlined />} tone="warning" /></Col>
       </Row>
       <Tabs key={periodId} className={styles.tabs} activeKey={activeTab} onChange={setActiveTab} animated={false} items={[
-        { key: "progress", label: "Tiến độ", icon: <ClockCircleOutlined />, children: <DashboardProgressTab overview={overview} rows={data.leaderboard ?? []} error={errors.leaderboard} onRetry={reload} periodId={periodId} /> },
+        { key: "progress", label: "Tiến độ", icon: <ClockCircleOutlined />, children: <DashboardProgressTab active={activeTab === "progress"} refresh={refresh} overview={overview} rows={data.leaderboard ?? []} error={errors.leaderboard} onRetry={reload} periodId={periodId} /> },
         { key: "ranking", label: "Bảng xếp hạng", icon: <TrophyOutlined />, children: <DashboardLeaderboardTab rows={data.leaderboard ?? []} error={errors.leaderboard} onRetry={reload} periodId={periodId} updatedAt={updatedAt} /> },
         { key: "analytics", label: "Phân tích", icon: <BarChartOutlined />, children: <DashboardAnalyticsTab distribution={data.distribution} deductions={data.deductions} errors={errors} onRetry={reload} periodId={periodId} /> },
       ]} />

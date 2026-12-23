@@ -31,6 +31,7 @@ export const envValidationSchema = Joi.object({
   CORS_ORIGINS: Joi.string().optional(),
   REDIS_URL: Joi.when("NODE_ENV", { is: "production", then: Joi.string().uri({ scheme: ["redis", "rediss"] }).required(), otherwise: Joi.string().uri({ scheme: ["redis", "rediss"] }).allow("").optional() }),
   SINGLE_SESSION_ENABLED: Joi.when("NODE_ENV", { is: "production", then: Joi.boolean().valid(true).default(true), otherwise: Joi.boolean().default(true) }),
+  SESSION_IDLE_TIMEOUT_SECONDS: Joi.number().integer().min(60).max(86400).default(180),
   SESSION_TTL_SECONDS: Joi.number().integer().min(60).default(300),
   SESSION_FAIL_OPEN: Joi.when("NODE_ENV", { is: "production", then: Joi.boolean().valid(false).default(false), otherwise: Joi.boolean().default(false) }),
   BROWSER_COOKIE_SAME_SITE: Joi.string().valid("lax", "strict", "none").default("lax"),

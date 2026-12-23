@@ -6,7 +6,7 @@ import { dashboardService } from "../../services/dashboardService";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { startVisiblePolling } from "../../services/visiblePolling";
 
-vi.mock("../../services/dashboardService", () => ({ dashboardService: { getDashboardStats: vi.fn(), getLeaderboard: vi.fn(), getScoreDistribution: vi.fn(), getCriteriaDeductions: vi.fn(), getDeductionDetail: vi.fn() } }));
+vi.mock("../../services/dashboardService", () => ({ dashboardService: { trend: vi.fn(async () => ({ points: [] })), getDashboardStats: vi.fn(), getLeaderboard: vi.fn(), getScoreDistribution: vi.fn(), getCriteriaDeductions: vi.fn(), getDeductionDetail: vi.fn() } }));
 vi.mock("../../services/evaluationPeriodService", () => ({ evaluationPeriodService: { getEvaluationPeriods: vi.fn() } }));
 vi.mock("../../services/visiblePolling", () => ({ startVisiblePolling: vi.fn() }));
 

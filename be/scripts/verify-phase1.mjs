@@ -57,53 +57,38 @@ try {
     await page.getByPlaceholder("Mật khẩu", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   };
-  const conflict = async page => {
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Hủy", exact: true }).waitFor();
-    return dialog;
-  };
   const exercise = async identity => {
     stage = `phiên ${identity.role}`;
     const role = identity.role.toLowerCase();
     const a = await context.newPage(); const b = await context.newPage();
     const incognito = await browser.newContext({ ignoreHTTPSErrors: true }); const privateTab = await incognito.newPage();
     await login(a, identity); await a.waitForURL(`**/${role}/**`);
-    await login(b, identity); await (await conflict(b)).getByRole("button", { name: "Hủy", exact: true }).click();
-    await a.reload(); await a.waitForURL(`**/${role}/**`);
-    await login(privateTab, identity); await (await conflict(privateTab)).getByRole("button", { name: "Hủy", exact: true }).click();
-    await b.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-    await (await conflict(b)).getByRole("button", { name: "Đồng ý", exact: true }).click(); await b.waitForURL(`**/${role}/**`);
-    await a.reload(); await a.getByText("Tài khoản vừa đăng nhập ở nơi khác", { exact: true }).waitFor();
+    await login(privateTab, identity); await privateTab.waitForURL(`**/${role}/**`);
     await a.reload(); await a.waitForURL("**/login");
+    await login(b, identity); await b.waitForURL(`**/${role}/**`);
+    await privateTab.reload(); await privateTab.waitForURL("**/login");
     for (let i = 0; i < 3; i++) { await b.reload(); await b.waitForURL(`**/${role}/**`); }
     await a.close(); await incognito.close();
-    results.scenarios[role] = { login: true, secondTabCancel: true, incognitoCancel: true, forceReplacesOldSession: true, oldTabReloadRejected: true, repeatedReloadKeepsSession: true };
-    console.log(`Đạt đăng nhập, hủy, giành phiên và F5: ${identity.role}.`);
+    results.scenarios[role] = { login: true, startReplacesOldSession: true, oldTabReloadRejected: true, repeatedReloadKeepsSession: true };
+    console.log(`Đạt đăng nhập, thay phiên và F5: ${identity.role}.`);
     return b;
   };
   const unitPage = await exercise(identities[0]);
   stage = "hết hạn phiên sau đóng tab";
   const key = `sess:${identities[0].id}`;
   const touched = await redis.ttl(key);
-  assert.ok(touched >= 55 && touched <= 60, "Bước TTL cần backend SESSION_TTL_SECONDS=60.");
+  assert.ok(touched >= 165 && touched <= 180, "Bước TTL cần backend SESSION_IDLE_TIMEOUT_SECONDS=180.");
   await unitPage.close(); await sleep(2200);
   assert.ok(await redis.ttl(key) < touched, "TTL phải giảm sau khi đóng tab.");
-  for (let i = 0; i < 4; i++) { await sleep(16_000); console.log(`Đang chờ hết TTL: ${(i + 1) * 16} giây.`); }
+  for (let i = 0; i < 12; i++) { await sleep(16_000); console.log(`Đang chờ hết TTL: ${(i + 1) * 16} giây.`); }
   assert.equal(await redis.exists(key), 0);
   const again = await context.newPage(); await login(again, identities[0]); await again.waitForURL("**/unit/**"); await again.close();
-  results.scenarios.expiry = { configuredTtl: 60, sliding: true, closedWithoutLogout: true, keyExpired: true, loginAfterExpiry: true };
+  results.scenarios.expiry = { configuredTtl: 180, sliding: false, closedWithoutLogout: true, keyExpired: true, loginAfterExpiry: true };
   const adminPage = await exercise(identities[1]); await adminPage.close();
   await browser.close(); browser = undefined;
 
-  // Chuyển về TTL mặc định trước bài ẩn ba phút; khoảng đệm tránh race đúng giây hết TTL.
-  const composeEnv = resolve(dirname(configPath), "compose.env");
-  const envText = await readFile(composeEnv, "utf8");
-  await writeFile(composeEnv, envText.replace(/^SESSION_TTL_SECONDS=.*$/m, "SESSION_TTL_SECONDS=300"));
-  execFileSync("docker", ["compose", "--env-file", composeEnv, "-p", config.project, "-f", resolve("../deploy/compose.yml"), "-f", resolve(dirname(configPath), "compose.override.yml"), "up", "-d", "--no-deps", "--wait", "backend"], { stdio: "ignore" });
-  console.log("Backend nghiệm thu đã trở về TTL 300 giây.");
-
   // Target ẩn thật của Chrome; không sửa document.hidden hoặc giả lập đồng hồ/heartbeat.
-  stage = "heartbeat khi ẩn trang";
+  stage = "hết hạn do tab ẩn không tương tác";
   const profile = resolve(dirname(configPath), `hidden-chrome-${runId}`);
   const child = spawn(chromium.executablePath(), ["--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--ignore-certificate-errors", "--no-first-run", "--no-default-browser-check", "--window-position=-2000,-2000", "about:blank"], { windowsHide: true, stdio: "ignore" });
   let socket;
@@ -157,26 +142,15 @@ try {
       samples.push({ elapsedMs: Date.now() - started, state });
       if (i < 9) { await sleep(21_000); console.log(`Tab thực sự ẩn: ${(i + 1) * 21} giây.`); }
     }
-    // Trình duyệt có thể gộp hoặc trì hoãn timer nền; vẫn đòi đủ ba phản hồi thật.
-    // Chỉ kéo dài thời gian ẩn, không rút ngắn ba phút hoặc dùng đồng hồ giả.
-    while (heartbeats.length < 3 && Date.now() - started < 270_000) {
-      await sleep(5000);
-      const state = await evaluate("document.visibilityState"); assert.equal(state, "hidden");
-      samples.push({ elapsedMs: Date.now() - started, state });
-    }
-    results.hidden = { method: "Chrome CDP hidden background target; native visibility; real timers and HTTP", elapsedMs: Date.now() - started, samples, heartbeats, reloadKeptSession: false };
     assert.ok(Date.now() - started >= 180_000);
-    assert.ok(heartbeats.length >= 3 && heartbeats.every(beat => beat.status === 204), "Phải có ít nhất ba heartbeat thực sự trả 204 khi ẩn.");
-    const hiddenTtl = await redis.ttl(`sess:${identities[2].id}`); assert.ok(hiddenTtl > 250);
-    const profileCount = profileResponses.length;
+    const hiddenTtl = await redis.ttl(`sess:${identities[2].id}`);
+    assert.equal(hiddenTtl, -2);
     await call("Page.reload", {}, sessionId);
-    for (let i = 0; i < 120 && profileResponses.length === profileCount; i++) await sleep(250);
-    assert.ok(profileResponses.length > profileCount && profileResponses.at(-1) === 200, "F5 phải xác thực lại /auth/me thành công.");
-    await until('location.pathname === "/change-password" && !!document.querySelector(\'input[placeholder="Mật khẩu hiện tại"]\')');
-    results.hidden = { ...results.hidden, elapsedMs: Date.now() - started, ttlAfter: hiddenTtl, reloadKeptSession: true };
+    await until('location.pathname === "/login"');
+    results.hidden = { method: "Chrome CDP hidden target", elapsedMs: Date.now() - started, samples, heartbeats, ttlAfter: hiddenTtl, reloadKeptSession: false };
     socket.send(JSON.stringify({ id: ++sequence, method: "Browser.close" })); await sleep(500);
   } finally { socket?.close(); child.kill(); }
-  console.log("Đạt ẩn thực sự trên ba phút và heartbeat thật.");
+  console.log("Đạt ẩn thực sự trên ba phút và đăng xuất do không thao tác.");
 
   stage = "đổi mật khẩu và nhiều tài khoản cùng IP";
   const sessions = [];

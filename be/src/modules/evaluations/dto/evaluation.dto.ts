@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
+import { IsDateString, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf, ValidateNested } from "class-validator";
 import { PaginationQueryDto } from "../../../common/dto/pagination-query.dto.js";
 
 /** Giới hạn truy vấn danh sách bằng kỳ và trạng thái ngoài phân trang chung
@@ -45,6 +45,11 @@ export class CreateEvaluationDto {
  * Body rỗng bị service từ chối để tránh tạo audit hoặc báo lưu giả
  */
 export class SelfScoreDto {
+  @ApiPropertyOptional({ format: "date-time", description: "Phiên bản dòng khi bắt đầu nhập" })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  expectedUpdatedAt?: string;
+
   @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0, multipleOf: 0.01, example: 8.25 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false }, { message: "Điểm tự chấm phải là số có tối đa hai chữ số thập phân" })

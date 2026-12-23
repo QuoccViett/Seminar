@@ -61,6 +61,7 @@ export default function AdminUsers() {
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState(null);
   const [importKey, setImportKey] = useState(null);
+  const [onlyErrors,setOnlyErrors] = useState(false);
   const [importPreview, setImportPreview] = useState(null);
   const [importResult, setImportResult] = useState(null);
   const [importLoading, setImportLoading] = useState(false);
@@ -436,7 +437,8 @@ export default function AdminUsers() {
         {importFile && <Space wrap><Button type="primary" loading={importLoading} disabled={importConfirming || !!importResult} onClick={previewImport}>Xem trước và kiểm tra</Button><Button disabled={importLoading || importConfirming} onClick={() => selectImportFile(null)}>Xóa tệp</Button></Space>}
         {importPreview && <>
           <div>{`Phiên xem trước đến ${new Date(importPreview.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}: ${importPreview.totalRows} dòng, ${importPreview.validRows} hợp lệ, ${importPreview.invalidRows} có lỗi`}</div>
-          <PaginatedTable size="small" key={importPreview.importId} rowKey="rowNumber" dataSource={importPreview.rows} scroll={{ x: 900 }} columns={[
+          {!!importPreview.invalidRows && <label><input type="checkbox" checked={onlyErrors} onChange={e=>setOnlyErrors(e.target.checked)} /> Chỉ dòng lỗi</label>}
+          <PaginatedTable size="small" key={importPreview.importId+String(onlyErrors)} rowKey="rowNumber" dataSource={importPreview.invalidRows && onlyErrors ? importPreview.rows.filter(row=>row.errors.length) : importPreview.rows} scroll={{ x: 900 }} columns={[
             { title: "Dòng", dataIndex: "rowNumber", width: 70 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", dataIndex: "email" }, { title: "Điện thoại", dataIndex: "phone" },
             { title: "Lỗi", key: "errors", render: (_, row) => row.errors.map((item, index) => <div key={`${item.code}-${index}`}><Tag color="red">Cần sửa</Tag>{displayLabel(FIELD_LABELS, item.field, "Dữ liệu dòng")}: {systemMessage(item.message, "Dữ liệu không hợp lệ, vui lòng kiểm tra lại")}</div>) },
           ]} />

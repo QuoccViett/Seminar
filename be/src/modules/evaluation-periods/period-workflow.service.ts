@@ -64,15 +64,15 @@ export class PeriodWorkflowService {
    * Mọi thay đổi giai đoạn, khóa hồ sơ, history, audit và hộp thư commit cùng nhau
    * Lệnh lặp hoặc chuyển lùi bị từ chối, vì vậy không tạo dấu vết hoặc thông báo trùng
    */
-  async transition(periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string) {
-    return this.prisma.$transaction((tx) => this.transitionInTransaction(tx, periodId, target, actorId, supplementStartAt), { timeout: 30_000, maxWait: 10_000 });
+  async transition(periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string, supplementDeadline?: string) {
+    return this.prisma.$transaction((tx) => this.transitionInTransaction(tx, periodId, target, actorId, supplementStartAt, supplementDeadline), { timeout: 30_000, maxWait: 10_000 });
   }
 
   /** Dùng chung đồ thị chuyển phase trong transaction của yêu cầu bổ sung hoặc endpoint chuyên dụng
    * Caller giữ cùng kết nối và thứ tự khóa kỳ trước hồ sơ, không mở transaction lồng nhau
    * Trạng thái, history và outbox commit hoặc rollback cùng nghiệp vụ gọi, giờ lấy từ DB sau khóa
    */
-  async transitionInTransaction(tx: Prisma.TransactionClient, periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string) {
+  async transitionInTransaction(tx: Prisma.TransactionClient, periodId: string, target: PhaseTarget, actorId: string | null, supplementStartAt?: string, supplementDeadline?: string) {
       if (this.cache) {
         afterCommit(tx, `period:${periodId}`, () => this.cache!.invalidatePeriod(periodId));
         afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
@@ -89,10 +89,7 @@ export class PeriodWorkflowService {
 
       if (target === "SUPPLEMENT") {
         if (!actorId) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Quản trị viên cần xác nhận mở bổ sung" });
-        const start = new Date(supplementStartAt ?? "");
-        const deadline = new Date(start.getTime() + period.supplementHours * 3_600_000);
-        this.deadlines.supplementDeadline(start, deadline);
-        if (start < now) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Giờ mở bổ sung đã ở quá khứ, vui lòng chọn lại lịch chung" });
+        const { start, deadline } = this.schedule(supplementStartAt, supplementDeadline, now);
         const pending = evaluations.filter((item) => this.pending(item));
         if (pending.some((item) => item.criterionScores.some((score) => !score.supplementNote?.trim()))) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Mỗi tiêu chí chờ mở phải có hướng dẫn bổ sung" });
         for (const item of pending) {
@@ -127,13 +124,19 @@ export class PeriodWorkflowService {
           body: `Kỳ ${period.name} chuyển sang ${PHASE_LABELS[target]}`,
           dedupeKey: `PERIOD_PHASE_CHANGED:${periodId}:${target}`, refType: "EVALUATION_PERIOD", refId: periodId, channels: [],
       })));
-      return after;
+      return target === "SUPPLEMENT" ? { ...after, supplementStartAt: new Date(supplementStartAt!), supplementDeadline: new Date(supplementDeadline!) } : after;
+  }
+
+  private schedule(open: string | undefined, close: string | undefined, now: Date) {
+    const start = new Date(open ?? "");
+    const deadline = this.deadlines.supplementDeadline(start, new Date(close ?? ""));
+    if (start < now) throw new BadRequestException({ code: ERROR_CODES.BUSINESS_RULE_VIOLATION, message: "Giờ mở bổ sung đã ở quá khứ, vui lòng chọn lại lịch chung" });
+    return { start, deadline };
   }
 
   /** Kiểm và trả snapshot hai mốc tự chọn; quyền ghi được kiểm lại với giờ DB khi gửi */
   previewSupplement(start: string, end: string) {
-    const supplementStartAt = new Date(start);
-    const deadline = this.deadlines.supplementDeadline(supplementStartAt, new Date(end));
+    const { start: supplementStartAt, deadline } = this.schedule(start, end, this.clock.now());
     const format = (value: Date) => new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short", hourCycle: "h23" }).format(value);
     return {
       supplementStartAt: supplementStartAt.toISOString(), supplementDeadline: deadline.toISOString(),

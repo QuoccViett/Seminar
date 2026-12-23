@@ -1,0 +1,54 @@
+{
+  "summary": {
+    "runId": "ceb6ad3f-cc58-43e8-bb9d-f73312b578ac",
+    "commit": "13b99f6",
+    "version": "after",
+    "mode": "B",
+    "count": 1000,
+    "pool": "20",
+    "ready": 1000,
+    "t0": 1797941454915,
+    "sent": 1000,
+    "sendSpan": 19,
+    "skew95": 19,
+    "skewMax": 19,
+    "skewMin": 0,
+    "arrivals": 1000,
+    "within1s": 897,
+    "business": 1000,
+    "peakHttp": 1000,
+    "peakBusiness": 1000,
+    "ok": 1000,
+    "p50": 3921.3359,
+    "p95": 4532.47,
+    "p99": 4589.4624,
+    "errorP95": null,
+    "rps": 217,
+    "unauthorized": 0,
+    "limited": 0,
+    "serverErrors": 0,
+    "aborted": 0,
+    "timeout": 0,
+    "cellErrors": 0,
+    "mfa": 0,
+    "duplicates": 0,
+    "unmatched": 0,
+    "valid": 1000,
+    "pairs": 30000,
+    "verified": true,
+    "revision": "bulk-digest",
+    "passed": false
+  },
+  "samples": [
+    {
+      "at": 1797941456060,
+      "metrics": [
+        "seminar_db_query_duration_seconds_sum 298.4594282000002",
+        "seminar_db_query_duration_seconds_count 1024",
+        "process_cpu_seconds_total 4.984",
+        "process_resident_memory_bytes 265170944",
+        "nodejs_eventloop_lag_p99_seconds 0.144179199"
+      ]
+    }
+  ]
+}

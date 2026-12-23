@@ -156,9 +156,9 @@ test("VC08 công bố cạnh tranh và ẩn tiêu chí theo giờ server qua HTT
 
     // Hai mốc mọi ngày trong tuần giữ chính xác cả giờ, phút và offset
     for (const [start, expected] of [
-      ["2026-11-21T23:30:00+07:00", "2026-11-22T01:15:00.000Z"],
-      ["2026-11-22T08:00:00+07:00", "2026-11-22T01:01:00.000Z"],
-      ["2026-12-31T23:00:00+07:00", "2027-01-02T08:15:00.000Z"],
+      ["2099-11-21T23:30:00+07:00", "2099-11-22T01:15:00.000Z"],
+      ["2099-11-22T08:00:00+07:00", "2099-11-22T01:01:00.000Z"],
+      ["2099-12-31T23:00:00+07:00", "2100-01-02T08:15:00.000Z"],
     ]) {
       const preview = await request("POST", "evaluation-periods/supplement-schedule/preview", adminToken, { supplementStartAt: start, supplementDeadline: expected });
       assert.equal(preview.status, 200, JSON.stringify(preview.body));
@@ -235,8 +235,11 @@ test("VC08 công bố cạnh tranh và ẩn tiêu chí theo giờ server qua HTT
     assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, { phase: "FIRST_REVIEW" })).status, 200);
     await prisma.evaluation.updateMany({ where: { periodId: secondId }, data: { firstReviewedAt: instant } });
     const secondEvaluation = await prisma.evaluation.findUniqueOrThrow({ where: { periodId_unitId: { periodId: secondId, unitId } } });
-    await prisma.evaluation.update({ where: { id: secondEvaluation.id }, data: { status: "SUPPLEMENT_REQUESTED", supplementRequestedAt: instant, supplementStartAt: new Date("2026-12-04T16:30:00Z"), supplementDeadline: new Date("2026-12-04T17:00:00Z") } });
-    assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, { phase: "SUPPLEMENT" })).status, 200);
+    await prisma.criterionScore.updateMany({ where: { evaluationId: secondEvaluation.id }, data: { needsSupplement: true, supplementNote: "Bổ sung hồ sơ kiểm thử" } });
+    assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, { phase: "SUPPLEMENT" })).status, 400);
+    assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, {
+      phase: "SUPPLEMENT", supplementStartAt: "2026-12-04T16:30:00Z", supplementDeadline: "2026-12-04T17:00:00Z",
+    })).status, 200);
     assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, { phase: "FINAL_REVIEW" })).status, 400);
     instant = new Date("2026-12-04T17:00:00Z");
     assert.equal((await request("POST", `evaluation-periods/${secondId}/transition-phase`, adminToken, { phase: "FINAL_REVIEW" })).status, 200);

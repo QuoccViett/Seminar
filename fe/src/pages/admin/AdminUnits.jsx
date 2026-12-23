@@ -73,7 +73,17 @@ export default function AdminUnits() {
   /** Gửi form tạo hoặc sửa, báo lỗi từng trường và chỉ đóng sau khi backend xác nhận
    * Không tự suy đoán kết quả thành công từ dữ liệu đang hiển thị trên màn
    */
-  async function save(values) {
+  const savingRef = useRef(false);
+  async function save(values, confirmed = false) {
+    if (savingRef.current) return;
+    if (editing?.isActive && !values.isActive && !confirmed) {
+      Modal.confirm({ title: "Khóa đơn vị " + editing.code + " · " + editing.name + "?",
+        content: "Tài khoản thuộc đơn vị sẽ không thể vào hồ sơ. Dữ liệu đã lưu được giữ nguyên.",
+        okText: "Khóa đơn vị", cancelText: "Quay lại", okButtonProps: { danger: true },
+        onOk: () => save(values, true) });
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     try {
       if (editing) await unitService.updateUnit(editing.id, values);
@@ -85,7 +95,7 @@ export default function AdminUnits() {
     } catch (error) {
       showFormError(error, form);
     } finally {
-      setSaving(false);
+      savingRef.current = false; setSaving(false);
     }
   }
 

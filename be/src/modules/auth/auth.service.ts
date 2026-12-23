@@ -90,7 +90,7 @@ export class AuthService {
       await tx.refreshToken.create({ data: { id: randomUUID(), userId: user.id, sessionId: sid, tokenHash: hashRefreshToken(refreshToken), expiresAt: new Date(now.getTime() + this.refreshTtl * 1000), createdAt: now } });
       await this.audit?.record({ actorId: user.id, action: "LOGIN_SUCCESS", entity: "User", entityId: user.id, ip }, tx);
     });
-    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
+    return { ...await this.sessions?.check(user.id, sid), accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
   }
   /** Xác minh thông tin đăng nhập và cấp phiên, kể cả tài khoản lạ vẫn so bcrypt giả
    * Không phân biệt tài khoản khóa, đơn vị khóa hoặc sai mật khẩu trong phản hồi lỗi
@@ -181,9 +181,10 @@ export class AuthService {
       await this.prisma.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
       throw invalidRefreshToken();
     }
-    if (this.sessions && !await this.sessions.claim(user.id, sid)) {
-      await this.prisma.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
-      throw new UnauthorizedException({ statusCode: 401, code: "SESSION_REPLACED", message: "Tài khoản vừa đăng nhập ở nơi khác.", details: [] });
+    try { await this.sessions?.check(user.id, sid); }
+    catch (error) {
+      if (error instanceof UnauthorizedException) await this.prisma.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
+      throw error;
     }
     // Cho phép khôi phục trang đổi mật khẩu sau reload; JwtAuthGuard vẫn chặn mọi API nghiệp vụ.
     const next = this.createRefreshToken();
@@ -193,6 +194,7 @@ export class AuthService {
       await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${user.id}::uuid FOR UPDATE`;
       const current = await tx.user.findUnique({ where: { id: user.id }, select: { credentialVersion: true, isActive: true } });
       if (!current?.isActive || current.credentialVersion !== user.credentialVersion) return "credentials-changed";
+      await this.sessions?.check(user.id, sid);
       const result = await tx.refreshToken.updateMany({ where: { id: stored.id, revokedAt: null, expiresAt: { gt: now } }, data: { revokedAt: now } });
       if (result.count !== 1) {
         await tx.refreshToken.updateMany({ where: { userId: user.id, sessionId: sid, revokedAt: null }, data: { revokedAt: now } });
@@ -203,9 +205,14 @@ export class AuthService {
     });
     if (rotated === "credentials-changed") throw invalidRefreshToken();
     if (!rotated) { await this.sessions?.release(user.id, sid); throw invalidRefreshToken(); }
-    return { accessToken, refreshToken: next, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
+    return { ...await this.sessions?.check(user.id, sid), accessToken, refreshToken: next, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(user) };
   }
   /** Thu hồi riêng token gửi lên, trả thành công cả khi token đã thu hồi hoặc không tồn tại */
+  activity(user: AuthenticatedUser) {
+    if (!user.sid || !this.sessions) throw invalidRefreshToken();
+    return this.sessions.check(user.id, user.sid, true);
+  }
+
   async logout(body: { refreshToken?: unknown } | null | undefined, entireSession = false) {
     const tokenHash = hashRefreshToken(requireRefreshToken(body));
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, select: { userId: true, sessionId: true, revokedAt: true } });
@@ -253,6 +260,6 @@ export class AuthService {
       return { ...user, mustChangePassword: false, credentialVersion: user.credentialVersion + 1 };
     });
     await this.cache?.invalidateUser(user.id);
-    return { accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(updated) };
+    return { ...await this.sessions?.check(currentUser.id, currentUser.sid!), accessToken, refreshToken, tokenType: "Bearer", expiresIn: this.accessTtl, user: await this.safeUser(updated) };
   }
 }

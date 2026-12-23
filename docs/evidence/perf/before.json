@@ -1,0 +1,93 @@
+[
+  {
+    "action": "self",
+    "n": 1,
+    "ok": true,
+    "ms": 138,
+    "sent": 108,
+    "received": 275,
+    "sql": 20,
+    "tx": 2,
+    "locks": 4,
+    "savepoints": null,
+    "db_ms": "5.94"
+  },
+  {
+    "action": "self",
+    "n": 5,
+    "ok": true,
+    "ms": 351,
+    "sent": 496,
+    "received": 1323,
+    "sql": 63,
+    "tx": 6,
+    "locks": 12,
+    "savepoints": null,
+    "db_ms": "9.73"
+  },
+  {
+    "action": "self",
+    "n": 30,
+    "ok": true,
+    "ms": 1754,
+    "sent": 2891,
+    "received": 7843,
+    "sql": 338,
+    "tx": 31,
+    "locks": 62,
+    "savepoints": null,
+    "db_ms": "43.41"
+  },
+  {
+    "action": "submit",
+    "n": 0,
+    "ok": true,
+    "ms": 842,
+    "sent": 2,
+    "received": 775,
+    "sql": 249,
+    "tx": 12,
+    "locks": 33,
+    "savepoints": null,
+    "db_ms": "38.32"
+  },
+  {
+    "action": "review",
+    "n": 1,
+    "ok": true,
+    "ms": 104,
+    "sent": 113,
+    "received": 335,
+    "sql": 12,
+    "tx": 1,
+    "locks": 2,
+    "savepoints": null,
+    "db_ms": "0.75"
+  },
+  {
+    "action": "review",
+    "n": 5,
+    "ok": true,
+    "ms": 142,
+    "sent": 521,
+    "received": 1623,
+    "sql": 51,
+    "tx": 5,
+    "locks": 10,
+    "savepoints": null,
+    "db_ms": "3.15"
+  },
+  {
+    "action": "review",
+    "n": 30,
+    "ok": true,
+    "ms": 1472,
+    "sent": 3041,
+    "received": 9643,
+    "sql": 301,
+    "tx": 30,
+    "locks": 60,
+    "savepoints": null,
+    "db_ms": "35.88"
+  }
+]

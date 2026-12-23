@@ -11,7 +11,7 @@ import type { NotificationPreferencesDto } from "./dto/notification-preferences.
 import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
-import { emailEventBody, queueEmailEvent, type EmailEvent } from "./email-event.js";
+import { emailEventBody, queueEmailEvent, queueSubmissionDigests, type EmailEvent } from "./email-event.js";
 
 type Channel = "WEB_PUSH" | "EMAIL" | "ZALO_ZNS";
 const CHANNELS: Channel[] = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
@@ -76,35 +76,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         if (!job) return false;
         const inputs = (job.payload as (Omit<NotifyUserInput, "expiresAt"> & { expiresAt?: string })[])
           .map((item) => ({ ...item, expiresAt: item.expiresAt ? new Date(item.expiresAt) : undefined }));
-        const preferences = await tx.notificationPreference.findMany({ where: { userId: { in: inputs.map((item) => item.userId) } } });
-        const enabled = new Map(preferences.map((item) => [`${item.userId}:${item.channel}`, item.enabled]));
+        await this.deliverMany(tx, inputs);
         const now = new Date();
-        const rows = inputs.map((item) => ({ id: randomUUID(), userId: item.userId, channel: "SYSTEM", type: item.type,
-          title: item.title, body: item.body, refType: item.refType ?? null, refId: item.refId ?? null,
-          dedupeKey: item.dedupeKey ?? null, expiresAt: item.expiresAt ?? null, createdAt: now }));
-        const inserted = await tx.notification.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true } });
-        const ids = new Set(inserted.map((item) => item.id));
-        const deliveries = rows.flatMap((row, index) => ids.has(row.id)
-          ? [...new Set(inputs[index]!.channels ?? CHANNELS)]
-            .filter((channel) => CHANNELS.includes(channel) && (channel !== "EMAIL" || !inputs[index]!.emailEvent) && (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(`${row.userId}:${channel}`) !== false)
-            .map((channel) => ({ id: randomUUID(), notificationId: row.id, channel, status: "PENDING", createdAt: now, updatedAt: now }))
-          : []);
-        if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
-        const emailEvents = new Map<string, { input: typeof inputs[number]; items: typeof inputs }>();
-        for (const [index, row] of rows.entries()) {
-          const input = inputs[index]!;
-          if (ids.has(row.id) && input.emailEvent && (input.channels ?? CHANNELS).includes("EMAIL") && enabled.get(`${row.userId}:EMAIL`) !== false) {
-            const key = `${input.userId}:${input.emailEvent.key}`;
-            const group = emailEvents.get(key) ?? { input, items: [] };
-            group.items.push(input);
-            emailEvents.set(key, group);
-          }
-        }
-        for (const [, { input, items }] of [...emailEvents].sort(([a], [b]) => a.localeCompare(b))) await queueEmailEvent(tx, input, input.emailEvent!, items);
-        await this.audit.recordMany(rows.filter((row) => ids.has(row.id)).map((row) => ({ actorId: null, action: "NOTIFICATION_QUEUED", entity: "Notification", entityId: row.id,
-          after: { userId: row.userId, type: row.type, refType: row.refType, refId: row.refId, channels: deliveries.filter((item) => item.notificationId === row.id).map((item) => item.channel) } })), tx);
         await tx.notificationOutbox.update({ where: { id: job.id }, data: { processedAt: now } });
-        for (const userId of new Set(inputs.map(input => input.userId))) this.invalidateAfterCommit(tx, userId);
         return true;
       }, { timeout: 10_000, maxWait: 5000 });
       if (!done) break;
@@ -142,6 +116,46 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
    * Khi có dedupeKey, INSERT ON CONFLICT giữ bản cũ nên retry hoặc hai transaction đồng thời không gửi lặp
    * ZNS chỉ xếp hàng khi hệ thống bật và cá nhân cho phép; Email/Push theo mặc định bật nếu chưa lưu preference
    */
+  async deliverMany(tx: Prisma.TransactionClient, inputs: NotifyUserInput[]) {
+    if (!inputs.length) return;
+    const preferences = await tx.notificationPreference.findMany({ where: { userId: { in: inputs.map((item) => item.userId) } } });
+    const enabled = new Map(preferences.map((item) => [`${item.userId}:${item.channel}`, item.enabled]));
+    const now = new Date();
+    const rows = inputs.map((item) => ({ id: randomUUID(), userId: item.userId, channel: "SYSTEM", type: item.type,
+      title: item.title, body: item.body, refType: item.refType ?? null, refId: item.refId ?? null,
+      dedupeKey: item.dedupeKey ?? null, expiresAt: item.expiresAt ?? null, createdAt: now }));
+    const inserted = await tx.notification.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true } });
+    const ids = new Set(inserted.map((item) => item.id));
+    const deliveries = rows.flatMap((row, index) => ids.has(row.id)
+      ? [...new Set(inputs[index]!.channels ?? CHANNELS)]
+        .filter((channel) => CHANNELS.includes(channel) && (channel !== "EMAIL" || !inputs[index]!.emailEvent) && (channel !== "ZALO_ZNS" || this.znsEnabled) && enabled.get(`${row.userId}:${channel}`) !== false)
+        .map((channel) => ({ id: randomUUID(), notificationId: row.id, channel, status: "PENDING", createdAt: now, updatedAt: now }))
+      : []);
+    if (deliveries.length) await tx.notificationDelivery.createMany({ data: deliveries });
+    const emailEvents = new Map<string, { input: typeof inputs[number]; items: typeof inputs }>();
+    for (const [index, row] of rows.entries()) {
+      const input = inputs[index]!;
+      if (ids.has(row.id) && input.emailEvent && (input.channels ?? CHANNELS).includes("EMAIL") && enabled.get(`${row.userId}:EMAIL`) !== false) {
+        const key = `${input.userId}:${input.emailEvent.key}`;
+        const group = emailEvents.get(key) ?? { input, items: [] };
+        group.items.push(input);
+        emailEvents.set(key, group);
+      }
+    }
+    const groups = [...emailEvents].sort(([a], [b]) => a.localeCompare(b)).map(([, group]) => group);
+    const first = groups[0]?.input;
+    if (groups.length > 1 && first?.type === "EVALUATION_SUBMITTED" && first.emailEvent?.repeatable &&
+        groups.every(({ input, items }) => items.length === 1 && input.emailEvent?.key === first.emailEvent?.key &&
+          input.title === first.title && input.body === first.body && !input.expiresAt)) {
+      await queueSubmissionDigests(tx, groups.map(g => g.input.userId), first, first.emailEvent);
+    } else {
+      for (const { input, items } of groups) await queueEmailEvent(tx, input, input.emailEvent!, items);
+    }
+    await this.audit.recordMany(rows.filter((row) => ids.has(row.id)).map((row) => ({ actorId: null, action: "NOTIFICATION_QUEUED", entity: "Notification", entityId: row.id,
+      after: { userId: row.userId, type: row.type, refType: row.refType, refId: row.refId, channels: deliveries.filter((item) => item.notificationId === row.id).map((item) => item.channel) } })), tx);
+    for (const input of inputs) this.invalidateAfterCommit(tx, input.userId);
+  }
+
   async notifyUser(tx: Prisma.TransactionClient, input: NotifyUserInput): Promise<NotificationWithDeliveries> {
     if (!input.userId || !input.type.trim() || !input.title.trim() || !input.body.trim()) throw invalid("notification", "Thông báo phải có người nhận, loại, tiêu đề và nội dung.");
     if (input.type.length > 100 || input.title.length > 255 || input.body.length > 4000 || (input.dedupeKey?.length ?? 0) > 255) throw invalid("notification", "Thông báo hoặc khóa chống trùng vượt quá độ dài cho phép.");

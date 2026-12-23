@@ -1,11 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from "class-validator";
+import { IsDateString, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from "class-validator";
 
 /** Nhận điểm và lý do cho một lá, không nhận danh tính hoặc trạng thái từ client
  * Service kiểm giới hạn tối đa và lý do sau khi khóa snapshot hồ sơ
  */
 export class ReviewScoreDto {
+  @ApiPropertyOptional({ format: "date-time", description: "Phiên bản dòng khi bắt đầu nhập" })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  expectedUpdatedAt?: string;
+
   @ApiProperty({ minimum: 0, multipleOf: 0.01 })
   @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false }, { message: "Điểm thẩm định phải là số có tối đa hai chữ số thập phân" })
   @Min(0, { message: "Điểm thẩm định không được âm" })
@@ -75,4 +80,14 @@ export class BatchFinalizeDto {
   @ArrayUnique({ message: "Không được lặp hồ sơ trong cùng lần chốt" })
   @IsUUID("4", { each: true, message: "Mã hồ sơ không hợp lệ" })
   evaluationIds!: string[];
+}
+
+export class AcceptSelectedDto {
+  @ApiProperty({ type: [String], minItems: 1, maxItems: 100, uniqueItems: true })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ArrayUnique((id: unknown) => typeof id === "string" ? id.toLowerCase() : id)
+  @IsUUID("4", { each: true })
+  criterionIds!: string[];
 }

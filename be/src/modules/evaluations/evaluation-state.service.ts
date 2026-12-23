@@ -113,12 +113,12 @@ export class EvaluationStateService {
     const admins = await tx.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
     const unit = automatic ? null : await tx.unit.findUnique({ where: { id: evaluation.unitId }, select: { name: true } });
     // Cùng chính sách với scheduler: tự khóa không gửi email riêng cho từng hồ sơ.
-    for (const admin of admins.sort((a, b) => a.id.localeCompare(b.id))) await this.notifications.notifyUser(tx, {
+    await this.notifications.deliverMany(tx, admins.sort((a, b) => a.id.localeCompare(b.id)).map(admin => ({
       userId: admin.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "EVALUATION_SUBMITTED",
       ...(automatic ? { channels: [] } : { emailEvent: { key: `EVALUATION_SUBMITTED:${evaluation.periodId}`, repeatable: true, title: "Tổng hợp đơn vị đã nộp hồ sơ", refType: "EVALUATION_PERIOD", refId: evaluation.periodId } }),
       title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đơn vị đã nộp hồ sơ", body: unit ? `Đơn vị ${unit.name} đã nộp hồ sơ tự chấm` : comment,
       dedupeKey: `EVALUATION_PENDING_REVIEW:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
-    });
+    })));
     return after;
   }
 

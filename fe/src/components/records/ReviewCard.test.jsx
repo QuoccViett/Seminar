@@ -18,7 +18,7 @@ beforeAll(() => {
   });
 });
 /** Mỗi test có DOM và clock riêng để test lỗi không làm rò trạng thái sang trường hợp tiếp theo */
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { sessionStorage.clear(); cleanup(); vi.restoreAllMocks(); });
 /** Trả lại API global sau tệp kiểm thử, không thay thế ResizeObserver của browser thật */
 afterAll(() => { vi.unstubAllGlobals(); });
 
@@ -44,6 +44,7 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
   it("chia 5 tiêu chí lá mỗi trang, giữ nháp và yêu cầu bổ sung xuyên trang", async () => {
     const snapshot = record();
     snapshot.permissions.canRequestSupplement = true;
+    sessionStorage.setItem("reviewPageSize","5");
     const criteria = Array.from({ length: 12 }, (_, index) => ({ ...snapshot.criteria[0], criterionId: `C${index + 1}`, code: `C${index + 1}`, name: `Tiêu chí ${index + 1}` }));
     snapshot.criteria = [{ criterionId: "group", code: "I", name: "Nhóm tiêu chí", children: [{ criterionId: "subgroup", code: "I.1", name: "Nhóm con", children: criteria }] }];
     const props = { summary: { maxTotalScore: 720 }, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize: vi.fn() };
@@ -70,13 +71,16 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     await waitFor(() => expect(requestSupplement).toHaveBeenCalledWith(snapshot.id, { items: [{ criterionId: "C1", note: "Bổ sung kế hoạch" }, { criterionId: "C6", note: "Bổ sung báo cáo" }] }));
     await waitFor(() => expect(screen.getByLabelText("Điểm thẩm định C1", { exact: true })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Điểm thẩm định C1", { exact: true }), { target: { value: "49" } });
+    fireEvent.change(screen.getByLabelText("Lý do thẩm định C1"), { target: { value: "Giảm điểm" } });
     fireEvent.click(pagination().getByLabelText("Trang 2"));
+    fireEvent.change(screen.getByLabelText("Lý do thẩm định C6"), { target: { value: "Giảm điểm" } });
     fireEvent.change(screen.getByLabelText("Điểm thẩm định C6", { exact: true }), { target: { value: "48" } });
     expect(screen.getByText(/Tổng điểm Admin: 597\/720/u)).toBeInTheDocument();
     fireEvent.click(pagination().getByLabelText("Về trang đầu"));
     expect(screen.getByLabelText("Điểm thẩm định C1", { exact: true })).toHaveValue("49.00");
     fireEvent.click(screen.getByRole("button", { name: /Lưu tất cả thẩm định/u }));
-    await waitFor(() => expect(reviewScores).toHaveBeenCalledWith(snapshot.id, [{ criterionId: "C1", adminScore: 49, adminComment: "" }, { criterionId: "C6", adminScore: 48, adminComment: "" }]));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận" }));
+    await waitFor(() => expect(reviewScores).toHaveBeenCalledWith(snapshot.id, [{ criterionId: "C1", adminScore: 49, adminComment: "Giảm điểm" }, { criterionId: "C6", adminScore: 48, adminComment: "Giảm điểm" }]));
   });
 
   it("tự cuộn tới tiêu chí khi mở và chuyển trang, giữ vị trí khi polling", () => {
@@ -85,6 +89,7 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll });
     try {
       const snapshot = record();
+      sessionStorage.setItem("reviewPageSize","5");
       snapshot.criteria = Array.from({ length: 6 }, (_, index) => ({ ...snapshot.criteria[0], criterionId: `C${index + 1}`, code: `C${index + 1}` }));
       const props = { summary: {}, onReload: vi.fn(), onBusyChange: vi.fn(), onFinalize: vi.fn() };
       const view = render(<ReviewCard {...props} record={snapshot} />);
@@ -147,6 +152,7 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     const view = render(<ReviewCard {...props} record={initial} />);
     fireEvent.change(screen.getByRole("spinbutton", { name: "Điểm thẩm định A", exact: true }), { target: { value: "49" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Điểm thẩm định B", exact: true }), { target: { value: "48" } });
+    for (const id of ["A","B"]) fireEvent.change(screen.getByLabelText("Lý do thẩm định "+id),{target:{value:"Ghi chú"}});
     expect(screen.getByText(/Tổng điểm Admin: 97\/120/u)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Lưu tất cả thẩm định", exact: true }));
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
@@ -164,4 +170,20 @@ describe("thẩm định giữ nháp và quyền từ backend", () => {
     expect(screen.getByRole("spinbutton", { name: "Điểm thẩm định A", exact: true })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Chấp nhận các ô chưa duyệt", exact: true })).toBeDisabled();
   });
+});
+
+it("30 lá: mặc định 10, sửa 5 điểm đã duyệt rồi hoàn nguyên 2 chỉ gửi đúng 3 và giữ lý do", async () => {
+  const snapshot=record();
+  snapshot.criteria=Array.from({length:30},(_,i)=>({...snapshot.criteria[0],criterionId:"K"+i,code:"K"+i,adminScore:45,adminComment:"Căn cứ cũ",updatedAt:"2026-12-20T00:00:00.000Z"}));
+  reviewScores.mockClear().mockImplementationOnce(async(_id,items)=>({results:items.map(item=>({...item,ok:true}))}));
+  render(<ReviewCard record={snapshot} summary={{maxTotalScore:1800}} onReload={vi.fn()} onBusyChange={vi.fn()} onFinalize={vi.fn()}/>);
+  expect(screen.getAllByRole("spinbutton")).toHaveLength(10);
+  const field=i=>screen.getByLabelText("Điểm thẩm định K"+i,{exact:true});
+  for(let i=0;i<5;i++)fireEvent.change(field(i),{target:{value:"44"}});
+  for(let i=3;i<5;i++)fireEvent.change(field(i),{target:{value:"45"}});
+  expect(reviewScores).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Lưu tất cả thẩm định"}));
+  await waitFor(()=>expect(reviewScores).toHaveBeenCalledTimes(1));
+  expect(reviewScores).toHaveBeenCalledWith(snapshot.id,[0,1,2].map(i=>({criterionId:"K"+i,adminScore:44,adminComment:"Căn cứ cũ",expectedUpdatedAt:"2026-12-20T00:00:00.000Z"})));
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Lưu tất cả thẩm định"})).toBeDisabled());
 });

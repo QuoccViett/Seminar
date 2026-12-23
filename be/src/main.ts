@@ -8,6 +8,7 @@ import { createApiValidationPipe } from "./common/pipes/api-validation.pipe.js";
 import { ApiSerializationInterceptor } from "./common/interceptors/api-serialization.interceptor.js";
 import helmet from "helmet";
 import express from "express";
+import { installBurstProbe } from "./common/middleware/burst-probe.js";
 import { installHttpSecurity, redisRateLimitStore } from "./common/middleware/http-security.js";
 import { REDIS } from "./common/redis/redis.module.js";
 import type { Redis } from "ioredis";
@@ -24,6 +25,7 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   const redis = app.get<Redis | null>(REDIS);
 
+  if (process.env.NODE_ENV === "test" && process.env.LOAD_PROBE_RUN) installBurstProbe(app, process.env.LOAD_PROBE_RUN);
   // CSP chặt cho API; Swagger chỉ được nới script ở đúng đường tài liệu ngoài production.
   app.use(
     helmet({
@@ -140,7 +142,7 @@ async function bootstrap(): Promise<void> {
   }
 
   app.enableShutdownHooks();
-  await app.listen(config.get<number>("PORT", 3000), "0.0.0.0");
+  await app.listen(config.get<number>("PORT", 3000), process.env.NODE_ENV === "test" && process.env.LOOPBACK_ONLY === "true" ? "127.0.0.1" : "0.0.0.0");
 }
 
 bootstrap().catch(() => {

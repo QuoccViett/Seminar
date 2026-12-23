@@ -15,6 +15,9 @@ const baseUrl = __ENV.BASE_URL || config.baseUrl;
 const target = Number(__ENV.TARGET_VUS || 1000);
 if (!Number.isInteger(target) || target < 1 || target > users.length) throw new Error("TARGET_VUS vượt số danh tính test hoặc không hợp lệ");
 if (baseUrl !== config.baseUrl) throw new Error("BASE_URL phải trùng backend local trong fixture");
+const peakErrors = new Rate("hold_errors");
+const peakChecks = new Rate("hold_checks");
+let lastActivity = 0;
 const failures = new Rate("workload_errors");
 const exportFailures = new Rate("report_export_errors");
 const replacedSessions = new Counter("session_replaced");
@@ -63,6 +66,10 @@ export function setup() {
 export default function () {
   const user = users[exec.vu.idInTest - 1];
   const headers = { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json" };
+  if (Date.now() - lastActivity > 60000) {
+    http.post(baseUrl+"/api/v1/auth/activity","{}",{headers,tags:{name:"user_activity"}});
+    lastActivity=Date.now();
+  }
   const path = `${baseUrl}/api/v1/evaluations/${user.evaluationId}`;
   const choice = Math.random();
   let result;
@@ -81,5 +88,7 @@ export default function () {
     try { return response.json() !== null; } catch { return false; }
   } });
   failures.add(!ok);
+  const clock = exec.instance.currentTestRunDuration;
+  if (clock >= 120000 && clock < 300000) { peakErrors.add(!ok); peakChecks.add(ok); }
   sleep(1 + Math.random() * 2);
 }

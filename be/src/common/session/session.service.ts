@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable, Logger, UnauthorizedException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Redis } from "ioredis";
 import { REDIS } from "../redis/redis.module.js";
 import { MetricsService } from "../services/metrics.service.js";
 
 export interface SessionStore {
+  remaining(userId: string, sid: string, renewMs?: number): Promise<number>;
   claim(userId: string, sid: string, ttlMs: number, force: boolean): Promise<boolean>;
   touch(userId: string, sid: string, ttlMs: number): Promise<boolean>;
   release(userId: string, sid: string): Promise<boolean>;
@@ -25,6 +26,14 @@ export class MemorySessionStore implements SessionStore {
     const value = this.sessions.get(userId);
     if (value && value.expires <= Date.now()) { clearTimeout(value.timer); this.sessions.delete(userId); return undefined; }
     return value;
+  }
+  async remaining(userId: string, sid: string, renewMs = 0) {
+    const cur = this.get(userId);
+    if (!cur) return 0;
+    if (cur.sid !== sid) return -1;
+    if (renewMs && cur.expires - Date.now() > renewMs - 250) return cur.expires - Date.now();
+    if (renewMs) this.set(userId, sid, renewMs);
+    return renewMs || Math.max(0, cur.expires - Date.now());
   }
   async claim(userId: string, sid: string, ttlMs: number, force: boolean): Promise<boolean> {
     const current = this.get(userId);
@@ -53,6 +62,17 @@ const RELEASE = `if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('D
 /** Các thao tác nguyên tử không nhận lại khóa đã bị thay thế. */
 export class RedisSessionStore implements SessionStore {
   constructor(private readonly redis: Redis, private readonly prefix = "sess:") {}
+  async remaining(userId: string, sid: string, renewMs = 0) {
+    // Check ownership and expiry, and only then extend an existing key in the same Lua command.
+    return Number(await this.redis.eval(`local current=redis.call('GET',KEYS[1])
+      if not current then return 0 end
+      if current~=ARGV[1] then return -1 end
+      local ttl=redis.call('PTTL',KEYS[1])
+      if ttl<=0 then return 0 end
+      if tonumber(ARGV[2])>0 and ttl>tonumber(ARGV[2])-250 then return ttl end
+      if tonumber(ARGV[2])>0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]); return tonumber(ARGV[2]) end
+      return ttl`, 1, this.prefix + userId, sid, renewMs));
+  }
   async claim(userId: string, sid: string, ttlMs: number, force: boolean): Promise<boolean> {
     return Number(await this.redis.eval(CLAIM, 1, this.prefix + userId, sid, ttlMs, force ? 1 : 0)) === 1;
   }
@@ -75,19 +95,32 @@ export class SessionService {
     this.store = redis ? new RedisSessionStore(redis) : new MemorySessionStore();
     this.enabled = config.get<boolean>("SINGLE_SESSION_ENABLED") !== false;
     this.failOpen = config.get<boolean>("SESSION_FAIL_OPEN") === true;
-    this.ttlMs = Number(config.get("SESSION_TTL_SECONDS") ?? 300) * 1000;
+    this.ttlMs = Number(config.get("SESSION_IDLE_TIMEOUT_SECONDS") ?? 180) * 1000;
   }
-  private async execute(action: () => Promise<boolean>): Promise<boolean> {
-    if (!this.enabled) return true;
+  private async execute<T>(action: () => Promise<T>, fallback: T): Promise<T> {
     const started = Date.now();
     try { return await action(); } catch {
       this.metrics.observeSessionFailure();
       this.logger.warn("Không thể kiểm tra phiên; kiểm tra kết nối Redis.");
-      if (this.failOpen) return true;
+      if (this.failOpen) return fallback;
       throw new ServiceUnavailableException({ statusCode: 503, code: "SESSION_STORE_UNAVAILABLE", message: "Không thể kiểm tra phiên đăng nhập.", details: [] });
     } finally { this.metrics.observeSessionLatency(Date.now() - started); }
   }
-  claim(userId: string, sid: string, force = false): Promise<boolean> { return this.execute(() => this.store.claim(userId, sid, this.ttlMs, force)); }
-  touch(userId: string, sid: string): Promise<boolean> { return this.execute(() => this.store.touch(userId, sid, this.ttlMs)); }
-  release(userId: string, sid: string): Promise<boolean> { return this.execute(() => this.store.release(userId, sid)); }
+  private key(userId: string, sid: string) { return this.enabled ? userId : userId + ":" + sid; }
+  claim(userId: string, sid: string, force = false) {
+    return this.execute(() => this.store.claim(this.key(userId, sid), sid, this.ttlMs, force), true);
+  }
+  async check(userId: string, sid: string, activity = false) {
+    const remaining = await this.execute(() => this.store.remaining(this.key(userId, sid), sid, activity ? this.ttlMs : 0), this.ttlMs);
+    if (remaining <= 0) throw new UnauthorizedException({ statusCode: 401,
+      code: remaining < 0 ? "SESSION_REPLACED" : "SESSION_IDLE_TIMEOUT",
+      message: remaining < 0 ? "Tài khoản vừa đăng nhập ở nơi khác." : "Phiên hết hạn do không thao tác. Vui lòng đăng nhập lại.", details: [] });
+    const serverTime = Date.now();
+    return { idleExpiresAt: serverTime + Math.min(remaining, this.ttlMs), serverTime, sessionId: sid };
+  }
+  touch(userId: string, sid: string) {
+    if (!this.enabled) return Promise.resolve(true);
+    return this.execute(() => this.store.touch(userId, sid, this.ttlMs), true);
+  }
+  release(userId: string, sid: string) { return this.execute(() => this.store.release(this.key(userId, sid), sid), true); }
 }

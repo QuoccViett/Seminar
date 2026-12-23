@@ -105,11 +105,11 @@ export default function AdminReports() {
     {!periodLoading && !periodError && !periods.length && <Empty description="Chưa có kỳ đánh giá" />}
     <Card title="Tạo báo cáo" className="report-create-card">
       <Space wrap size={[16, 16]}>
-        <label htmlFor="report-period">Kỳ đánh giá</label><Select id="report-period" aria-label="Kỳ đánh giá" style={{ minWidth: 260 }} value={periodId} loading={periodLoading} disabled={creating || periodLoading} options={periods.map((item) => ({ value: item.id, label: `${item.name} (${item.year})` }))} onChange={(id) => { setPeriodId(id); setPage(1); setNotice(""); setOperationError(""); }} />
-        <label htmlFor="report-type">Loại báo cáo</label><Select id="report-type" aria-label="Loại báo cáo" style={{ minWidth: 270 }} value={reportType} disabled={creating} options={typeOptions} onChange={setReportType} />
+        <label htmlFor="report-period">Kỳ đánh giá</label><Select id="report-period" aria-label="Kỳ đánh giá" style={{ width: 260, minWidth: 0, maxWidth: "100%" }} value={periodId} loading={periodLoading} disabled={creating || periodLoading} options={periods.map((item) => ({ value: item.id, label: `${item.name} (${item.year})` }))} onChange={(id) => { setPeriodId(id); setPage(1); setNotice(""); setOperationError(""); }} />
+        <label htmlFor="report-type">Loại báo cáo</label><Select id="report-type" aria-label="Loại báo cáo" style={{ width: 270, minWidth: 0, maxWidth: "100%" }} value={reportType} disabled={creating} options={typeOptions} onChange={setReportType} />
         <label htmlFor="report-format">Định dạng</label><Select id="report-format" aria-label="Định dạng" style={{ width: 130 }} value={reportType === "SUMMARY_ALL_UNITS" ? "XLSX" : format} disabled={creating} options={(reportType === "SUMMARY_ALL_UNITS" ? ["XLSX"] : ["PDF", "DOCX"]).map((value) => ({ value, label: value === "DOCX" ? "Word" : value }))} onChange={setFormat} />
       </Space>
-      {reportType === "UNIT_APPRAISAL_MINUTES" && <Space wrap style={{ marginTop: 16 }}><label htmlFor="report-evaluation">Hồ sơ đơn vị</label><Select id="report-evaluation" aria-label="Hồ sơ đơn vị" style={{ minWidth: 360 }} value={evaluationId} loading={evaluationLoading} disabled={creating || evaluationLoading} options={evaluations.map((item) => ({ value: item.id, label: `${item.unit.name} — ${statusLabels[item.status] ?? "Chưa xác định"}` }))} onChange={setEvaluationId} />{!evaluationLoading && !evaluationError && !evaluations.length && <Typography.Text>Chưa có hồ sơ trong kỳ này</Typography.Text>}</Space>}
+      {reportType === "UNIT_APPRAISAL_MINUTES" && <Space wrap style={{ marginTop: 16 }}><label htmlFor="report-evaluation">Hồ sơ đơn vị</label><Select id="report-evaluation" aria-label="Hồ sơ đơn vị" style={{ width: 360, minWidth: 0, maxWidth: "100%" }} value={evaluationId} loading={evaluationLoading} disabled={creating || evaluationLoading} options={evaluations.map((item) => ({ value: item.id, label: `${item.unit.name} — ${statusLabels[item.status] ?? "Chưa xác định"}` }))} onChange={setEvaluationId} />{!evaluationLoading && !evaluationError && !evaluations.length && <Typography.Text>Chưa có hồ sơ trong kỳ này</Typography.Text>}</Space>}
       {evaluationError && <Alert type="error" title={evaluationError} action={<Button onClick={() => setEvaluationRetry((value) => value + 1)}>Thử tải lại hồ sơ</Button>} />}
       <Button type="primary" onClick={create} loading={creating} disabled={!periodId || Boolean(periodError) || (reportType === "UNIT_APPRAISAL_MINUTES" && (!evaluationId || evaluationLoading || Boolean(evaluationError)))}>Tạo báo cáo</Button>
       {creating && <Alert type="info" title="Đang tạo và lưu tệp báo cáo, vui lòng chờ" />}
@@ -117,8 +117,8 @@ export default function AdminReports() {
     {notice && <Alert type="success" title={notice} showIcon />}{operationError && <Alert type="error" title={operationError} showIcon />}
     <Card title="Lịch sử báo cáo">
       <Space wrap style={{ marginBottom: 16 }}>
-        <Select aria-label="Lọc loại báo cáo" placeholder="Tất cả loại báo cáo" allowClear style={{ minWidth: 260 }} value={filterType} options={typeOptions} onChange={(value) => { setFilterType(value); setPage(1); }} />
-        <Select aria-label="Lọc định dạng" placeholder="Tất cả định dạng" allowClear style={{ minWidth: 170 }} value={filterFormat} options={["XLSX", "PDF", "DOCX"].map((value) => ({ value, label: value }))} onChange={(value) => { setFilterFormat(value); setPage(1); }} />
+        <Select aria-label="Lọc loại báo cáo" placeholder="Tất cả loại báo cáo" allowClear style={{ width: 260, minWidth: 0, maxWidth: "100%" }} value={filterType} options={typeOptions} onChange={(value) => { setFilterType(value); setPage(1); }} />
+        <Select aria-label="Lọc định dạng" placeholder="Tất cả định dạng" allowClear style={{ width: 170, minWidth: 0, maxWidth: "100%" }} value={filterFormat} options={["XLSX", "PDF", "DOCX"].map((value) => ({ value, label: value }))} onChange={(value) => { setFilterFormat(value); setPage(1); }} />
         <Button onClick={() => setRefresh((value) => value + 1)} loading={loading}>Tải lại lịch sử</Button>
       </Space>
       {error && <Alert type="error" title={error} showIcon />}
@@ -127,7 +127,7 @@ export default function AdminReports() {
         { title: "Trạng thái", dataIndex: "status", render: (value) => <Tag color={value === "READY" ? "green" : "default"}>{value === "READY" ? "Sẵn sàng" : "Chưa sẵn sàng"}</Tag> },
         { title: "Dung lượng", dataIndex: "sizeBytes", align: "right", render: (value) => value == null ? "Chưa có" : `${new Intl.NumberFormat("vi-VN").format(value)} byte` },
         { title: "Tạo lúc (Việt Nam)", dataIndex: "createdAt", render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
-        { title: "Tải tệp", render: (_, row) => <Button disabled={Boolean(downloading) || row.status !== "READY"} loading={downloading === row.id} onClick={() => download(row.id)}>Tải {row.format}</Button> },
+        { title: "Tải tệp", render: (_, row) => <Button title={row.status !== "READY" ? "Tệp chưa sẵn sàng. Tải lại lịch sử để cập nhật trạng thái." : undefined} disabled={Boolean(downloading) || row.status !== "READY"} loading={downloading === row.id} onClick={() => download(row.id)}>Tải {row.format}</Button> },
       ]} />
     </Card>
   </Space></ConfigProvider>;

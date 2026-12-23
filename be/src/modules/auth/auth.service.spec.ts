@@ -91,7 +91,7 @@ function mfaForLogin() {
 test("đăng nhập hai bước không cấp phiên trước OTP; mã sai được thử lại và challenge chỉ dùng một lần", async () => {
   const challenges = new LoginChallengeService();
   let claimed = 0;
-  const { service, createdRefreshTokens } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { claim: async () => { claimed++; return true; }, touch: async () => true, release: async () => true } });
+  const { service, createdRefreshTokens } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { check: async () => ({}), claim: async () => { claimed++; return true; }, touch: async () => true, release: async () => true } });
   const first = await service.startLogin({ username: "admin", password: "correct-password" });
   assert.ok("mfaRequired" in first);
   assert.equal("accessToken" in first, false);
@@ -122,7 +122,7 @@ test("mật khẩu sai không tạo challenge; đổi phiên bản mật khẩu 
 test("trùng phiên tự thay sau MFA hợp lệ trong một lần gửi OTP và challenge chỉ dùng một lần", async () => {
   let claimed = false;
   const challenges = new LoginChallengeService();
-  const { service } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { claim: async (_id: string, _sid: string, force: boolean) => { claimed = force; return force; }, touch: async () => true, release: async () => true } });
+  const { service } = await makeService({ challenges, mfa: mfaForLogin(), sessions: { check: async () => ({}), claim: async (_id: string, _sid: string, force: boolean) => { claimed = force; return force; }, touch: async () => true, release: async () => true } });
   const first = await service.startLogin({ username: "admin", password: "correct-password" });
   assert.ok("mfaRequired" in first);
   assert.equal(claimed, false);
@@ -134,7 +134,7 @@ test("trùng phiên tự thay sau MFA hợp lệ trong một lần gửi OTP và
 
 test("sai mật khẩu, sai OTP hoặc hủy MFA giữ nguyên phiên cũ; MFA hợp lệ mới thay SID", async () => {
   const store = new MemorySessionStore();
-  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
+  const sessions = { check: async () => ({}), claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
   const { service, user, createdRefreshTokens } = await makeService({ sessions, challenges: new LoginChallengeService(), mfa: mfaForLogin() });
   await sessions.claim(user.id, "old-session", false);
   await assert.rejects(service.startLogin({ username: "admin", password: "wrong" }));
@@ -157,7 +157,7 @@ test("sai mật khẩu, sai OTP hoặc hủy MFA giữ nguyên phiên cũ; MFA h
 test("đăng nhập trình duyệt tự thay phiên không MFA cho cả ADMIN và UNIT", async () => {
   for (const role of ["ADMIN", "UNIT"]) {
     const claimed: boolean[] = [];
-    const { service, user, revokedTokens } = await makeService({ sessions: { claim: async (_id: string, _sid: string, force: boolean) => { claimed.push(force); return force; }, touch: async () => true, release: async () => true } });
+    const { service, user, revokedTokens } = await makeService({ sessions: { check: async () => ({}), claim: async (_id: string, _sid: string, force: boolean) => { claimed.push(force); return force; }, touch: async () => true, release: async () => true } });
     user.role = role;
     if (role === "UNIT") { user.unitId = "unit" as never; user.unit = { isActive: true } as never; }
     const pair = await service.startLogin({ username: "admin", password: "correct-password" });
@@ -183,7 +183,7 @@ test("MfaService thật tiêu thụ OTP hoặc mã khôi phục đúng một l�
     } };
     const database = { userMfa, $transaction: async (action: (tx: unknown) => unknown) => action({ $executeRaw: async () => 1, user: { findUniqueOrThrow: async () => ({ credentialVersion: 0 }) }, userMfa }) };
     const store = new MemorySessionStore();
-    const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
+    const sessions = { check: async () => ({}), claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 60000, force), touch: (id: string, sid: string) => store.touch(id, sid, 60000), release: (id: string, sid: string) => store.release(id, sid) };
     const mfa = new MfaService(database as never, new ConfigService({ MFA_ENABLED: true, MFA_ENCRYPTION_KEY: key }), { record: async () => {} } as never, {} as never, sessions as never);
     const { service } = await makeService({ sessions, challenges: new LoginChallengeService(), mfa: mfa as never });
     await sessions.claim(userId, "old", false);
@@ -206,7 +206,7 @@ test("MfaService thật tiêu thụ OTP hoặc mã khôi phục đúng một l�
 
 test("hai yêu cầu tự thay phiên cùng challenge chỉ cấp một SID và không đẩy phiên thắng ra ngoài", async () => {
   const store = new MemorySessionStore();
-  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  const sessions = { check: async () => ({}), claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
   const mfa = mfaForLogin();
   mfa.verifyLogin = async (_user: unknown, otp: unknown, claim: () => Promise<void>) => {
     if (!otp) throw new UnauthorizedException({ code: "MFA_REQUIRED" });
@@ -627,7 +627,7 @@ test("từ chối mật khẩu mới vượt 72 byte UTF-8", async () => {
 
 test("đăng nhập chỉ báo phiên khác sau mật khẩu đúng; force thay sid và thu hồi token", async () => {
   const store = new MemorySessionStore();
-  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  const sessions = { check: async () => ({}), claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
   let revocations = 0;
   const { service, createdRefreshTokens, user } = await makeService({ sessions, prisma: { $transaction: async (callback: (tx: unknown) => unknown) => callback({ user: { updateMany: async () => ({ count: 1 }) }, refreshToken: { create: async ({ data }: { data: Row }) => createdRefreshTokens.push(data), updateMany: async () => { revocations++; return { count: 1 }; } } }) } });
   const first = await service.login({ username: "admin", password: "correct-password" });
@@ -644,7 +644,7 @@ test("đăng nhập chỉ báo phiên khác sau mật khẩu đúng; force thay 
 
 test("lỗi ký token giải phóng khóa đăng nhập", async () => {
   const store = new MemorySessionStore();
-  const sessions = { claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
+  const sessions = { check: async () => ({}), claim: (id: string, sid: string, force: boolean) => store.claim(id, sid, 5000, force), touch: (id: string, sid: string) => store.touch(id, sid, 5000), release: (id: string, sid: string) => store.release(id, sid) };
   const { service, user } = await makeService({ sessions, jwtService: { signAsync: async () => { throw new Error("sign"); } } });
   await assert.rejects(service.login({ username: "admin", password: "correct-password" }));
   assert.equal(await store.claim(user.id, "next", 1000, false), true);
@@ -656,11 +656,15 @@ test("refresh cũ thiếu sessionId bị từ chối", async () => {
   await assert.rejects(service.refresh({ refreshToken: "old" }), (error: unknown) => http(error).getResponse().code === "INVALID_REFRESH_TOKEN");
 });
 
-test("refresh nhận lại khóa hết hạn và từ chối khóa đã có phiên khác", async () => {
+test("refresh không hồi sinh khóa hết hạn và từ chối khóa đã có phiên khác", async () => {
   const store = new MemorySessionStore();
   const uid = "11111111-1111-4111-8111-111111111111";
   const sid = "22222222-2222-4222-8222-222222222222";
-  const sessions = { claim: (id: string, tokenSid: string, force = false) => store.claim(id, tokenSid, 5000, force) };
+  await store.claim(uid, sid, 5000, false);
+  const sessions = { check: async (id: string, key: string) => {
+    if (await store.remaining(id,key) === 0) throw new UnauthorizedException({code:"SESSION_IDLE_TIMEOUT"});
+    if (await store.remaining(id, key) < 0) throw new UnauthorizedException({ code: "SESSION_REPLACED" });
+  }, claim: (id: string, tokenSid: string, force = false) => store.claim(id, tokenSid, 5000, force) };
   let revoked: Row | undefined;
   const { service, createdRefreshTokens } = await makeService({ sessions, prisma: {
     refreshToken: { findUnique: async () => ({ id: "old", userId: uid, sessionId: sid, expiresAt: new Date(Date.now() + 60000), revokedAt: null }), updateMany: async ({ where }: { where: Row }) => { revoked = where; return { count: 1 }; } },
@@ -669,6 +673,9 @@ test("refresh nhận lại khóa hết hạn và từ chối khóa đã có phi�
   const refreshed = await service.refresh({ refreshToken: "old" });
   assert.equal(JSON.parse(refreshed.accessToken).payload.sid, sid);
   assert.equal(createdRefreshTokens[0].sessionId, sid);
+  await store.release(uid, sid);
+  await assert.rejects(service.refresh({ refreshToken: "old" }), (error: unknown) => http(error).getResponse().code === "SESSION_IDLE_TIMEOUT");
+  assert.equal(createdRefreshTokens.length, 1);
   await store.claim(uid, "different", 5000, true);
   await assert.rejects(service.refresh({ refreshToken: "old" }), (error: unknown) => http(error).getResponse().code === "SESSION_REPLACED");
   assert.equal(revoked?.sessionId, sid);
@@ -710,7 +717,7 @@ test("browser logout thu hồi toàn bộ token cùng sid kể cả cookie vừa
 
 test("refresh không tạo token khi mật khẩu đổi trong lúc chờ khóa user", async () => {
   let created = false; let released = false;
-  const { service } = await makeService({ sessions: { claim: async () => true, release: async () => { released = true; return true; } }, prisma: {
+  const { service } = await makeService({ sessions: { check: async () => ({}), claim: async () => true, release: async () => { released = true; return true; } }, prisma: {
     refreshToken: { findUnique: async () => ({ id: "old-id", userId: "user-id", sessionId: "sid-id", expiresAt: new Date(Date.now() + 60000), revokedAt: null }) },
     $transaction: async (callback: (tx: unknown) => unknown) => callback({
       $executeRaw: async () => 1,

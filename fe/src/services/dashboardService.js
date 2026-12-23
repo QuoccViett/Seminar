@@ -2,6 +2,7 @@ import apiClient from "./apiClient";
 import { PAGE_SIZE } from "./pagination";
 
 export const dashboardService = {
+  trend: (periodId, range, signal) => apiClient.get("/admin/dashboard/progress-trend", { params: { periodId, range }, signal }),
   /** Đọc số liệu tiến độ của một kỳ UUID, quyền và thời điểm do backend kiểm */
   getDashboardStats: (periodId, signal) => {
     return apiClient.get("/admin/dashboard", { params: { periodId }, signal });

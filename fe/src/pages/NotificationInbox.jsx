@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { getCurrentUser } from "../services/session";
 import AppPagination from "../components/common/AppPagination";
 import { PAGE_SIZE } from "../services/pagination";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -103,7 +105,7 @@ export default function NotificationInbox() {
   }
 
   return <Space direction="vertical" size="large" style={{ width: "100%" }}>
-    <Title level={3}>Hộp thư thông báo</Title>
+    <Title level={2}>Hộp thư thông báo</Title>
     {error && <Alert type="error" showIcon message={error} action={<Button onClick={load}>Thử lại</Button>} />}
     <Card title="Tùy chọn nhận thông báo" extra={<Button onClick={() => testChannel("SYSTEM")} disabled={busy}>Kiểm tra hộp thư</Button>}>
       <Space direction="vertical" size="middle">
@@ -116,11 +118,12 @@ export default function NotificationInbox() {
         </Space>)}
       </Space>
     </Card>
-    <Card title="Thông báo" extra={<Space>
+    {typeof Notification !== "undefined" && Notification.permission === "denied" && <Alert type="info" title="Trình duyệt đang chặn thông báo. Mở quyền của trang trong thanh địa chỉ để cho phép, sau đó đăng ký lại thiết bị." />}
+    <Card title={<Title level={3} style={{margin:0,fontSize:18}}>Thông báo</Title>} extra={<Space>
       <Button onClick={() => { setPage(1); setFilter(filter === "false" ? "all" : "false"); }}>{filter === "false" ? "Xem tất cả" : "Chưa đọc"}</Button>
       <Button onClick={readAll}>Đánh dấu đã đọc tất cả</Button>
     </Space>}>
-      <List loading={loading} locale={{ emptyText: "Chưa có thông báo." }} dataSource={data.items} renderItem={(item) => <List.Item actions={[<Button key="delivery" type="link" onClick={() => showDeliveries(item.id)}>Trạng thái gửi</Button>, ...(!item.isRead ? [<Button key="read" type="link" onClick={() => readOne(item.id)}>Đánh dấu đã đọc</Button>] : [])]}>
+      <List loading={loading} locale={{ emptyText: "Chưa có thông báo." }} dataSource={data.items} renderItem={(item) => <List.Item actions={[...(item.refType === "EVALUATION" && item.refId && getCurrentUser()?.role === "UNIT" ? [<Link key="record" to={`/unit/records?evaluationId=${encodeURIComponent(item.refId)}`}>Mở hồ sơ</Link>] : []),<Button key="delivery" type="link" onClick={() => showDeliveries(item.id)}>Trạng thái gửi</Button>, ...(!item.isRead ? [<Button key="read" type="link" onClick={() => readOne(item.id)}>Đánh dấu đã đọc</Button>] : [])]}>
         <List.Item.Meta title={<Space><Text strong={!item.isRead}>{item.title}</Text>{!item.isRead && <Tag color="blue">Mới</Tag>}</Space>} description={<Space direction="vertical"><Text>{notificationBody(item)}</Text><Text type="secondary">{new Date(item.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Text></Space>} />
       </List.Item>} />
       <AppPagination current={page} total={data.total} onChange={setPage} loading={loading} />

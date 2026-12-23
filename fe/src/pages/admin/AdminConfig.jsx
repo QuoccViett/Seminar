@@ -377,7 +377,7 @@ export default function AdminConfig() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
         <div>
-          <Title level={5} style={{ margin: 0 }}>Danh sách Kỳ thi đua</Title>
+          <Title level={2} style={{ margin: 0, fontSize: 18 }}>Danh sách Kỳ thi đua</Title>
         </div>
         <Button type="primary" size="large" icon={<PlusOutlined />} onClick={handleCreateNew}>
           Tạo kỳ thi mới
@@ -409,7 +409,7 @@ export default function AdminConfig() {
       >
         <Space align="center" style={{ marginBottom: 16 }}>
           <SettingOutlined style={{ color: "var(--app-primary)", fontSize: 18 }} />
-          <Title level={5} style={{ margin: 0 }}>Thông tin cơ bản</Title>
+          <Title level={2} style={{ margin: 0, fontSize: 18 }}>Thông tin cơ bản</Title>
         </Space>
         
         <Row gutter={32}>
@@ -429,7 +429,7 @@ export default function AdminConfig() {
 
         <Space align="center" style={{ marginBottom: 16 }}>
           <SettingOutlined style={{ color: "var(--app-primary)", fontSize: 18 }} />
-          <Title level={5} style={{ margin: 0 }}>Cấu hình thời gian & Điểm số</Title>
+          <Title level={2} style={{ margin: 0, fontSize: 18 }}>Cấu hình thời gian & Điểm số</Title>
         </Space>
 
         <Row gutter={32}>
@@ -465,7 +465,7 @@ export default function AdminConfig() {
       <Form className={styles.thresholdForm} disabled={!!periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} name="vc08-thresholds" form={formThresholds} layout="vertical" initialValues={{ thresholds: defaultThresholdValues() }} onFinish={onFinishThresholds}>
         <Space align="center" style={{ marginBottom: 16 }}>
           <SettingOutlined style={{ color: "var(--app-primary)", fontSize: 18 }} />
-          <Title level={5} style={{ margin: 0 }}>Ngưỡng xếp loại</Title>
+          <Title level={2} style={{ margin: 0, fontSize: 18 }}>Ngưỡng xếp loại</Title>
         </Space>
         <Row gutter={16}>
           {["EXCELLENT", "GOOD", "PASS", "FAIL"].map((rating) => (
@@ -520,7 +520,7 @@ export default function AdminConfig() {
 
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <div>
-          <Title level={5} style={{ margin: 0 }}>Danh sách Tiêu chí chấm điểm</Title>
+          <Title level={2} style={{ margin: 0, fontSize: 18 }}>Danh sách Tiêu chí chấm điểm</Title>
           <Text type="secondary">Mỗi tiêu chí 5–15 điểm. Tổng điểm các tiêu chí phải bằng {periodMaxScore} điểm theo cấu hình kỳ trước khi công bố.</Text>
         </div>
         <Space wrap>

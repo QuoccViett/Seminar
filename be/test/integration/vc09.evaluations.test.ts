@@ -1,3 +1,4 @@
+import { checkScoreBatch } from "./score-batch-check.js";
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -231,5 +232,6 @@ test("VC09 hồ sơ tự chấm, quyền, transaction, cạnh tranh và khóa qu
     const final = await request("GET", `${path}/score-summary`, unitToken);
     assert.equal(final.body.selfTotal, 45);
     assert.equal(JSON.stringify(final.body).includes('"finalResult":{"score":0,"percent":0,"rating":"FAIL"}'), true);
+    await checkScoreBatch(prisma, request, false, adminId, unitId, adminToken, unitToken);
   } finally { await app.close(); }
 });

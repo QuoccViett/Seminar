@@ -16,11 +16,11 @@ export default function SecurityPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
-  if (user?.mfaAvailable === false) return <div className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
-    <Typography.Title level={3} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
+  if (user?.mfaAvailable === false) return <main className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
+    <Typography.Title level={1} style={{fontSize:26}} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
     <Alert type="info" showIcon title="Xác thực hai bước đang tạm tắt" description="Bạn có thể đăng nhập bằng tên đăng nhập và mật khẩu." />
     <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Quay lại</Button>
-  </Card></div>;
+  </Card></main>;
 
   const perform = async action => {
     setBusy(true);
@@ -29,8 +29,8 @@ export default function SecurityPage() {
     finally { setBusy(false); }
   };
   const enabled = user?.mfaEnabled && !codes && !setup;
-  return <div className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
-    <Typography.Title level={3} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
+  return <main className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
+    <Typography.Title level={1} style={{fontSize:26}} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
     {error && <Alert type="error" showIcon title={error} className={securityStyles.error} />}
     {codes ? <Space className={securityStyles.steps} orientation="vertical" style={{ width: "100%" }}>
       <Alert type="success" showIcon title="Đã bật xác thực hai bước" description="Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này." />
@@ -69,5 +69,5 @@ export default function SecurityPage() {
         : !user?.mfaEnrollmentRequired && <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Hủy</Button>}
       <Button onClick={logout}>Đăng xuất</Button>
     </Space>}
-  </Card></div>;
+  </Card></main>;
 }
