@@ -9,6 +9,7 @@
 }
 
 .card {
+  --login-input-size: 18px;
   max-width: 100%;
   flex-shrink: 0;
   width: 400px;
@@ -16,18 +17,13 @@
 }
 
 /* Giữ chữ do trình duyệt tự điền cùng cỡ với chữ nhập tay. */
-.card :global(.ant-input-affix-wrapper) {
-  font-size: 18px;
-}
-
-.card :global(input.ant-input) {
-  font: inherit;
-}
-
-.card :global(input.ant-input:-webkit-autofill)::first-line {
+.card :global(.ant-input-affix-wrapper),
+.card :global(input.ant-input),
+.card :global(input.ant-input:focus),
+.card :global(input.ant-input:is(:autofill, :-webkit-autofill))::first-line {
   font-family: inherit;
-  font-size: 18px;
-  line-height: inherit;
+  font-size: var(--login-input-size);
+  line-height: 26px;
 }
 
 .header {

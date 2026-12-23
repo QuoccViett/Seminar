@@ -74,13 +74,10 @@ try {
     await button("Đăng nhập").click();
     await p.getByText("Vui lòng nhập tên đăng nhập!").waitFor();
     await scan("validation");
-    await button("Cấu hình sử dụng").focus();
-    await p.keyboard.press("Enter");
-    await p.getByRole("dialog").waitFor();
-    await scan("requirements");
-    await p.keyboard.press("Escape");
-    await p.getByRole("dialog").waitFor({state:"hidden"});
-    result.returnFocus=await button("Cấu hình sử dụng").evaluate(b=>document.activeElement===b);
+    assert.equal(await button("Cấu hình sử dụng").count(), 0);
+    await p.getByPlaceholder("Tên đăng nhập").focus();
+    await p.keyboard.press("Tab");
+    assert(await p.getByPlaceholder("Mật khẩu", { exact: true }).evaluate(el => el === document.activeElement));
     await p.goto(origin+"/onboarding/web-push");
     await p.getByText("Liên kết mời không hợp lệ.").waitFor();
     await scan("push-invalid");
@@ -101,7 +98,10 @@ try {
     await p.getByRole("menuitem",{name:"Cấu hình sử dụng"}).waitFor();
     await scan("account-menu");
     await p.getByRole("menuitem",{name:"Cấu hình sử dụng"}).click();
-    await p.getByRole("dialog").waitFor();await p.keyboard.press("Escape");
+    await p.getByRole("dialog").waitFor();
+    await scan("requirements");
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").waitFor({state:"hidden"});
     for(const path of ["change-password","security","403","not-found-test"]) {
       await p.goto(origin+"/"+path);await p.waitForLoadState("networkidle");
       await scan(path);
@@ -119,7 +119,7 @@ try {
     await second.getByRole("menuitem",{name:/Đăng xuất/}).click();
     await Promise.all([second.waitForURL("**/login"),p.waitForURL("**/login")]);
     result.syncedLogout=true;
-    assert(result.twoTabs && result.returnFocus);
+    assert(result.twoTabs);
   } else if (scenario === "idle") {
     await p.getByText("Phiên làm việc sắp hết hạn", { exact: true }).waitFor({ timeout: 170000 });
     result.warningMs = Math.round(performance.now() - started);

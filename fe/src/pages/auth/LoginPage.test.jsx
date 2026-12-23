@@ -15,12 +15,33 @@ function renderLogin() {
   </Routes></AuthProvider></MemoryRouter>);
 }
 
-async function enterPassword() {
+function submitPassword() {
   fireEvent.change(screen.getByPlaceholderText("Tên đăng nhập"), { target: { value: "testuser" } });
   fireEvent.change(screen.getByPlaceholderText("Mật khẩu"), { target: { value: "password-only-first-step" } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập", exact: true }));
+}
+
+async function enterPassword() {
+  submitPassword();
   return screen.findByPlaceholderText("Mã 6 chữ số hoặc mã khôi phục");
 }
+
+test("đăng nhập không hiện cấu hình, giữ tự điền và cho thử lại sau lỗi kết nối", async () => {
+  const login = vi.spyOn(authService, "login")
+    .mockRejectedValueOnce({ message: "Kết nối quá thời gian. Vui lòng thử lại." })
+    .mockResolvedValueOnce({ accessToken: "access", refreshCookie: true, user: { id: "1", role: "UNIT" } });
+  renderLogin();
+  expect(screen.queryByText("Cấu hình sử dụng")).not.toBeInTheDocument();
+  expect(screen.getByPlaceholderText("Tên đăng nhập")).toHaveAttribute("autocomplete", "username");
+  expect(screen.getByPlaceholderText("Mật khẩu")).toHaveAttribute("autocomplete", "current-password");
+  submitPassword();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kết nối quá thời gian");
+  expect(getAccessToken()).toBeNull();
+  expect(login).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Đăng nhập", exact: true }));
+  expect(await screen.findByText("Đã đăng nhập")).toBeInTheDocument();
+  expect(login).toHaveBeenCalledTimes(2);
+});
 
 test("mật khẩu đúng chuyển sang màn OTP riêng; mã sai giữ màn để thử lại và chỉ tạo phiên khi mã đúng", async () => {
   const login = vi.spyOn(authService, "login").mockResolvedValue({ mfaRequired: true, challengeToken: "challenge-memory", expiresIn: 300 });
@@ -30,6 +51,7 @@ test("mật khẩu đúng chuyển sang màn OTP riêng; mã sai giữ màn đ�
   renderLogin();
   expect(screen.queryByPlaceholderText("Mã 6 chữ số hoặc mã khôi phục")).not.toBeInTheDocument();
   const code = await enterPassword();
+  expect(screen.queryByText("Cấu hình sử dụng")).not.toBeInTheDocument();
   expect(screen.queryByPlaceholderText("Mật khẩu")).not.toBeInTheDocument();
   expect(screen.queryByPlaceholderText("Tên đăng nhập")).not.toBeInTheDocument();
   expect(getAccessToken()).toBeNull();

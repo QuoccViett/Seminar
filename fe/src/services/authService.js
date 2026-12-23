@@ -5,8 +5,9 @@ const withSessionLock = (action) => navigator.locks ? navigator.locks.request("s
 
 export const authService = {
   // public
+  // Lần đăng nhập đầu có thể phải chờ Render thức dậy. Không tự gửi lại mật khẩu.
   login: (username, password, { force = false } = {}) =>
-    withSessionLock(() => apiClient.post("/auth/login/start", { username, password, force })),
+    withSessionLock(() => apiClient.post("/auth/login/start", { username, password, force }, { timeout: 90000 })),
 
   verifyLoginMfa: (challengeToken, otp, { force = false } = {}) =>
     withSessionLock(() => apiClient.post("/auth/login/verify", { challengeToken, otp, force })),
