@@ -99,7 +99,65 @@
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .lineKey { display: grid; place-content: center; height: 3px; width: 21px; background: var(--series); }
 .lineKey::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 2px solid var(--series); background: white; }
-.noActivity { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%); padding: 6px 10px; border-radius: 6px; background: var(--wash); color: var(--app-muted); text-align: center; width: max-content; max-width: 95%; font-size: 14px; pointer-events: none; }
+/* Khi chỉ có một bộ số liệu, ba vòng dùng chung mẫu số, không cộng các nhóm chồng lấp. */
+.snapshot {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: clamp(20px, 5cqi, 76px);
+  margin: 0;
+  padding: 18px clamp(18px, 5cqi, 76px);
+  background: linear-gradient(110deg, #f2f7ff, #f8fbff 48%, #f3faf9);
+  border-radius: 14px;
+}
+.rings { width: clamp(190px, 24cqi, 246px); position: relative; flex-shrink: 0; }
+.rings svg { display: block; width: 100%; }
+.rings circle[stroke-dasharray] { animation: fillRing .65s ease-out; }
+@keyframes fillRing { from { stroke-dasharray: 0 100; } }
+.rings > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  color: var(--app-muted);
+  font-size: 14px;
+}
+.rings strong { font-size: clamp(24px, 3cqi, 36px); line-height: 1.2; color: var(--app-text); }
+.snapshot figcaption { flex: 1; max-width: 550px; min-width: 0; }
+.milestone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding-block: 13px;
+  font-weight: 500;
+}
+.milestone + .milestone { border-top: 1px solid var(--edge); }
+.milestone strong { font-size: 24px; }
+.milestoneIcon, .milestoneShare {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--series) 12%, white);
+  color: color-mix(in srgb, var(--series) 66%, #0d2140);
+  border-radius: 10px;
+}
+.milestoneIcon { width: 38px; height: 38px; font-size: 20px; }
+.milestoneShare { min-width: 76px; padding: 4px 7px; font-size: 14px; font-weight: 600; }
+@container dashboard (max-width: 700px) {
+  .snapshot { flex-direction: column; gap: 14px; padding: 14px; }
+  .snapshot figcaption { width: 100%; }
+  .snapshot .summaryTitle { text-align: center; padding-bottom: 2px; font-size: 14px; }
+  .milestone { font-size: 14px; gap: 8px; padding-block: 10px; }
+  .milestone strong { font-size: 20px; }
+  .milestoneIcon { width: 30px; height: 30px; font-size: 16px; }
+  .milestoneShare { min-width: 60px; font-size: 13px; padding: 3px; }
+}
+@container dashboard (max-width: 370px) {
+  .milestone { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .milestoneIcon { display: none; }
+  .rings { width: min(180px, 100%); }
+}
 .plot { position: relative; height: 210px; margin: 28px 0 38px 38px; display: flex; }
 .tick, .line { position: absolute; left: 0; width: 100%; pointer-events: none; }
 .tick { border-top: 1px dashed #d8e1ef; }
