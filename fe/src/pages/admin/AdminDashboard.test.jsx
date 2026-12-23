@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import AdminDashboard from "./AdminDashboard";
+import ProgressTrend from "./ProgressTrend";
 import { dashboardService } from "../../services/dashboardService";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 
@@ -65,4 +66,25 @@ test("dashboard phân biệt chưa có kỳ với lỗi tải kỳ", async () =>
   render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
   await screen.findByText("Không thể tải danh sách kỳ");
   expect(screen.queryByText("Chưa có kỳ đánh giá")).toBeNull();
+});
+
+test("biểu đồ lũy kế giữ mốc đầu, mốc cuối và bảng đủ ngày khi đổi khoảng thống kê", async () => {
+  const points = Array.from({ length: 30 }, (_, i) => ({
+    date: `2026-12-${String(i + 1).padStart(2, "0")}`,
+    submittedAt: i + 10, firstReviewedAt: i + 3, finalizedAt: i,
+  }));
+  dashboardService.trend.mockResolvedValueOnce({ points: points.slice(-7) }).mockResolvedValueOnce({ points });
+  render(<ProgressTrend periodId="period" active refresh={0} />);
+  const figure = await screen.findByRole("figure");
+  expect(within(figure).getByRole("button", { name: /^24\/12\/2026/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByText("30 ngày"));
+  const first = await screen.findByRole("button", { name: /^01\/12\/2026/ });
+  expect(dashboardService.trend).toHaveBeenLastCalledWith("period", "30d", expect.any(AbortSignal));
+  const summary = screen.getByLabelText("Tóm tắt tiến độ theo ngày");
+  expect(summary).toHaveTextContent("Lũy kế đến 30/12/2026");
+  fireEvent.click(first);
+  expect(summary).toHaveTextContent("Lũy kế đến 01/12/2026");
+  expect(within(summary).getByText("10")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Bảng số liệu theo ngày"));
+  expect(screen.getByLabelText("Số hồ sơ theo ngày").querySelectorAll("tbody tr")).toHaveLength(30);
 });

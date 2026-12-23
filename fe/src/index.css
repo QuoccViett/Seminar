@@ -139,7 +139,7 @@ html, body, #root {
 .skip-link { position: fixed; inset: 8px auto auto 8px; z-index: 3000; background: white; padding: 12px; transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
 :focus-visible { outline: 3px solid #174e9d; outline-offset: 3px; scroll-margin-block: 150px 48px; }
-.score-tools, .trend-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
+.score-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
 .score-tools > .ant-input-affix-wrapper { flex: 1 1 190px; min-width: 0; }
 .score-tools select { font: inherit; color: var(--app-text); border: 1px solid var(--app-input-border); border-radius: 8px; padding: 8px; background: white; max-width: 100%; min-height: 44px; }
 .score-bar { background: var(--app-section); border-block: 1px solid var(--app-border); padding: 8px; z-index: 4; position: sticky; top: 0; }

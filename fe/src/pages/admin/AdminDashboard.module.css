@@ -1,170 +1,266 @@
 .dashboardContainer {
+  --blue: #386ff1;
+  --teal: #0cae99;
+  --orange: #f18025;
+  --violet: #8660de;
+  --edge: #dfe6f0;
+  --wash: #f5f8fd;
   min-width: 0;
+  container: dashboard / inline-size;
+  font-variant-numeric: tabular-nums;
 }
 
-.fullWidth { width: 100%; min-width: 0; }
-.fullWidth > :global(.ant-space-item) { min-width: 0; width: 100%; }
+.pageHeader, .periodControls, .summaryContent, .chartHeader, .metric, .ratingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pageHeader, .chartHeader { flex-wrap: wrap; margin-bottom: 20px; }
+.pageHeader :global(h2.ant-typography) { font-size: 26px; line-height: 1.35; margin: 0; }
+.periodControls { max-width: 100%; }
+.periodSelect { width: 295px; flex: 1; }
+.periodControls :global(.ant-btn) { flex-shrink: 0; }
 .toolbar { margin-bottom: 20px; max-width: 100%; }
 .toolbar > :global(.ant-space-item) { min-width: 0; max-width: 100%; }
-.periodSelect { width: 320px; max-width: 100%; }
 .filterSelect { width: 240px; max-width: 100%; }
-.tabs { margin-top: 16px; min-width: 0; }
+.tabs { margin-top: 12px; min-width: 0; }
 .tabs :global(.ant-tabs-tab) { min-height: 48px; font-size: 16px; }
 .tabs :global(.ant-tabs-tab-active) { font-weight: 600; }
-.tabs :global(.ant-tabs-ink-bar) { transition: none; }
-.dashboardContainer :global(.ant-card-head-title) { white-space: normal; overflow-wrap: anywhere; }
-.progressGroups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.deductionChart { margin: 0; }
-.deductionAxis, .deductionRow { display: grid; grid-template-columns: minmax(100px, 2fr) minmax(60px, 3fr) 28px; gap: 12px; align-items: center; }
-.deductionTicks { grid-column: 2; display: flex; justify-content: space-between; color: var(--app-muted); margin-block: 12px; }
-.deductionRow { margin-block: 16px; }
-.deductionLabel { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.deductionTrack { height: 18px; background: var(--app-neutral); border-radius: 4px; }
-.deductionBar { display: block; height: 100%; background: var(--app-primary); border-radius: 4px; }
-.chartToggle { margin-bottom: 16px; align-self: flex-start; }
 .dashboardContainer :focus-visible { outline: 2px solid var(--app-primary); outline-offset: 3px; }
+.dashboardContainer :global(.ant-card) {
+  border-radius: 16px;
+  border-color: var(--edge);
+  box-shadow: 0 4px 14px rgb(31 63 109 / 5%);
+}
+.dashboardContainer :global(.ant-card-head) { background: none; border: 0; padding-top: 6px; }
+.dashboardContainer :global(.ant-card-head + .ant-card-body) { padding-top: 8px; }
+.stack, .pair { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-@media (max-width: 800px) {
-  .progressGroups { grid-template-columns: 1fr; gap: 12px; }
+/* Thống kê của kỳ */
+.summaryCard { height: 100%; overflow: hidden; container: summary / inline-size; }
+.summaryCard[data-tone="success"] { --accent: #008172; --tint: #e1f8f2; }
+.summaryCard[data-tone="warning"] { --accent: #ad5609; --tint: #fff1de; }
+.summaryCard[data-tone="violet"] { --accent: #7240c5; --tint: #f2ecff; }
+.summaryCard[data-tone="primary"] {
+  --accent: white;
+  --tint: #ffffff29;
+  background: linear-gradient(112deg, #204eab, #3477ef);
+  border-color: transparent;
+}
+.summaryCard[data-tone="primary"]::before {
+  content: "";
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  right: -80px;
+  bottom: -90px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 20px #ffffff12, 0 0 0 40px #ffffff0d, 0 0 0 60px #ffffff0b;
+}
+.summaryCard :global(.ant-card-body) { padding: 18px 20px; }
+.summaryContent { position: relative; gap: 6px; }
+.summaryContent :global(.ant-statistic) { min-width: 0; }
+.summaryCard :global(.ant-statistic-title), .summaryCard a { color: var(--app-muted); font-size: 15px; font-weight: 500; }
+.summaryCard a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.summaryCard a:hover { text-decoration: underline; }
+.summaryCard :global(.ant-statistic-content) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; line-height: 1.25; font-size: 32px; font-weight: 700; }
+.summaryCard[data-tone="primary"] :is(a, :global(.ant-statistic-title), :global(.ant-statistic-content)) { color: white; }
+.summaryCard :global(.ant-statistic-content-suffix) { display: flex; }
+.summaryIcon, .share { background: var(--tint); color: var(--accent); }
+.summaryIcon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 13px; font-size: 23px; }
+.share { display: inline-block; padding: 3px 7px; border-radius: 7px; font-size: 13px; vertical-align: middle; font-weight: 600; }
+
+/* Biểu đồ và khối số liệu cạnh nhau */
+.withSummary { display: grid; grid-template-columns: minmax(0, 1fr) clamp(248px, 27%, 340px); gap: 28px; align-items: stretch; }
+.withSummary:has(.ranking) { margin-bottom: 24px; }
+.summaryPanel { padding: 18px 20px; border-radius: 14px; background: var(--wash); display: flex; flex-direction: column; justify-content: center; }
+.summaryTitle { color: #2d4d82; font-weight: 600; padding-bottom: 10px; }
+.summaryTitle :global(.anticon) { margin-right: 4px; }
+.metric { color: var(--app-muted); font-size: 15px; padding-block: 13px; gap: 6px; }
+.metric + .metric, .peak { border-top: 1px solid var(--edge); }
+.metric strong, .groupList strong { font-size: 23px; line-height: 1.35; color: var(--app-text); }
+.dot, .barKey { display: inline-block; width: 11px; height: 11px; background: var(--series); border-radius: 3px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.peak { font-size: 14px; padding-top: 14px; color: var(--app-muted); }
+.peak strong { display: block; font-size: 18px; color: var(--app-text); margin-block: 4px; }
+
+/* Hai cột và đường lũy kế dùng chung trục và điểm gốc. */
+.chartHeader h3 { font-size: 20px; margin: 0; font-weight: 650; }
+.chartHeader > div:first-child > span, .trend small { color: var(--app-muted); font-size: 14px; }
+.chartHeader :global(.ant-segmented) { background: #edf2fa; padding: 4px; font-size: 14px; max-width: 100%; }
+.chartHeader :global(.ant-segmented-item-selected) { color: #214fa9; font-weight: 600; }
+.chartHeader :global(.ant-segmented-item-label) { min-height: 34px; line-height: 34px; }
+.loading { display: grid; place-items: center; min-height: 270px; }
+.trend, .ranking, .scoreChart, .deductionChart { margin: 0; min-width: 0; }
+.trend { container: trend / inline-size; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; color: var(--app-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.lineKey { display: grid; place-content: center; height: 3px; width: 21px; background: var(--series); }
+.lineKey::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 2px solid var(--series); background: white; }
+.noActivity { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%); padding: 6px 10px; border-radius: 6px; background: var(--wash); color: var(--app-muted); text-align: center; width: max-content; max-width: 95%; font-size: 14px; pointer-events: none; }
+.plot { position: relative; height: 210px; margin: 28px 0 38px 38px; display: flex; }
+.tick, .line { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.tick { border-top: 1px dashed #d8e1ef; }
+.tick:first-child { border-top-style: solid; }
+.tick span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); font-size: 13px; color: var(--app-muted); }
+.day {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  flex: 1;
+  gap: min(4px, 0.6cqi);
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--app-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background 150ms;
+}
+.day[aria-pressed="true"] { background: #386ff110; color: #2455b8; font-weight: 600; }
+.bar, .chartBar {
+  width: 29%;
+  max-width: 28px;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(var(--series), color-mix(in srgb, var(--series), white 28%));
+  transform-origin: bottom;
+  animation: rise .48s ease-out;
+}
+.line { inset: 0; height: 100%; overflow: visible; animation: reveal .65s ease-out; }
+.marker { position: absolute; left: 50%; transform: translate(-50%, 50%); z-index: 1; width: 10px; height: 10px; border: 3px solid var(--orange); background: white; border-radius: 50%; }
+.day[aria-pressed="true"] .marker { box-shadow: 0 0 0 5px #f1802526; }
+.dayLabel { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); font-size: 13px; }
+.dailyTable { margin-top: 14px; font-size: 14px; border-top: 1px solid var(--edge); }
+.dailyTable summary { width: fit-content; padding: 14px 0 0; font-weight: 500; }
+.dailyTable p { color: var(--app-muted); }
+
+/* Cơ cấu và so sánh */
+.breakdown, .ratingBreakdown { display: flex; gap: 24px; justify-content: space-evenly; align-items: center; flex-wrap: wrap; height: 100%; }
+.pair :global(.ant-card) { display: flex; flex-direction: column; }
+.pair :global(.ant-card-body) { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.donut { width: 150px; position: relative; color: var(--app-muted); font-size: 14px; flex-shrink: 0; }
+.donut svg { width: 100%; display: block; transform: rotate(-90deg); }
+.donut circle { transition: stroke-dasharray .4s, stroke-dashoffset .4s; }
+.donut > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.donut strong { color: var(--app-text); font-size: 24px; line-height: 1.4; }
+.groupList { display: grid; gap: 12px; font-size: 15px; }
+.groupList > div > div, .gaugeCaption { color: var(--app-muted); font-size: 14px; }
+.gaugeCaption { display: block; margin-top: 6px; }
+.barList { display: grid; gap: 13px; }
+.horizontalBar, .deductionRow, .deductionAxis { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; font-size: 14px; overflow-wrap: anywhere; }
+.horizontalBar strong { min-width: 24px; text-align: right; font-size: 16px; }
+.track, .deductionTrack { border-radius: 10px; background: #edf2f9; height: 10px; }
+.track span, .deductionBar { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--series), white 24%), var(--series)); transition: width .4s; }
+.ranking figcaption, .deductionChart figcaption { font-weight: 600; margin-bottom: 16px; }
+.ranking .legend { margin-top: 16px; }
+.ranking .horizontalBar { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 65px; }
+.ranking .track { height: 14px; }
+
+/* Phổ điểm, xếp loại và tiêu chí */
+.chartAxisTitle { color: var(--app-muted); }
+.chartViewport { display: flex; overflow-x: auto; padding: 34px 0 10px; }
+.chartPlot { flex: 1; min-width: 0; display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: 200px auto; }
+.chartTicks, .chartGrid { display: flex; flex-direction: column; justify-content: space-between; }
+.chartTicks span { line-height: 0; text-align: right; padding-right: 8px; color: var(--app-muted); font-size: 14px; }
+.chartBucketGrid { display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); gap: 10px; padding-inline: 6px; }
+.chartColumns, .chartColumn { position: relative; }
+.chartGrid { position: absolute; inset: 0; pointer-events: none; }
+.chartGrid span { border-top: 1px dashed var(--edge); }
+.chartBarTrack { height: 100%; display: flex; align-items: end; justify-content: center; }
+.chartBar { --series: var(--blue); width: 66%; max-width: 72px; position: relative; }
+.chartBarTrack:is(:hover, :focus) .chartBar { --series: var(--teal); }
+.chartValue { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 4px; }
+.chartLabels { grid-column: 2; }
+.chartLabel, .chartAxisCaption { padding-top: 12px; text-align: center; font-size: 14px; overflow-wrap: anywhere; }
+.chartAxisCaption { color: var(--app-muted); }
+.ratingBreakdown .donut { width: 200px; }
+.distributionList { flex: 1 1 380px; min-width: 0; }
+.ratingRow { padding: 12px; }
+.ratingRow + .ratingRow { border-top: 1px solid var(--edge); }
+.ratingRow :global(.ant-tag) { margin: 0; white-space: normal; }
+.ratingDescription { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ratingCount { flex-shrink: 0; text-align: right; }
+.chartToggle { margin-bottom: 16px; }
+.deductionAxis, .deductionRow { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 100px; }
+.deductionTicks { grid-column: 2; display: flex; justify-content: space-between; color: var(--app-muted); }
+.deductionRow { margin-top: 16px; }
+.deductionRow strong { text-align: right; font-size: 16px; }
+.deductionRow small { display: inline-block; min-width: 64px; font-weight: 400; color: var(--app-muted); }
+.deductionTrack { height: 14px; }
+.deductionBar { --series: var(--violet); }
+.deductionLabel { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes reveal { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+
+@container dashboard (max-width: 960px) {
+  .summaryCard :global(.ant-card-body) { padding: 14px; }
+  .summaryIcon { width: 36px; height: 36px; font-size: 20px; }
+  .summaryCard :global(.ant-statistic-content) { font-size: 27px; }
+  .breakdown { gap: 14px; }
+  .breakdown .donut { width: 128px; }
+  .groupList { max-width: 170px; }
+  .withSummary { gap: 18px; }
+}
+@container dashboard (max-width: 800px) {
+  .pair, .withSummary { grid-template-columns: minmax(0, 1fr); }
+  .summaryPanel { padding: 14px 16px; }
+  .summaryTitle { padding-bottom: 6px; }
+  .metric { padding: 8px 0; }
   .tabs :global(.ant-tabs-nav-list) { width: 100%; }
   .tabs :global(.ant-tabs-tab) { flex: 1; justify-content: center; margin: 0 !important; padding-inline: 4px; }
   .tabs :global(.ant-tabs-tab-btn) { white-space: normal; text-align: center; }
   .tabs :global(.ant-tabs-tab-icon) { display: none; }
 }
-
-.summaryCard { height: 100%; }
-
-.finalizationCard { height: 100%; display: flex; flex-direction: column; }
-.finalizationCard :global(.ant-card-body) { flex: 1; display: flex; align-items: center; justify-content: center; }
-.finalizationContent { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding-block: 16px; text-align: center; }
-.overviewRight { display: flex; flex-direction: column; gap: 16px; }
-.statusGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.statusGrid :global(.ant-tag) { width: 100%; margin: 0; padding: 8px 10px; white-space: normal; text-align: center; }
-.resultDescription { margin-bottom: 20px !important; }
-.officialStats { text-align: center; }
-.distributionColumn { display: flex; }
-.distributionCard { width: 100%; display: flex; flex-direction: column; }
-.distributionCard :global(.ant-card-body) { flex: 1; display: flex; flex-direction: column; }
-.distributionCount { margin-bottom: 24px !important; }
-.distributionList { display: grid; grid-auto-rows: 1fr; gap: 20px; flex: 1; }
-.ratingRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; min-height: 64px; border-radius: 8px; background: var(--app-neutral); }
-.ratingRow :global(.ant-tag) { margin: 0; white-space: normal; }
-.ratingDescription { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ratingCount { flex-shrink: 0; text-align: right; }
-.scoreChart { margin: 16px 0 0; width: 100%; flex: 1; display: flex; flex-direction: column; min-height: 340px; }
-.chartAxisTitle { color: var(--app-text); margin-bottom: 24px; }
-.chartPlot { flex: 1; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) auto; }
-.chartTicks { display: flex; flex-direction: column; justify-content: space-between; color: var(--app-muted); font-size: 14px; }
-.chartTicks span { line-height: 0; text-align: right; padding-right: 8px; }
-.chartBucketGrid { display: grid; grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr)); column-gap: 12px; padding-inline: 12px; }
-.chartColumns { position: relative; border-left: 1px solid var(--app-border); }
-.chartGrid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
-.chartGrid span { border-top: 1px solid var(--app-border); }
-.chartColumn { min-width: 0; position: relative; }
-.chartBarTrack { height: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.chartBar { width: 65%; max-width: 64px; position: relative; background: var(--app-primary); border-radius: 6px 6px 0 0; }
-.chartValue { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 4px; color: var(--app-text); }
-.chartLabel { padding-top: 12px; text-align: center; font-size: 14px; overflow-wrap: anywhere; }
-.chartLabels { grid-column: 2; border-left: 1px solid var(--app-border); }
-.chartAxisCaption { text-align: center; margin-top: 20px; color: var(--app-muted); font-size: 14px; }
-
-@media (max-width: 700px) {
-  .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ratingRow { flex-wrap: wrap; gap: 8px; }
-  .chartBucketGrid { column-gap: 8px; padding-inline: 8px; }
+@container dashboard (max-width: 620px) {
+  .pageHeader :global(h2.ant-typography) { font-size: 22px; }
+  .periodControls { width: 100%; gap: 6px; }
+  .periodSelect { min-width: 0; }
+  .periodControls :global(.ant-btn) { padding-inline: 10px; }
+  .ratingRow { flex-wrap: wrap; gap: 8px; padding-inline: 0; }
+  .deductionRow, .ranking .horizontalBar { grid-template-columns: 1fr auto; gap: 6px 12px; }
+  .deductionLabel, .ranking .horizontalBar > span { grid-column: 1 / -1; }
+  .deductionAxis { display: none; }
+  .tabs :global(.ant-tabs-tab) { font-size: 14px; }
+  .chartHeader h3 { font-size: 18px; }
+  .chartHeader :global(.ant-segmented-item-label) { padding-inline: 8px; }
+  .stack, .pair { gap: 12px; }
+  .horizontalBar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 8px; }
 }
-
-.summaryContent {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
+@container summary (max-width: 174px) {
+  .summaryIcon { display: none; }
 }
-
-.summaryIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  flex: 0 0 auto;
-  border-radius: 8px;
-  font-size: 25px;
-  color: var(--app-primary);
-  background: var(--app-section);
+@container dashboard (max-width: 430px) {
+  .summaryContent { flex-direction: row-reverse; gap: 10px; }
+  .summaryCard :global(.ant-card-body) { padding: 9px 12px; }
+  .summaryContent :global(.ant-statistic) { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+  .summaryContent :global(.ant-statistic-title) { margin-bottom: 0; font-size: 14px; }
+  .summaryCard :global(.ant-statistic-content) { font-size: 22px; }
+  .chartPlot { grid-template-columns: 24px minmax(0, 1fr); }
+  .chartBucketGrid { gap: 5px; padding: 0; }
+  .chartLabel { font-size: 13px; }
+  .chartTicks span { font-size: 12px; }
+  .groupList { max-width: 100%; }
+  .groupList > div > div { text-align: center; }
+  .breakdown { text-align: center; }
 }
-
-.summaryIcon[data-tone="success"] {
-  color: var(--app-success);
-  background: var(--app-success-bg);
+@container dashboard (max-width: 280px) {
+  .summaryIcon { display: none; }
+  .summaryContent :global(.ant-statistic) { gap: 0; }
+  .share { padding-inline: 4px; }
+  .periodControls { flex-wrap: wrap; }
+  .periodSelect { flex-basis: 100%; }
+  .chartHeader :global(.ant-segmented-item-label) { padding-inline: 6px; }
 }
-
-.summaryIcon[data-tone="warning"] {
-  color: var(--app-warning);
-  background: var(--app-warning-bg);
+@container trend (max-width: 395px) {
+  .plot { margin-left: 28px; margin-right: 6px; height: 180px; }
+  .day:nth-of-type(even):not(:last-of-type) .dayLabel { display: none; }
+  .legend { gap: 6px 12px; font-size: 13px; }
+  .bar { border-radius: 3px 3px 0 0; }
 }
-
-.summaryStatistic {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 700px) {
-  .summaryIcon { width: 40px; height: 40px; font-size: 23px; }
-}
-
-.pageTitle {
-  font-size: 22px;
-  font-weight: 700;
-  margin-bottom: 24px;
-  color: var(--app-text);
-}
-
-/* Thẻ thống kê */
-.statCard {
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-
-}
-
-.statCard:hover {
-
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
-}
-
-/* Thẻ thanh tiến trình */
-.progressCard {
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  height: 100%;
-}
-
-.progressWrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 20px 0;
-}
-
-.progressText {
-  margin-top: 20px;
-  text-align: center;
-}
-
-.progressText p {
-  margin: 4px 0;
-  font-size: 16px;
-}
-
-/* Thẻ bảng xếp hạng */
-.tableCard {
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  height: 100%;
-}
-
-.chartViewport { flex: 1; display: flex; overflow-x: auto; padding-block: 8px; }
-.chartPlot { min-width: 360px; }
-.chartValue { font-size: 16px; }
