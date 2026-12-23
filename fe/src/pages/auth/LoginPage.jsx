@@ -1,27 +1,33 @@
-import UsageRequirements from "../../components/common/UsageRequirements";
-import { useRef, useState } from "react";
-import { Form, Input, Button, Card, Typography, message, Alert } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { Form, Input, Button, Card, Typography, Alert } from "antd";
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
-import styles from "./LoginPage.module.css"; 
+import styles from "./LoginPage.module.css";
 import { applyFormError } from "../../services/formErrors";
 
 const { Title } = Typography;
 
 /** Mật khẩu chỉ gửi ở bước đầu; bước thứ hai giữ quyền xác thực hẹp trong bộ nhớ trang. */
 export default function LoginPage() {
-  const [help, setHelp] = useState(false);
   const { login, verifyLoginMfa, user, sessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [slowLogin, setSlowLogin] = useState(false);
   const submitting = useRef(false);
   const [challenge, setChallenge] = useState(null);
   const [otpError, setOtpError] = useState("");
   const [form] = Form.useForm();
   const [otpForm] = Form.useForm();
+
+  useEffect(() => {
+    if (!loading || challenge) return;
+    const timer = setTimeout(() => setSlowLogin(true), 5000);
+    return () => clearTimeout(timer);
+  }, [loading, challenge]);
 
   /** Giữ cả query của direct URL sau đăng nhập, bỏ đường dẫn thuộc vai trò khác */
   const destination = (identity) => {
@@ -39,6 +45,7 @@ export default function LoginPage() {
   const onFinish = async (values) => {
     if (submitting.current) return;
     submitting.current = true;
+    setLoginError("");
     setLoading(true);
     try {
       const result = await login(values.username, values.password, { force: false });
@@ -48,8 +55,9 @@ export default function LoginPage() {
         setChallenge({ token: result.challengeToken, username: values.username });
       } else navigate(destination(result), { replace: true });
     } catch (error) {
-      message.error(applyFormError(form, error, "Đăng nhập thất bại"));
+      setLoginError(applyFormError(form, error, "Đăng nhập thất bại"));
     } finally {
+      setSlowLogin(false);
       setLoading(false);
       submitting.current = false;
     }
@@ -87,9 +95,11 @@ export default function LoginPage() {
         </div>
 
         {/* Thông báo trong Auth sống qua điều hướng guard, location chỉ bổ sung lời nhắc từ trang trước */}
-        {!challenge && (sessionMessage || location.state?.message) && (
+        {!challenge && !loading && !loginError && (sessionMessage || location.state?.message) && (
           <Alert title={sessionMessage || location.state.message} type="warning" showIcon className={styles.alert} />
         )}
+        {slowLogin && <div role="status" className={styles.alert}>Máy chủ phản hồi chậm. Vui lòng chờ, bạn không cần bấm đăng nhập lại.</div>}
+        {loginError && <Alert title={loginError} type="error" showIcon className={styles.alert} />}
 
         {challenge ? <>
           {otpError && <Alert title={otpError} type="error" showIcon className={styles.alert} />}
@@ -100,7 +110,7 @@ export default function LoginPage() {
             <Form.Item><Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>Xác thực</Button></Form.Item>
             <Button block onClick={cancelVerification} disabled={loading}>Hủy</Button>
           </Form>
-        </> : <Form form={form} name="login" onFinish={onFinish} size="large" layout="vertical">
+        </> : <Form form={form} name="login" onFinish={onFinish} onValuesChange={() => setLoginError("")} size="large" layout="vertical">
           <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
             <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" />
           </Form.Item>
@@ -109,14 +119,12 @@ export default function LoginPage() {
             <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" />
           </Form.Item>
 
-          <Form.Item>
+          <Form.Item style={{ marginBottom: 0 }}>
             <Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>
               Đăng nhập
             </Button>
           </Form.Item>
         </Form>}
-      <Button type="link" onClick={() => setHelp(true)}>Cấu hình sử dụng</Button>
-        <UsageRequirements open={help} onClose={() => setHelp(false)} />
       </Card>
     </main>
   );

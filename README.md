@@ -141,6 +141,8 @@ Hướng tối ưu dựa trên source hiện tại (cần đo trước/sau, chư
 
 ## Docker và HTTPS (triển khai)
 
+Doanh nghiệp xem [phiếu chuẩn bị máy chủ](./docs/chuan-bi-may-chu.md) trước khi cấp máy và tên miền.
+
 [Compose triển khai](./deploy/compose.yml) gồm PostgreSQL, migration riêng, cấp quyền DB app, BE, FE Nginx và Caddy. DB không mở port ra host; chỉ proxy mở HTTP/HTTPS. Runtime chạy user node và role `seminar_app` không superuser, không UPDATE/DELETE/TRUNCATE audit/history. Migration dùng role owner riêng và hoàn tất trước BE nhận request.
 
 Sao chép [mẫu cấu hình triển khai](./deploy/.env.example) thành `deploy/.env`. Tạo POSTGRES_PASSWORD, DB_APP_PASSWORD và JWT_SECRET bằng chuỗi ngẫu nhiên riêng (hex giúp URL DB hợp lệ); mật khẩu cấp tài khoản ban đầu/reset là `12345678`. Điền APP_HOST/domain và DNS tới máy chủ, mở 80/443; production giữ RUNTIME_ENV=production, HTTPS, SWAGGER_ENABLED=false và ZNS tắt. Caddy tự quản lý chứng chỉ; localhost dùng CA local, cần tin cậy CA trên thiết bị khi thử Push. Cấu hình PostgreSQL/NTP host ở UTC, không sửa giờ hệ thống để demo.

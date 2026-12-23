@@ -12,7 +12,7 @@
 
 | Vai trò / màn hình | Vấn đề và cách tái hiện | Thay đổi hoặc phần giữ lại | Kiểm tra |
 |---|---|---|---|
-| Chung /, /login | P1 thiếu main/h1, không biết máy nào dùng được | [LoginPage](../fe/src/pages/auth/LoginPage.jsx) thêm main/h1, [cấu hình](../fe/src/components/common/UsageRequirements.jsx); giữ dán OTP, mật khẩu, xử lý lỗi | [trước](evidence/ux/before/login.png) / [sau](evidence/ux/after/login.png); Enter đăng nhập |
+| Chung /, /login | P1 thiếu main/h1 | [LoginPage](../fe/src/pages/auth/LoginPage.jsx) có main/h1, cho dán OTP, mật khẩu và hiển thị lỗi tại chỗ. Hướng dẫn máy truy cập chỉ còn trong menu tài khoản sau đăng nhập. | [trước](evidence/ux/before/login.png) / [ảnh kiểm thử cũ](evidence/ux/after/login.png); Tab tới mật khẩu, Enter đăng nhập |
 | /change-password, /security | P1 nhãn biến mất khi nhập, nhấn hai lần | [đổi mật khẩu](../fe/src/pages/auth/ChangePasswordPage.jsx) thêm nhãn, autocomplete, khóa gửi; bảo mật giữ trường OTP/mã khôi phục, đổi h1 | Unit/HTTP, quét màn hình ban đầu; không chụp phần bí mật |
 | /onboarding/web-push, /403, * | P1 tránh đi sai vai trò | Giữ guard, public token riêng, đường quay về đúng quyền; không buộc đăng ký trình duyệt | Đã quét 403, 404 và link mời không hợp lệ; chưa thử mời thật |
 | ADMIN/UNIT khung chung | P1 tên nút tài khoản không chứa nhãn hiển thị, h1 thiếu, khó bỏ qua menu | [AdminLayout](../fe/src/layouts/AdminLayout.jsx), [UnitLayout](../fe/src/layouts/UnitLayout.jsx): skip link, tiêu đề, tên truy cập, trợ giúp; [bảng chung](../fe/src/components/common/PaginatedTable.jsx) vùng cuộn có nhãn | Xem JSON axe; hai vai trò không dùng chung menu |
