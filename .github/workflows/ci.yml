@@ -132,7 +132,7 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Verify admin review worklists on PostgreSQL
-        run: node --import tsx --test test/integration/review-worklist.test.ts
+        run: node --import tsx --test test/integration/review/review-worklist.test.ts
 
       - name: Verify VC03 constraints on an isolated database
         env:
@@ -151,7 +151,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc04_test
           DATABASE_URL="$VC04_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc04.management.test.ts
+          node --import tsx --test test/integration/users/user-management.test.ts
 
       - name: Verify configurable Excel scoring and event email batching on PostgreSQL
         env:
@@ -159,7 +159,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci criteria_import_test
           DATABASE_URL="$CRITERIA_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/criteria-import.test.ts
+          node --import tsx --test test/integration/criteria/criteria-import.test.ts
 
       # Kiểm seed qua đủ trigger thật trên DB trống, rồi chạy lại để bắt lỗi reset hồ sơ đã nộp
       # Test giữ nguyên dữ liệu con/credential và xác nhận chặn nộp ngoài lịch vẫn hoạt động sau seed
@@ -169,7 +169,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci ci_seed
           DATABASE_URL="$SEED_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/seed.integration.test.ts
+          node --import tsx --test test/integration/seed/seed.test.ts
 
       - name: Lint backend
         run: npm run lint
@@ -181,7 +181,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci security_production_test
           DATABASE_URL="$SECURITY_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/security.production.test.ts
+          node --import tsx --test test/integration/auth/production-mfa.test.ts
 
       # Kiểm VC13 trên database riêng, dùng HTTP và PostgreSQL thật với mọi provider ngoài tắt
       # Nâng cấp 10 → 11 không reset dữ liệu, xác nhận append-only và snapshot được giữ nguyên
@@ -193,7 +193,7 @@ jobs:
           PGPASSWORD=ci createdb -h localhost -U ci vc13_test
           PGPASSWORD=ci createdb -h localhost -U ci vc13_upgrade_test
           DATABASE_URL="$VC13_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc13.feedback-audit.test.ts test/integration/vc13.migration.test.ts
+          node --import tsx --test test/integration/feedback/feedback-audit.test.ts test/integration/migrations/feedback-audit.migration.test.ts
 
       # Kiểm HTTP/PG và object local thật trên database riêng, không gọi provider hay gửi tin ra ngoài
       # Migration deploy chỉ áp DB mới của CI, bài kiểm chặn mọi URL không mang tên vc10_test
@@ -203,7 +203,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc10_test
           DATABASE_URL="$VC10_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc10.evidences.test.ts
+          node --import tsx --test test/integration/evidences/evidences.test.ts
 
       # Chạy scheduler với database mới, hai transaction cạnh tranh và provider giả không gửi mạng
       # Bài kiểm tự từ chối database khác tên để tránh ghi vào môi trường dùng chung
@@ -213,7 +213,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc11_test
           DATABASE_URL="$VC11_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc11.scheduler.test.ts
+          node --import tsx --test test/integration/scheduler/scheduler.test.ts
 
       # Dùng database mới cho các tiến trình worker tách biệt, không gửi Email hay Web Push thật
       # Chứng minh nhận lại lease hết hạn và quét bù kỳ sau khi dừng qua toàn bộ cửa sổ
@@ -223,7 +223,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc11_recovery_test
           DATABASE_URL="$VC11_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc11.recovery.test.ts
+          node --import tsx --test test/integration/scheduler/worker-recovery.test.ts
 
       - name: Run backend unit tests
         run: npm run test:unit
@@ -235,7 +235,7 @@ jobs:
           PGPASSWORD=ci createdb -h localhost -U ci phase3_test
           DATABASE_URL="$PHASE3_TEST_DATABASE_URL" npx prisma migrate deploy
           npm run build
-          node --import tsx --test test/integration/embedded.worker.test.ts
+          node --import tsx --test test/integration/worker/embedded-worker.test.ts
 
       # Xuất và đọc lại bytes XLSX/PDF/DOCX trên Nest/PostgreSQL local riêng, không gửi provider ngoài
       # Kiểm quyền, scope, chữ ký hết hạn, rollback audit/storage và dọn tệp mồ côi với font đóng gói
@@ -246,7 +246,7 @@ jobs:
           PGPASSWORD=ci createdb -h localhost -U ci vc15_test
           DATABASE_URL="$VC15_TEST_DATABASE_URL" npx prisma migrate deploy
           npm run build
-          node --import tsx --test test/integration/vc15.exports.test.ts
+          node --import tsx --test test/integration/exports/report-exports.test.ts
 
       # Kiểm thẩm định và bổ sung trên PostgreSQL riêng, provider ngoài tắt để không gửi tin thật
       # Ma trận quyền, baseline, rollback và cạnh tranh dùng HTTP Nest cùng trigger thật
@@ -257,7 +257,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc12_test
           DATABASE_URL="$VC12_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test --test-concurrency=1 test/integration/vc12.review.test.ts test/integration/vc12.workflow.test.ts test/integration/custom-thresholds.test.ts test/integration/generated-import.test.ts
+          node --import tsx --test --test-concurrency=1 test/integration/review/review.test.ts test/integration/review/review-workflow.test.ts test/integration/periods/custom-thresholds.test.ts test/integration/criteria/generated-import.test.ts
 
       # Dashboard vẫn được kiểm HTTP/PostgreSQL ở CI thường khi VC17 chạy riêng.
       - name: Kiểm dashboard VC14 trên database riêng
@@ -267,7 +267,7 @@ jobs:
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc14_test
           DATABASE_URL="$VC14_TEST_DATABASE_URL" npx prisma migrate deploy
-          node --import tsx --test test/integration/vc14.dashboard.test.ts
+          node --import tsx --test test/integration/dashboard/dashboard.test.ts
 
       # Nâng cấp riêng từ SQL nền để chứng minh cột baseline không làm mất dữ liệu đang tồn tại
       # Database mới chỉ phục vụ phép nâng cấp, test từ chối chạy lại trên schema đã nâng cấp
@@ -276,7 +276,7 @@ jobs:
           VC12_UPGRADE_DATABASE_URL: postgresql://ci:ci@localhost:5432/vc12_upgrade_test
         run: |
           PGPASSWORD=ci createdb -h localhost -U ci vc12_upgrade_test
-          node --import tsx --test test/integration/vc12.migration.test.ts
+          node --import tsx --test test/integration/migrations/review-baseline.migration.test.ts
 
       - name: Audit production dependencies
         run: npm audit --audit-level=high

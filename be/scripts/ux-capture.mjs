@@ -14,7 +14,7 @@ assert(
     new URL(process.env.DATABASE_URL).host === "127.0.0.1:55497" &&
     new URL(process.env.DATABASE_URL).pathname === "/seminar_load_test_nine",
 );
-const dir = "docs/evidence/ux/" + stage;
+const dir = ".tmp/evidence/ux/" + stage;
 fs.mkdirSync(dir, { recursive: true });
 const { pass } = JSON.parse(fs.readFileSync(process.env.LOAD_TEST_FIXTURE_PATH));
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
