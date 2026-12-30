@@ -25,7 +25,7 @@ assert(
 );
 assert((controls.includes(modes) || /^[ABCD]+$/.test(modes)) && Number.isInteger(count) && count >= 1 && count <= 1000);
 const base = "http://127.0.0.1:3297",
-  out = resolve(root, "../docs/evidence/load");
+  out = resolve(root, ".tmp/evidence/load");
 fs.mkdirSync(out, { recursive: true });
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const k6 = process.env.K6_BIN || "k6";

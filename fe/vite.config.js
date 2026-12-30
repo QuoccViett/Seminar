@@ -47,7 +47,7 @@ export default defineConfig({
     alias: [{ find: /^@ant-design\/icons$/, replacement: fileURLToPath(new URL("./node_modules/@ant-design/icons/es/index.js", import.meta.url)) }],
     server: { deps: { inline: [/@ant-design\/(icons|colors)/] } },
     environment: "jsdom",
-    setupFiles: "./src/test/setup.js",
+    setupFiles: "./src/__tests__/setup.js",
     restoreMocks: true,
   },
 });

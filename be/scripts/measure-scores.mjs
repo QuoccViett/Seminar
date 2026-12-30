@@ -98,8 +98,8 @@ try {
         ).rows[0].updated_at;
     }
   }
-  fs.mkdirSync("docs/evidence/perf", { recursive: true });
-  fs.writeFileSync("docs/evidence/perf/" + stage + ".json", JSON.stringify(results, null, 2));
+  fs.mkdirSync(".tmp/evidence/perf", { recursive: true });
+  fs.writeFileSync(".tmp/evidence/perf/" + stage + ".json", JSON.stringify(results, null, 2));
 } finally {
   await db.end();
 }

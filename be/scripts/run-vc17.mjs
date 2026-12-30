@@ -9,30 +9,30 @@ import pg from "pg";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const artifacts = resolve(root, process.env.VC17_ARTIFACT_DIR ?? ".tmp/vc17-artifacts");
 const suites = [
-  ["phase3", "phase3_test", "PHASE3_TEST_DATABASE_URL", ["phase3.worker"]],
-  ["phase2", "phase2_test", "PHASE2_TEST_DATABASE_URL", ["phase2.cache"]],
-  ["vc03", "vc03_test", "VC03_TEST_DATABASE_URL", ["vc03.database", "vc03.auth"]],
-  ["vc04", "vc04_test", "VC04_TEST_DATABASE_URL", ["vc04.management"]],
-  ["vc05", "vc05_test_vc17", "VC05_TEST_DATABASE_URL", ["vc05.notifications"]],
-  ["vc06", "vc06_test_vc17", "VC06_TEST_DATABASE_URL", ["vc06.credential-delivery"]],
-  ["vc07", "vc07_test", "VC07_TEST_DATABASE_URL", ["vc07.import"]],
-  ["vc08", "vc08_test", "VC08_TEST_DATABASE_URL", ["vc08.periods"]],
-  ["vc09", "vc09_test", "VC09_TEST_DATABASE_URL", ["vc09.evaluations"]],
-  ["vc10", "vc10_test", "VC10_TEST_DATABASE_URL", ["vc10.evidences"]],
-  ["vc11", "vc11_test", "VC11_TEST_DATABASE_URL", ["vc11.scheduler"]],
-  ["recovery", "vc11_recovery_test", "VC11_TEST_DATABASE_URL", ["vc11.recovery"]],
-  ["vc12", "vc12_test", "VC12_TEST_DATABASE_URL", ["vc12.review", "vc12.workflow", "custom-thresholds", "generated-import"]],
-  ["vc13", "vc13_test", "VC13_TEST_DATABASE_URL", ["vc13.feedback-audit"]],
-  ["vc14", "vc14_test", "VC14_TEST_DATABASE_URL", ["vc14.dashboard"]],
-  ["vc15", "vc15_test", "VC15_TEST_DATABASE_URL", ["vc15.exports"]],
-  ["seed", "ci_seed", "SEED_TEST_DATABASE_URL", ["seed.integration"]],
-  ["upgrade10", "vc10_upgrade_test", "VC10_UPGRADE_DATABASE_URL", ["vc10.migration"], true],
-  ["upgrade12", "vc12_upgrade_test", "VC12_UPGRADE_DATABASE_URL", ["vc12.migration"], true],
-  ["upgrade13", "vc13_upgrade_test", "VC13_UPGRADE_DATABASE_URL", ["vc13.migration"], true],
-  ["upgrade17", "vc17_upgrade_test", "VC17_UPGRADE_DATABASE_URL", ["vc17.migration"], true],
-  ["accounts", "vc17_accounts_test", "VC17_ACCOUNTS_TEST_DATABASE_URL", ["vc17.accounts"]],
-  ["performance", "seminar_load_test", "PERF_TEST_DATABASE_URL", ["performance"]],
-  ["system", "vc17_test", "VC17_TEST_DATABASE_URL", ["vc17.system"]],
+  ["phase3", "phase3_test", "PHASE3_TEST_DATABASE_URL", ["worker/queue-worker"]],
+  ["phase2", "phase2_test", "PHASE2_TEST_DATABASE_URL", ["cache/runtime-cache"]],
+  ["vc03", "vc03_test", "VC03_TEST_DATABASE_URL", ["database/constraints", "auth/auth-after-migration"]],
+  ["vc04", "vc04_test", "VC04_TEST_DATABASE_URL", ["users/user-management"]],
+  ["vc05", "vc05_test_vc17", "VC05_TEST_DATABASE_URL", ["notifications/notifications-outbox"]],
+  ["vc06", "vc06_test_vc17", "VC06_TEST_DATABASE_URL", ["notifications/credential-delivery"]],
+  ["vc07", "vc07_test", "VC07_TEST_DATABASE_URL", ["users/user-import"]],
+  ["vc08", "vc08_test", "VC08_TEST_DATABASE_URL", ["periods/period-publishing"]],
+  ["vc09", "vc09_test", "VC09_TEST_DATABASE_URL", ["evaluations/self-evaluation"]],
+  ["vc10", "vc10_test", "VC10_TEST_DATABASE_URL", ["evidences/evidences"]],
+  ["vc11", "vc11_test", "VC11_TEST_DATABASE_URL", ["scheduler/scheduler"]],
+  ["recovery", "vc11_recovery_test", "VC11_TEST_DATABASE_URL", ["scheduler/worker-recovery"]],
+  ["vc12", "vc12_test", "VC12_TEST_DATABASE_URL", ["review/review", "review/review-workflow", "periods/custom-thresholds", "criteria/generated-import"]],
+  ["vc13", "vc13_test", "VC13_TEST_DATABASE_URL", ["feedback/feedback-audit"]],
+  ["vc14", "vc14_test", "VC14_TEST_DATABASE_URL", ["dashboard/dashboard"]],
+  ["vc15", "vc15_test", "VC15_TEST_DATABASE_URL", ["exports/report-exports"]],
+  ["seed", "ci_seed", "SEED_TEST_DATABASE_URL", ["seed/seed"]],
+  ["upgrade10", "vc10_upgrade_test", "VC10_UPGRADE_DATABASE_URL", ["migrations/evidence-storage.migration"], true],
+  ["upgrade12", "vc12_upgrade_test", "VC12_UPGRADE_DATABASE_URL", ["migrations/review-baseline.migration"], true],
+  ["upgrade13", "vc13_upgrade_test", "VC13_UPGRADE_DATABASE_URL", ["migrations/feedback-audit.migration"], true],
+  ["upgrade17", "vc17_upgrade_test", "VC17_UPGRADE_DATABASE_URL", ["migrations/system-upgrade.migration"], true],
+  ["accounts", "vc17_accounts_test", "VC17_ACCOUNTS_TEST_DATABASE_URL", ["users/unit-accounts"]],
+  ["performance", "seminar_load_test", "PERF_TEST_DATABASE_URL", ["performance/performance"]],
+  ["system", "vc17_test", "VC17_TEST_DATABASE_URL", ["system/golden-path"]],
   ["browser", "vc16_test", "VC16_TEST_DATABASE_URL", [], false],
 ];
 const selected = process.env.VC17_SUITES?.split(",") ?? suites.map(([name]) => name);
@@ -91,7 +91,7 @@ async function browser(env) {
   const browserEnv = { ...env, VC16_FE_ORIGIN: origin };
   // Backend browser chạy như phiên chức năng thông thường, không cộng chi phí profiler vào timeout UI hoặc transaction
   delete browserEnv.NODE_V8_COVERAGE;
-  const fixture = spawn(process.execPath, ["--import", "tsx", "test/integration/vc16.browser-fixture.ts"], { cwd: root, env: browserEnv, stdio: ["ignore", "pipe", "pipe"] });
+  const fixture = spawn(process.execPath, ["--import", "tsx", "test/browser/fixtures/frontend.fixture.ts"], { cwd: root, env: browserEnv, stdio: ["ignore", "pipe", "pipe"] });
   let frontend;
   let fixtureLog = ""; let frontendLog = "";
   fixture.stdout.on("data", (value) => { fixtureLog += value.toString(); }); fixture.stderr.on("data", (value) => { fixtureLog += value.toString(); });
@@ -105,7 +105,7 @@ async function browser(env) {
     frontend = spawn(process.execPath, [resolve(root, "../fe/node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", new URL(origin).port, "--strictPort"], { cwd: resolve(root, "../fe"), env: frontendEnv, stdio: ["ignore", "pipe", "pipe"] });
     frontend.stdout.on("data", (value) => { frontendLog += value.toString(); }); frontend.stderr.on("data", (value) => { frontendLog += value.toString(); });
     await ready(async () => (await globalThis.fetch(origin)).ok, frontend);
-    await run("browser", ["--import", "tsx", "test/browser/vc16.frontend.mjs"], browserEnv);
+    await run("browser", ["--import", "tsx", "test/browser/frontend-flows.mjs"], browserEnv);
   } finally {
     fixture.kill("SIGINT"); frontend?.kill("SIGINT");
     await writeFile(resolve(artifacts, "browser-fixture.log"), fixtureLog);
@@ -137,10 +137,10 @@ async function main() {
     }
   } finally { await admin.end(); }
   await run("build", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json", "--sourceMap", "--inlineSources"], env);
-  if (!process.env.VC17_SUITES) await run("unit", ["scripts/run-tests.mjs", "src", ".spec.ts,.spec.js"], env);
+  if (!process.env.VC17_SUITES) await run("unit", ["scripts/run-tests.mjs", "test/unit", ".spec.ts,.spec.js"], env);
   // Chạy cùng các ví dụ lịch trên ba TZ để phát hiện helper vô tình dùng ngày địa phương của máy
   // Mỗi tiến trình nhận TZ riêng, không thay đổi đồng hồ hoặc timezone của PostgreSQL dùng chung
-  if (!process.env.VC17_SUITES) for (const timezone of ["UTC", "Asia/Ho_Chi_Minh", "America/New_York"]) await run(`timezone-${timezone.replaceAll("/", "-")}`, ["--import", "tsx", "--test", "src/common/services/deadline-calculator.spec.ts", "src/modules/evaluations/review-policy.spec.ts"], { ...env, TZ: timezone });
+  if (!process.env.VC17_SUITES) for (const timezone of ["UTC", "Asia/Ho_Chi_Minh", "America/New_York"]) await run(`timezone-${timezone.replaceAll("/", "-")}`, ["--import", "tsx", "--test", "test/unit/common/services/deadline-calculator.spec.ts", "test/unit/modules/evaluations/review-policy.spec.ts"], { ...env, TZ: timezone });
   let failed = false;
   for (const [name, database, variable, files, upgrade] of chosen) {
     const target = new URL(url); target.pathname = `/${database}`;

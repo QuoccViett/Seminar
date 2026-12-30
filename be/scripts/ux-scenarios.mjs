@@ -12,7 +12,7 @@ assert(
     new URL(process.env.DATABASE_URL).host === "127.0.0.1:55497" &&
     new URL(process.env.DATABASE_URL).pathname === "/seminar_load_test_nine",
 );
-const dir = "docs/evidence/ux/after/";
+const dir = ".tmp/evidence/ux/after/";
 const scenario = process.argv[2],
   admin = ["batch", "accept", "layout"].includes(scenario);
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });

@@ -15,7 +15,7 @@ import { Redis } from "ioredis";
 import { Queue } from "bullmq";
 import { chromium } from "playwright";
 import { PrismaService } from "../dist/prisma/prisma.service.js";
-import { readReportExcel, readReportPdf, readReportWord } from "../test/integration/vc15-files.js";
+import { readReportExcel, readReportPdf, readReportWord } from "../test/helpers/report-files.js";
 
 // Chỉ tác động project nghiệm thu do người chạy tạo, không nhận môi trường production.
 const root = fileURLToPath(new URL("../../", import.meta.url));
