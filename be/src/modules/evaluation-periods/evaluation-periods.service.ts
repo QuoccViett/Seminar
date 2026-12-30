@@ -40,7 +40,10 @@ export class EvaluationPeriodsService {
    * Kết quả là shape phân trang hiện có với nội dung cấu hình được làm rỗng trước thời điểm mở
    */
   async findAll(query: PaginationQueryDto, currentUser: CurrentUser) {
-    const { skip, take, orderBy } = buildPaginationOptions(query, ["createdAt", "year", "name", "phase"]);
+    const { skip, take, orderBy: defaultOrderBy } = buildPaginationOptions(query, ["createdAt", "publishedAt", "year", "name", "phase"]);
+    const orderBy = currentUser.role !== "ADMIN" && !query.sortBy
+      ? [{ publishedAt: "desc" as const }, { createdAt: "desc" as const }, { id: "asc" as const }]
+      : defaultOrderBy;
     // Lọc ngay trong cả hai truy vấn để tổng số trang không tiết lộ kỳ nháp cho UNIT
     const where = currentUser.role === "ADMIN" ? {} : { publishedAt: { not: null } };
     const [items, total] = await this.prisma.$transaction([

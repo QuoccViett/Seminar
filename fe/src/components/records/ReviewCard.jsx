@@ -178,9 +178,11 @@ export default function ReviewCard({
    * Chỉ gọi action sau xác nhận, backend vẫn kiểm lại quyền và dữ liệu đã đổi trong lúc hộp thoại mở
    */
   function confirm(action, title) {
+    const offscreen = rows.length - visible.length;
+    const offscreenText = offscreen > 0 ? `, ${offscreen} ngoài màn hình` : "";
     setConfirmation({
       title,
-      content: `${record.unit.name} · ${record.period.name}. Toàn hồ sơ: ${rows.length} tiêu chí, ${rows.length - visible.length} ngoài màn hình. Máy chủ sẽ kiểm tra lại điều kiện.`,
+      content: `${record.unit.name} · ${record.period.name}. Toàn hồ sơ: ${rows.length} tiêu chí${offscreenText}. Máy chủ sẽ kiểm tra lại điều kiện.`,
       okText: "Xác nhận",
       cancelText: "Quay lại",
       onOk: action,
@@ -255,7 +257,7 @@ export default function ReviewCard({
     if (outside || term || filter)
       setConfirmation({
         title: `Lưu ${scope.length} nháp ${ids ? "đã chọn" : "trên toàn hồ sơ"}?`,
-        content: `${outside} dòng ngoài màn hình. ${scope.map((id) => byId.get(id)?.code).join(", ")}`,
+        content: `${outside > 0 ? `${outside} dòng ngoài màn hình. ` : ""}${scope.map((id) => byId.get(id)?.code).join(", ")}`,
         okText: "Xác nhận",
         cancelText: "Quay lại",
         onOk: () => save(null, ids),
@@ -264,12 +266,13 @@ export default function ReviewCard({
   }
 
   function acceptPicked() {
+    const outsideReady = ready.filter((id) => !pageIds.includes(id)).length;
     setConfirmation({
       title: `Chấp nhận ${ready.length}/${chosen.length} tiêu chí đã chọn?`,
       content: (
         <>
           <p>
-            {ready.filter((id) => !pageIds.includes(id)).length} dòng áp dụng ngoài màn hình. Mã:{" "}
+            {outsideReady > 0 ? `${outsideReady} dòng áp dụng ngoài màn hình. ` : ""}Mã:{" "}
             {ready.map((id) => byId.get(id).code).join(", ")}
           </p>
           <p>
@@ -371,19 +374,43 @@ export default function ReviewCard({
         row.children?.length ? null : (
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
             <Typography.Text strong>Tự chấm: {row.selfScore ?? "Chưa nhập"}</Typography.Text>
-            {row.selfNote ? (
-              <NoteContent value={row.selfNote} />
-            ) : (
-              <Typography.Text type="secondary">Chưa có diễn giải</Typography.Text>
-            )}
+            <div
+              aria-label={`Diễn giải của đơn vị ${row.code}`}
+              style={{
+                background: "#fafafa",
+                border: "1px solid #d9d9d9",
+                borderRadius: 6,
+                padding: "8px 12px",
+                maxHeight: 220,
+                overflowY: "auto",
+                color: "rgba(0, 0, 0, 0.78)",
+              }}
+            >
+              {row.selfNote ? (
+                <NoteContent value={row.selfNote} />
+              ) : (
+                <Typography.Text type="secondary">Chưa có diễn giải</Typography.Text>
+              )}
+            </div>
             {row.supplementBaseline && (
-              <Space orientation="vertical" size={4}>
-                <Typography.Text type="secondary">
-                  Trước bổ sung: {row.supplementBaseline.content.selfScore ?? "Chưa nhập"} điểm ·{" "}
-                  {row.supplementChanged ? "Đã thay đổi nội dung" : "Chưa thay đổi nội dung"}
-                </Typography.Text>
-                <NoteContent value={row.supplementBaseline.content.selfNote || "Chưa có diễn giải"} />
-              </Space>
+              <div
+                style={{
+                  background: "#f5f7fa",
+                  border: "1px dashed #cbd5e1",
+                  borderRadius: 6,
+                  padding: "8px 12px",
+                  maxHeight: 180,
+                  overflowY: "auto",
+                }}
+              >
+                <Space orientation="vertical" size={4} style={{ width: "100%" }}>
+                  <Typography.Text type="secondary">
+                    Trước bổ sung: {row.supplementBaseline.content.selfScore ?? "Chưa nhập"} điểm ·{" "}
+                    {row.supplementChanged ? "Đã thay đổi nội dung" : "Chưa thay đổi nội dung"}
+                  </Typography.Text>
+                  <NoteContent value={row.supplementBaseline.content.selfNote || "Chưa có diễn giải"} />
+                </Space>
+              </div>
             )}
             <EvidencePanel evaluationId={record.id} row={{ ...row, canEditSelf: false }} disabled={disabled} />
           </Space>
@@ -484,7 +511,11 @@ export default function ReviewCard({
     <Card
       className="review-card"
       title={`${record.unit.name} · ${record.period.name}`}
-      extra={<EvaluationStatusTag status={record.status}>{statusLabels[record.status]}</EvaluationStatusTag>}
+      extra={
+        record.status === "PENDING_REVIEW" && record.firstReviewedAt
+          ? <EvaluationStatusTag status="FIRST_REVIEWED">Đã thẩm định lần đầu</EvaluationStatusTag>
+          : <EvaluationStatusTag status={record.status}>{statusLabels[record.status]}</EvaluationStatusTag>
+      }
     >
       <Space orientation="vertical" size={24} style={{ width: "100%", minWidth: 0 }}>
         {confirmation && (
@@ -612,18 +643,6 @@ export default function ReviewCard({
                 <Button onClick={() => setShowPicked(true)} disabled={!chosen.length}>
                   Đã chọn {chosen.length} · {hidden.length} ngoài bộ lọc
                 </Button>
-                <Button
-                  aria-label="Lưu điểm đã chọn"
-                  type="primary"
-                  loading={busy}
-                  disabled={disabled || !chosen.some((id) => drafts[id])}
-                  onClick={() => saveScope(chosen)}
-                >
-                  Lưu điểm đã chọn
-                </Button>
-                <Button disabled={disabled || !ready.length || ready.length > 100} onClick={acceptPicked}>
-                  Chấp nhận điểm tự chấm đã chọn
-                </Button>
                 <span>
                   {Object.keys(drafts).length} nháp · {chosen.filter((id) => drafts[id]).length} sẽ lưu · {ready.length} có thể
                   chấp nhận
@@ -705,24 +724,34 @@ export default function ReviewCard({
         )}
         <div className="review-action-grid">
           <Button
-            aria-label="Lưu tất cả thẩm định"
+            aria-label={chosen.length > 0 ? "Lưu điểm đã chọn" : "Lưu tất cả thẩm định"}
             type="primary"
             loading={busy}
-            disabled={disabled || !scoreDirty || !permissions.canReview}
-            onClick={() => saveScope()}
+            disabled={
+              disabled ||
+              !permissions.canReview ||
+              (chosen.length > 0 ? !chosen.some((id) => drafts[id]) : !scoreDirty)
+            }
+            onClick={() => (chosen.length > 0 ? saveScope(chosen) : saveScope())}
           >
-            Lưu tất cả thẩm định
+            {chosen.length > 0 ? "Lưu điểm đã chọn" : "Lưu tất cả thẩm định"}
           </Button>
           <Button
-            disabled={disabled || dirty || !permissions.canReview}
+            disabled={
+              disabled ||
+              !permissions.canReview ||
+              (chosen.length > 0 ? !ready.length || ready.length > 100 : dirty)
+            }
             onClick={() =>
-              confirm(
-                () => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"),
-                "Chấp nhận toàn bộ ô chưa duyệt?",
-              )
+              chosen.length > 0
+                ? acceptPicked()
+                : confirm(
+                    () => execute(() => acceptAllScores(record.id), "Đã chấp nhận các ô chưa duyệt"),
+                    "Chấp nhận toàn bộ ô chưa duyệt?",
+                  )
             }
           >
-            Chấp nhận các ô chưa duyệt
+            {chosen.length > 0 ? "Chấp nhận điểm tự chấm đã chọn" : "Chấp nhận các ô chưa duyệt"}
           </Button>
           <Button
             disabled={disabled || dirty || pending.length > 0 || !permissions.canCompleteFirstReview}

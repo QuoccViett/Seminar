@@ -78,3 +78,19 @@ test("parse marks duplicate unit codes on each affected row", async () => {
 
   assert.equal(rows.every((row) => row.errors.some((error) => error.code === "DUPLICATE_UNIT_CODE")), true);
 });
+
+/** Email dạng hyperlink và SĐT dạng số bị Excel cắt mất số 0 đầu vẫn được trích xuất và chuẩn hóa hợp lệ */
+test("parse accepts hyperlink emails and restores leading zero on 9-digit numeric phones", async () => {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet("Import UNIT");
+  sheet.addRow(["unitCode", "unitName", "unitType", "username", "fullName", "email", "phone"]);
+  sheet.addRow(["COSO02", "Đoàn cơ sở mẫu 02", "DON_VI_TRUC_THUOC", "coso02", "Đoàn cơ sở mẫu 02", { text: "coso020@example.com", hyperlink: "mailto:coso020@example.com" }, 495667789]);
+  sheet.addRow(["COSO03", "Đoàn cơ sở mẫu 03", "DON_VI_TRUC_THUOC", "coso03", "Đoàn cơ sở mẫu 03", { richText: [{ text: "coso03@example.com" }] }, "0495667789"]);
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+  const rows = await makeParser().parse({ buffer, size: buffer.length, originalname: "hyperlink-phone.xlsx" });
+  assert.deepEqual(rows.map(({ email, phone, errors }) => ({ email, phone, errors })), [
+    { email: "coso020@example.com", phone: "0495667789", errors: [] },
+    { email: "coso03@example.com", phone: "0495667789", errors: [] },
+  ]);
+});
