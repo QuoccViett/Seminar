@@ -73,13 +73,14 @@ const VALUE_LABELS = {
   EVALUATION_FEEDBACK: "Có trao đổi mới", EVALUATION_FINALIZED: "Kết quả đã chốt", EVALUATION_STATUS_CHANGED: "Hồ sơ đổi trạng thái",
   PERIOD_PHASE_CHANGED: "Kỳ đổi giai đoạn", PERIOD_PUBLISHED: "Kỳ đã công bố", PERIOD_SCHEDULE_UPDATED: "Lịch kỳ đã thay đổi",
   SELF_EVAL_REMINDER: "Nhắc hạn tự chấm", SUPPLEMENT_REMINDER: "Nhắc hạn bổ sung",
+  FLAT_300: "Tiêu chí phẳng", LEGACY: "Tiêu chí phân cấp",
 };
 
 function fieldLabel(key) {
   return Object.hasOwn(FIELD_LABELS, key) ? FIELD_LABELS[key] : "Thông tin bổ sung";
 }
 
-const ENUM_FIELDS = new Set(["role", "phase", "status", "fromStatus", "toStatus", "rating", "finalRating", "type", "kind", "round", "channel", "channels", "queuedChannels", "errorCode", "reasonCode", "deliveryStatus", "refType", "unitType", "format", "reportType", "action", "entity"]);
+const ENUM_FIELDS = new Set(["role", "phase", "status", "fromStatus", "toStatus", "rating", "finalRating", "type", "kind", "round", "channel", "channels", "queuedChannels", "errorCode", "reasonCode", "deliveryStatus", "refType", "unitType", "format", "reportType", "action", "entity", "criteriaMode"]);
 
 function displayValue(value, field) {
   if (value === null || value === undefined || value === "") return <Typography.Text type="secondary">Không có</Typography.Text>;

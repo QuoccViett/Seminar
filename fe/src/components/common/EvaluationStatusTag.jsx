@@ -1,7 +1,7 @@
 import { Tag } from "antd";
 
 const statusColors = {
-  DRAFT: "blue", PENDING_REVIEW: "gold", SUPPLEMENT_REQUESTED: "gold",
+  DRAFT: "blue", PENDING_REVIEW: "gold", FIRST_REVIEWED: "cyan", SUPPLEMENT_REQUESTED: "gold",
   SUPPLEMENT_SUBMITTED: "blue", SUPPLEMENT_EXPIRED: "red", FINALIZED: "green",
 };
 

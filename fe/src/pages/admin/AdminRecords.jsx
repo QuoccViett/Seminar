@@ -2,7 +2,7 @@ import PaginatedTable from "../../components/common/PaginatedTable";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemMessage, ratingLabel } from "../../services/displayLabels";
 import { useSearchParams } from "react-router-dom";
-import { Alert, Button, ConfigProvider, Empty, Modal, Popconfirm, Select, Space, Typography } from "antd";
+import { Alert, Button, Checkbox, ConfigProvider, Empty, Modal, Popconfirm, Select, Space, Typography } from "antd";
 import viVN from "antd/locale/vi_VN";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { finalizeEvaluations, getReview, getScoreSummary, listEvaluations, previewFinalize } from "../../services/evaluationService";
@@ -17,6 +17,13 @@ import { startVisiblePolling } from "../../services/visiblePolling";
 import PeriodPhaseSelect from "../../components/records/PeriodPhaseSelect";
 
 const hasFinalizePermission = (record) => record?.period.phase === "FINAL_REVIEW" && record.permissions?.canFinalize === true;
+const FINALIZE_BATCH_LIMIT = 100;
+
+function chunkIds(ids, size = FINALIZE_BATCH_LIMIT) {
+  const chunks = [];
+  for (let index = 0; index < ids.length; index += size) chunks.push(ids.slice(index, index + size));
+  return chunks;
+}
 
 /** Quản lý danh sách, thẩm định và chốt hàng loạt bằng backend thật
  * Danh sách phân trang server, quyền phase và preview đều do server tính
@@ -34,6 +41,7 @@ export default function AdminRecords() {
   const [actionBusy, setActionBusy] = useState(false); const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState([]); const [phaseOptions, setPhaseOptions] = useState(null);
   const [selectionRecords, setSelectionRecords] = useState([]); const [dirtyRecords, setDirtyRecords] = useState({});
+  const [selectAllLoading, setSelectAllLoading] = useState(false);
   const [phaseTarget, setPhaseTarget] = useState(); const [finalize, setFinalize] = useState(null);
   const [supplementDialog, setSupplementDialog] = useState(false);
   const detailRequest = useRef(0);
@@ -151,11 +159,45 @@ export default function AdminRecords() {
     setPage(1); setSelected([]); setSelectionRecords([]);
   }
 
+  /** Chọn hoặc bỏ chọn toàn bộ hồ sơ đủ điều kiện chốt trên tất cả các trang của bộ lọc hiện tại */
+  async function toggleSelectAllPages(checked) {
+    if (!checked) {
+      setSelected([]);
+      setSelectionRecords([]);
+      return;
+    }
+    if (rows.total <= rows.items.length) {
+      const eligible = rows.items.filter((item) => hasFinalizePermission(item) && !dirtyRecords[item.id]);
+      setSelected(eligible.map((item) => item.id));
+      setSelectionRecords(eligible);
+      return;
+    }
+    setSelectAllLoading(true);
+    setError("");
+    try {
+      const allItems = await allPages((params) => listEvaluations({ ...params, periodId, reviewQueue, ...(status ? { status } : {}) }));
+      const eligible = allItems.filter((item) => hasFinalizePermission(item) && !dirtyRecords[item.id]);
+      setSelected(eligible.map((item) => item.id));
+      setSelectionRecords(eligible);
+    } catch (failure) {
+      setError(failure.message || "Không thể tải toàn bộ danh sách hồ sơ để chọn tất cả");
+    } finally {
+      setSelectAllLoading(false);
+    }
+  }
+
   /** Xem trước các hồ sơ đã chọn, một mục lỗi không ngăn người dùng xem các mục còn lại */
   async function openFinalize(ids) {
     if (sending.current || listLoading || !ids.length || !ids.every(canPreviewRecord)) return;
     sending.current = true; setActionBusy(true); setError("");
-    try { const result = await previewFinalize(ids); setFinalize({ ids, results: result.results, done: false }); }
+    try {
+      const results = [];
+      for (const batch of chunkIds(ids)) {
+        const chunk = await previewFinalize(batch);
+        results.push(...(chunk.results ?? []));
+      }
+      setFinalize({ ids, results, done: false });
+    }
     catch (failure) { setError(failure.message || "Không thể xem trước kết quả chốt"); }
     finally { sending.current = false; setActionBusy(false); }
   }
@@ -168,8 +210,12 @@ export default function AdminRecords() {
     if (sending.current || !finalize) return;
     sending.current = true; setActionBusy(true);
     try {
-      const result = await finalizeEvaluations(finalize.ids);
-      setFinalize((current) => ({ ...current, results: result.results.map((item) => ({ ...item, unitName: current.results.find((preview) => preview.evaluationId === item.evaluationId)?.data?.unitName })), done: true }));
+      const merged = [];
+      for (const batch of chunkIds(finalize.ids)) {
+        const chunk = await finalizeEvaluations(batch);
+        merged.push(...(chunk.results ?? []));
+      }
+      setFinalize((current) => ({ ...current, results: merged.map((item) => ({ ...item, unitName: current.results.find((preview) => preview.evaluationId === item.evaluationId)?.data?.unitName })), done: true }));
       await afterWrite();
     } catch (failure) { setError(failure.message || "Không thể chốt các hồ sơ đã chọn"); }
     finally { sending.current = false; setActionBusy(false); }
@@ -195,9 +241,30 @@ export default function AdminRecords() {
     {reviewQueue && <Typography.Text>{reviewQueue === "FIRST_REVIEW" ? "Đang xem hồ sơ chưa hoàn tất thẩm định lần đầu." : reviewQueue === "PENDING_SUPPLEMENT" ? "Đang xem hồ sơ đã hoàn tất lượt đầu, có tiêu chí yêu cầu bổ sung và chưa được kích hoạt." : "Đang xem hồ sơ đã nộp hoặc hết hạn bổ sung, còn tiêu chí cần chấm lại."} Nhấn lại nút đang chọn để xem tất cả hồ sơ.</Typography.Text>}
     {phaseOptions && <Space className="records-toolbar" wrap size={[16, 16]}><Typography.Text>Giai đoạn:</Typography.Text><PeriodPhaseSelect phase={phaseOptions.phase} options={phaseOptions.options} value={phaseTarget} disabled={busy} onChange={setPhaseTarget} />{phaseTarget === "SUPPLEMENT" ? <Button disabled={transitionDisabled} onClick={() => setSupplementDialog(true)}>Chuyển giai đoạn</Button> : <Popconfirm title="Chuyển giai đoạn kỳ?" description="Máy chủ sẽ kiểm lại trạng thái toàn bộ hồ sơ" okText="Chuyển giai đoạn" cancelText="Quay lại" onConfirm={transition}><Button disabled={transitionDisabled}>Chuyển giai đoạn</Button></Popconfirm>}</Space>}
     {error && <Alert type="error" showIcon title={error} />}
-    <PaginatedTable rowKey="id" loading={listLoading} dataSource={rows.items} rowSelection={{ selectedRowKeys: selected, preserveSelectedRowKeys: true, onChange: (ids, records) => { setSelected(ids); setSelectionRecords(records); }, getCheckboxProps: (row) => ({ disabled: busy || listLoading || !hasFinalizePermission(row) }) }} locale={{ emptyText: <Empty description="Chưa có hồ sơ" /> }} pagination={{ current: page, pageSize: PAGE_SIZE, total: rows.total, onChange: setPage, disabled: busy }} columns={[
+    <PaginatedTable rowKey="id" loading={listLoading || selectAllLoading} dataSource={rows.items} rowSelection={{
+      selectedRowKeys: selected,
+      preserveSelectedRowKeys: true,
+      columnTitle: (() => {
+        const eligibleOnPage = rows.items.filter((item) => hasFinalizePermission(item) && !dirtyRecords[item.id]);
+        const allPageSelected = eligibleOnPage.length > 0 && eligibleOnPage.every((item) => selected.includes(item.id));
+        const allChecked = rows.total <= rows.items.length ? allPageSelected : selected.length > 0 && allPageSelected && selected.length >= Math.min(rows.total, selectionRecords.length || rows.total);
+        return (
+          <Checkbox
+            aria-label="Chọn tất cả hồ sơ đủ điều kiện trên mọi trang"
+            disabled={busy || listLoading || selectAllLoading || !eligibleOnPage.length}
+            checked={allChecked && selected.length > 0}
+            indeterminate={selected.length > 0 && !allChecked}
+            onChange={(event) => { void toggleSelectAllPages(event.target.checked); }}
+          />
+        );
+      })(),
+      onChange: (ids, records) => { setSelected(ids); setSelectionRecords(records); },
+      getCheckboxProps: (row) => ({ disabled: busy || listLoading || selectAllLoading || !hasFinalizePermission(row) }),
+    }} locale={{ emptyText: <Empty description="Chưa có hồ sơ" /> }} pagination={{ current: page, pageSize: PAGE_SIZE, total: rows.total, onChange: setPage, disabled: busy }} columns={[
       { title: "Đơn vị", render: (_, row) => row.unit.name }, { title: "Kỳ", render: (_, row) => row.period.name },
-      { title: "Trạng thái", render: (_, row) => <EvaluationStatusTag status={row.status}>{statusLabels[row.status] || "Chưa xác định"}</EvaluationStatusTag> },
+      { title: "Trạng thái", render: (_, row) => row.status === "PENDING_REVIEW" && row.firstReviewedAt
+        ? <EvaluationStatusTag status="FIRST_REVIEWED">Đã thẩm định lần đầu</EvaluationStatusTag>
+        : <EvaluationStatusTag status={row.status}>{statusLabels[row.status] || "Chưa xác định"}</EvaluationStatusTag> },
       { title: "Tiến độ thẩm định", render: (_, row) => row.reviewProgress ? <Space orientation="vertical" size={0}>
         <Typography.Text>Đã chấm {row.reviewProgress.reviewed}/{row.reviewProgress.total} tiêu chí</Typography.Text>
         {row.reviewProgress.firstReview && row.reviewProgress.total > 0 && row.reviewProgress.reviewed === row.reviewProgress.total && <Typography.Text type="warning">Cần xác nhận hoàn tất</Typography.Text>}

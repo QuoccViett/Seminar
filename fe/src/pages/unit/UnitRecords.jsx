@@ -8,6 +8,15 @@ import { createEvaluation, getEvaluation, getScoreSummary, listEvaluations } fro
 import SelfEvaluationCard from "../../components/records/SelfEvaluationCard";
 import { allPages } from "../../services/pagination";
 
+function sortPeriodsByPublishedDesc(items) {
+  return [...items].sort((left, right) => {
+    const rightTime = Date.parse(right.publishedAt ?? right.createdAt ?? "") || 0;
+    const leftTime = Date.parse(left.publishedAt ?? left.createdAt ?? "") || 0;
+    if (rightTime !== leftTime) return rightTime - leftTime;
+    return (right.year ?? 0) - (left.year ?? 0);
+  });
+}
+
 /** Tải kỳ và hồ sơ thật theo phiên UNIT, giữ thẻ ổn định để không mất nháp khi polling
  * Làm mới mỗi 15 giây và tại mốc mở do server trả, timer chỉ hỏi API xác nhận lại quyền
  * Không dùng Date.now để mở tiêu chí, lỗi mạng giữ nội dung local và khóa ghi tới khi tải lại
@@ -44,14 +53,14 @@ export default function UnitRecords() {
           catalogTime = Date.now();
         }
         if (!active) return;
-        const items = catalog;
+        const items = sortPeriodsByPublishedDesc(catalog);
         setPeriods(items);
         const linked = linkedId ? await getEvaluation(linkedId) : null;
         const selectedId =
           requested ||
           linked?.period?.id ||
           selectedPeriodIdRef.current ||
-          [...items].sort((left, right) => right.year - left.year)[0]?.id ||
+          items[0]?.id ||
           "";
         const selected = items.find((period) => period.id === selectedId);
         const invalid = () => {
@@ -135,9 +144,7 @@ export default function UnitRecords() {
                 value={selectedPeriodId || undefined}
                 placeholder="Chọn kỳ đánh giá"
                 style={{ width: 360, maxWidth: "100%" }}
-                options={[...periods]
-                  .sort((left, right) => right.year - left.year)
-                  .map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))}
+                options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.year})` }))}
                 onChange={(periodId) => {
                   setParams({ periodId }, { replace: true });
                   selectedPeriodIdRef.current = periodId;

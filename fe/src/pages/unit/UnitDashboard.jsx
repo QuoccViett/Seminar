@@ -17,6 +17,15 @@ const STATUS_LABELS = {
   FINALIZED: "Đã chốt kết quả",
 };
 
+function sortPeriodsByPublishedDesc(items) {
+  return [...items].sort((left, right) => {
+    const rightTime = Date.parse(right.publishedAt ?? right.createdAt ?? "") || 0;
+    const leftTime = Date.parse(left.publishedAt ?? left.createdAt ?? "") || 0;
+    if (rightTime !== leftTime) return rightTime - leftTime;
+    return (right.year ?? 0) - (left.year ?? 0);
+  });
+}
+
 function dateTime(value) {
   if (!value) return "Chưa có thông tin";
   return new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -38,7 +47,7 @@ export default function UnitDashboard() {
     allPages((params) => evaluationPeriodService.getEvaluationPeriods(params))
       .then((items) => {
         if (!active) return;
-        const sorted = [...items].sort((left, right) => right.year - left.year);
+        const sorted = sortPeriodsByPublishedDesc(items);
         setPeriods(sorted);
         setPeriodId((current) => sorted.some((period) => period.id === current) ? current : sorted[0]?.id ?? "");
       })
@@ -81,6 +90,12 @@ export default function UnitDashboard() {
   const record = snapshot?.record;
   const summary = snapshot?.summary;
   const finalRatingLabel = snapshot?.thresholds?.find((item) => item.rating === record?.finalResult?.rating)?.label;
+  const provisionalRatingText = ratingLabel(summary?.suggestedRating, summary?.ratingLabel);
+  const currentRatingDisplay = record?.finalResult
+    ? ratingLabel(record.finalResult.rating, finalRatingLabel, snapshot?.thresholds)
+    : provisionalRatingText === "Chưa có xếp loại"
+      ? provisionalRatingText
+      : `${provisionalRatingText} (Tạm tính)`;
   const dueDate = record?.status === "SUPPLEMENT_REQUESTED" ? record.supplementDeadline : record?.period?.selfEvalDeadline ?? period?.selfEvalDeadline;
   const progress = summary?.progressPercent;
 
@@ -109,7 +124,7 @@ export default function UnitDashboard() {
         <Row gutter={[20, 20]}>
           <Col xs={24} sm={12} lg={8}><Statistic title="Tiến độ đã nhập" value={summary ? `${summary.scoredCount}/${summary.leafCount}` : record.criteriaVisible ? "Chưa có điểm" : "Chưa mở tiêu chí"} /></Col>
           <Col xs={24} sm={12} lg={8}><Statistic title="Tổng điểm tự chấm" value={summary ? summary.selfTotal : "—"} suffix={summary ? `/ ${summary.maxTotalScore}` : undefined} /></Col>
-          <Col xs={24} sm={12} lg={8}><Statistic title="Xếp loại hiện tại" value={record.finalResult ? ratingLabel(record.finalResult.rating, finalRatingLabel, snapshot.thresholds) : ratingLabel(summary?.suggestedRating, summary?.ratingLabel)} /></Col>
+          <Col xs={24} sm={12} lg={8}><Statistic title="Xếp loại hiện tại" value={currentRatingDisplay} /></Col>
         </Row>
         {Number.isFinite(progress) && <div className="unit-progress" style={{ marginTop: 20 }}><Progress aria-label="Tiến độ tự chấm" aria-valuenow={progress} percent={progress} showInfo={false} /><Typography.Text>{summary.scoredCount}/{summary.leafCount} tiêu chí · Còn thiếu {summary.leafCount-summary.scoredCount} · {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(progress)}%</Typography.Text></div>}
         <Row gutter={[20, 12]} style={{ marginTop: 20 }}>

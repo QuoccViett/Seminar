@@ -43,6 +43,9 @@ export class ReviewService {
       checkVersion(score, dto.expectedUpdatedAt);
       const { value, note: comment } = reviewValues(score, score.criterion.maxScore, dto);
       const after = await tx.criterionScore.update({ where: { id: score.id }, data: { adminScore: value, adminComment: comment, reviewedById: user.id, reviewedAt: now, updatedAt: now } });
+      if (evaluation.period.phase === "FIRST_REVIEW" && current.status === "PENDING_REVIEW" && current.firstReviewedAt) {
+        await tx.evaluation.update({ where: { id }, data: { firstReviewedAt: null, updatedAt: now } });
+      }
       await this.audit.record({ actorId: user.id, action: "REVIEW_SCORE", entity: "CriterionScore", entityId: score.id, before: { adminScore: score.adminScore?.toString() ?? null, adminComment: score.adminComment }, after: { adminScore: after.adminScore?.toString() ?? null, adminComment: after.adminComment } }, tx);
       return { value: { evaluationId: id, criterionId, adminScore: after.adminScore!.toNumber(), adminComment: after.adminComment, reviewedById: after.reviewedById, reviewedAt: after.reviewedAt!.toISOString() } };
     });
@@ -207,7 +210,11 @@ export class ReviewService {
       const now = await this.state.databaseNow(tx);
       const current = await this.state.reconcileSupplement(tx, record, record.period, now);
       if (this.cache) afterCommit(tx, "dashboard", () => this.cache!.invalidateBusiness());
-      return writeScores(tx, this.audit, current, record.period, scores, scores.map(s => s.criterion), dto.items, user.id, true, now);
+      const batchResult = await writeScores(tx, this.audit, current, record.period, scores, scores.map(s => s.criterion), dto.items, user.id, true, now);
+      if (record.period.phase === "FIRST_REVIEW" && current.status === "PENDING_REVIEW" && current.firstReviewedAt && batchResult.results.some((item) => item.ok)) {
+        await tx.evaluation.update({ where: { id }, data: { firstReviewedAt: null, updatedAt: now } });
+      }
+      return batchResult;
     }, { timeout: 30000, maxWait: 10000 });
   }
 

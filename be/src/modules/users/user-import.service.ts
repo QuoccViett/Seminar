@@ -33,18 +33,48 @@ function importError(status: number, code: string, message: string, details: unk
   return new UnprocessableEntityException({ statusCode: status, code, message, details });
 }
 
+/** Trích xuất văn bản thuần từ đối tượng richText của ExcelJS */
+function extractRichText(value: unknown): string | null {
+  if (!value || typeof value !== "object" || !("richText" in value)) return null;
+  const parts = (value as { richText: unknown }).richText;
+  if (!Array.isArray(parts)) return null;
+  return parts.map((part) => (part && typeof part === "object" && "text" in part && typeof (part as { text: unknown }).text === "string" ? (part as { text: string }).text : "")).join("");
+}
+
 /** Đọc một ô thành chuỗi đã cắt khoảng trắng và kiểm tra kiểu dữ liệu
  * Đầu vào là giá trị Excel cùng số dòng/tên cột; đầu ra là văn bản thuần rỗng hoặc đã chuẩn hóa
- * Từ chối công thức, rich-text, số và nội dung dài để không thực thi biểu thức hoặc làm mất số 0 đầu
+ * Từ chối công thức để không thực thi biểu thức; hỗ trợ trích text từ hyperlink email/richText và tự khôi phục số 0 đầu cho SĐT dạng số
  */
 function readTextCell(value: ExcelJS.CellValue, rowNumber: number, field: string): string {
   if (value === null || value === undefined) return "";
+  let raw: string;
   if (typeof value === "object") {
     if ("formula" in value || "sharedFormula" in value) throw importError(422, "FORMULA_NOT_ALLOWED", `Ô ${field} tại dòng ${rowNumber} có công thức không được phép.`);
-    throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải là văn bản thuần.`);
+    const rich = extractRichText(value);
+    if (rich !== null) {
+      raw = rich;
+    } else if ("hyperlink" in value) {
+      const linkObj = value as { text?: unknown; hyperlink?: unknown };
+      const textFromRich = extractRichText(linkObj.text);
+      if (typeof linkObj.text === "string" && linkObj.text.trim()) raw = linkObj.text;
+      else if (textFromRich !== null && textFromRich.trim()) raw = textFromRich;
+      else if (typeof linkObj.hyperlink === "string") raw = linkObj.hyperlink.replace(/^mailto:/i, "");
+      else throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải là văn bản thuần.`);
+    } else {
+      throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải là văn bản thuần.`);
+    }
+  } else if (typeof value === "number") {
+    if (field !== "phone" || !Number.isFinite(value) || !Number.isInteger(value) || value < 0) {
+      throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải được nhập dưới dạng văn bản.`);
+    }
+    raw = String(value);
+  } else if (typeof value === "string") {
+    raw = value;
+  } else {
+    throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải được nhập dưới dạng văn bản.`);
   }
-  if (typeof value !== "string") throw importError(422, "INVALID_CELL", `Ô ${field} tại dòng ${rowNumber} phải được nhập dưới dạng văn bản.`);
-  const text = value.trim();
+  let text = raw.trim();
+  if (field === "phone" && /^[1-9]\d{8}$/.test(text)) text = `0${text}`;
   if (text.length > 200) throw importError(422, "CELL_TOO_LONG", `Ô ${field} tại dòng ${rowNumber} vượt quá 200 ký tự.`);
   return text;
 }
@@ -112,8 +142,8 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
     sheet.addRow([...HEADERS]);
     sheet.getRow(1).font = { bold: true };
     sheet.addRow(["COSO01", "Đoàn cơ sở mẫu", "DON_VI_TRUC_THUOC", "coso01", "Đoàn cơ sở mẫu", "coso01@example.com", "0900000001"]);
-    sheet.getCell("G2").numFmt = "@";
     sheet.columns = HEADERS.map((header) => ({ header, width: Math.max(header.length + 4, 20) }));
+    sheet.getColumn(7).numFmt = "@";
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 

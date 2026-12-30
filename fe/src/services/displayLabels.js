@@ -37,6 +37,7 @@ export const FIELD_LABELS = {
   channel: "Kênh thông báo", content: "Nội dung", changeReason: "Lý do thay đổi", name: "Tên", label: "Tên hiển thị", color: "Màu", year: "Năm",
   page: "Trang", pageSize: "Số dòng mỗi trang", isRead: "Trạng thái đã đọc", isActive: "Trạng thái hoạt động", fileName: "Tên tệp", sizeBytes: "Dung lượng tệp", mimeType: "Định dạng tệp",
   reportType: "Loại báo cáo", evaluationIds: "Danh sách hồ sơ", items: "Danh sách", rows: "Dòng dữ liệu", note: "Ghi chú", type: "Loại", id: "Mã bản ghi",
+  criteriaMode: "Cấu trúc tiêu chí",
 };
 
 /** Nhãn dự phòng luôn có nghĩa với người dùng, không lấy mã API làm nội dung hiển thị */
