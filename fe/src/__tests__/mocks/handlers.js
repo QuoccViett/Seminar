@@ -83,6 +83,10 @@ export const handlers = [
     return HttpResponse.json({ ...tokens, user: record.user });
   }),
 
+  http.get("*/api/v1/auth/vneid/config", () =>
+    HttpResponse.json({ enabled: false, mode: "disabled", demoAccounts: [] })
+  ),
+
   http.get("*/api/v1/auth/me", ({ request }) => {
     const username = usernameFromAuth(request);
     const record = username && USERS[username];

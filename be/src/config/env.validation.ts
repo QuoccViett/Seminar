@@ -45,6 +45,7 @@ export const envValidationSchema = Joi.object({
   INITIAL_ACCOUNT_PASSWORD: Joi.string().min(6).default(INITIAL_ACCOUNT_PASSWORD),
   CREDENTIALS_ENCRYPTION_KEY: Joi.string().allow("").optional(),
   MFA_ENABLED: Joi.boolean().default(true),
+  VNEID_MODE: Joi.string().valid("mock", "disabled").default("mock"),
   MFA_REQUIRED_ROLES: Joi.when("NODE_ENV", { is: "production", then: Joi.string().valid("ADMIN", "ADMIN,UNIT").default("ADMIN"), otherwise: Joi.string().pattern(/^(?:ADMIN|UNIT|ADMIN,UNIT)?$/).allow("").default("") }),
   MFA_ENCRYPTION_KEY: Joi.string().allow("").optional(),
   STORAGE_ENCRYPTION_KEY: Joi.string().allow("").optional(),

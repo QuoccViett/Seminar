@@ -85,3 +85,26 @@ test("challenge hết hạn giữ lời nhắc; chỉ quay về nhập mật kh�
   expect(screen.getByPlaceholderText("Mật khẩu")).toHaveValue("");
   expect(getAccessToken()).toBeNull();
 });
+
+test("đăng nhập mô phỏng VNeID hiển thị danh sách công dân mẫu che CCCD và đăng nhập thành công", async () => {
+  vi.spyOn(authService, "getVneidConfig").mockResolvedValue({
+    enabled: true,
+    mode: "mock",
+    demoAccounts: [
+      { subject: "vneid-demo-02", citizenId: "079201000002", fullName: "Trần Thị Lan Anh", dateOfBirth: "1995-08-22", level: 2, linked: true, linkedActive: true, linkedRole: "UNIT", linkedUnitName: "Cơ sở Đoàn demo 01" },
+    ],
+  });
+  const vneidLogin = vi.spyOn(authService, "vneidMockLogin").mockResolvedValue({
+    accessToken: "vneid-access",
+    refreshCookie: true,
+    user: { id: "u2", role: "UNIT", username: "coso01" },
+  });
+  renderLogin();
+  const trigger = await screen.findByRole("button", { name: /Đăng nhập bằng VNeID/u });
+  fireEvent.click(trigger);
+  expect(await screen.findByText("Trần Thị Lan Anh")).toBeInTheDocument();
+  expect(screen.queryByText("079201000002")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận đăng nhập VNeID" }));
+  expect(await screen.findByText("Đã đăng nhập")).toBeInTheDocument();
+  expect(vneidLogin).toHaveBeenCalledWith("vneid-demo-02", { force: false });
+});

@@ -33,6 +33,8 @@ const FIELD_LABELS = {
   published: "Đã công bố", eligibleUnits: "Đơn vị đủ điều kiện", createdEvaluations: "Hồ sơ đã tạo", canceledAt: "Thời gian hủy",
   credentialsSentAt: "Thời gian gửi thông tin đăng nhập", criterionIds: "Các mã tiêu chí", evaluationIds: "Các mã hồ sơ",
   sourceRevision: "Phiên bản nguồn", sessionsRevoked: "Đã thu hồi phiên", extra: "Thông tin bổ sung", metadata: "Thông tin bổ sung",
+  vneidSubject: "Mã định danh VNeID", vneidCitizenId: "Số CCCD VNeID", vneidFullName: "Họ tên VNeID", vneidLevel: "Mức định danh VNeID",
+  vneidLinkedAt: "Thời điểm liên kết VNeID", activeUserId: "Mã người phụ trách", activeUsername: "Tài khoản phụ trách", mode: "Hình thức bàn giao", reason: "Lý do",
 };
 
 const ENTITY_LABELS = {
@@ -55,9 +57,11 @@ const VALUE_LABELS = {
   REPORT_DOWNLOADED: "Tải báo cáo", REPORT_EXPORTED: "Xuất báo cáo", REVIEW_INVALIDATED: "Hủy kết quả thẩm định",
   REVIEW_SCORE: "Thẩm định điểm", SELF_SCORE: "Tự chấm điểm", SUBMIT: "Nộp hồ sơ", SUPPLEMENT_REQUEST: "Yêu cầu bổ sung",
   SUPPLEMENT_SUBMIT: "Nộp bổ sung", TRANSITION_PHASE: "Chuyển giai đoạn", UPSERT_THRESHOLDS: "Cập nhật ngưỡng xếp loại",
-  UNITS_IMPORTED: "Nhập danh sách đơn vị", UNIT_CREATED: "Tạo đơn vị", UNIT_UPDATED: "Cập nhật đơn vị",
+  UNITS_IMPORTED: "Nhập danh sách đơn vị", UNIT_CREATED: "Tạo đơn vị", UNIT_UPDATED: "Cập nhật đơn vị", UNIT_HANDOVER: "Bàn giao người phụ trách đơn vị",
   USER_ACTIVATED: "Mở tài khoản", USER_CREATED: "Tạo tài khoản", USER_DEACTIVATED: "Khóa tài khoản",
   USER_IMPORTED: "Nhập tài khoản", USER_PASSWORD_RESET: "Đặt lại mật khẩu", USER_UPDATED: "Cập nhật tài khoản",
+  VNEID_LINKED: "Liên kết định danh VNeID", VNEID_UNLINKED: "Gỡ liên kết VNeID", LOGIN_VNEID_SUCCESS: "Đăng nhập bằng VNeID",
+  NEW_ACCOUNT: "Cấp tài khoản mới", REACTIVATE_EXISTING: "Mở lại tài khoản cũ",
   DRAFT: "Bản nháp", PENDING_REVIEW: "Chờ thẩm định", SUPPLEMENT_REQUESTED: "Được yêu cầu bổ sung",
   SUPPLEMENT_SUBMITTED: "Đã nộp bổ sung", SUPPLEMENT_EXPIRED: "Hết hạn bổ sung", FINALIZED: "Đã chốt",
   SETUP: "Thiết lập", SELF_EVAL: "Tự chấm", FIRST_REVIEW: "Thẩm định lần đầu", SUPPLEMENT: "Bổ sung",
@@ -81,8 +85,8 @@ function fieldLabel(key) {
   return Object.hasOwn(FIELD_LABELS, key) ? FIELD_LABELS[key] : "Thông tin bổ sung";
 }
 
-const ENUM_FIELDS = new Set(["role", "phase", "status", "fromStatus", "toStatus", "rating", "finalRating", "type", "kind", "round", "channel", "channels", "queuedChannels", "errorCode", "reasonCode", "deliveryStatus", "refType", "unitType", "format", "reportType", "action", "entity", "criteriaMode"]);
-const SENSITIVE_FIELDS = new Set(["email", "phone", "ip", "zaloPhone"]);
+const ENUM_FIELDS = new Set(["role", "phase", "status", "fromStatus", "toStatus", "rating", "finalRating", "type", "kind", "round", "channel", "channels", "queuedChannels", "errorCode", "reasonCode", "deliveryStatus", "refType", "unitType", "format", "reportType", "action", "entity", "criteriaMode", "mode"]);
+const SENSITIVE_FIELDS = new Set(["email", "phone", "ip", "zaloPhone", "vneidCitizenId"]);
 
 function displayValue(value, field) {
   if (value === null || value === undefined || value === "") return <Typography.Text type="secondary">Không có</Typography.Text>;
@@ -124,7 +128,7 @@ function SnapshotValue({ value, field }) {
 function actionLabel(value) { return Object.hasOwn(VALUE_LABELS, value) ? VALUE_LABELS[value] : value ? "Hoạt động khác" : "Không có"; }
 function entityLabel(value) { return Object.hasOwn(ENTITY_LABELS, value) ? ENTITY_LABELS[value] : value ? "Đối tượng khác" : "Không có"; }
 
-const ACTION_CODES = ["CREATE", "UPDATE", "DELETE", "PUBLISH", "FINALIZE", "AUTO_STATUS", "CREDENTIAL_DELIVERY_RETRIED", "CREDENTIAL_EMAIL_CONFIRMED", "EXPOSED_PASSWORD_ROTATED", "FEEDBACK_CREATED", "FIRST_REVIEW_COMPLETE", "LOGIN_FAILED", "LOGIN_SUCCESS", "NOTIFICATION_DELIVERY", "NOTIFICATION_QUEUED", "PASSWORD_CHANGED", "REPORT_DOWNLOADED", "REPORT_EXPORTED", "REVIEW_INVALIDATED", "REVIEW_SCORE", "SELF_SCORE", "SUBMIT", "SUPPLEMENT_REQUEST", "SUPPLEMENT_SUBMIT", "TRANSITION_PHASE", "UPSERT_THRESHOLDS", "UNITS_IMPORTED", "UNIT_CREATED", "UNIT_UPDATED", "USER_ACTIVATED", "USER_CREATED", "USER_DEACTIVATED", "USER_IMPORTED", "USER_PASSWORD_RESET", "USER_UPDATED"];
+const ACTION_CODES = ["CREATE", "UPDATE", "DELETE", "PUBLISH", "FINALIZE", "AUTO_STATUS", "CREDENTIAL_DELIVERY_RETRIED", "CREDENTIAL_EMAIL_CONFIRMED", "EXPOSED_PASSWORD_ROTATED", "FEEDBACK_CREATED", "FIRST_REVIEW_COMPLETE", "LOGIN_FAILED", "LOGIN_SUCCESS", "LOGIN_VNEID_SUCCESS", "NOTIFICATION_DELIVERY", "NOTIFICATION_QUEUED", "PASSWORD_CHANGED", "REPORT_DOWNLOADED", "REPORT_EXPORTED", "REVIEW_INVALIDATED", "REVIEW_SCORE", "SELF_SCORE", "SUBMIT", "SUPPLEMENT_REQUEST", "SUPPLEMENT_SUBMIT", "TRANSITION_PHASE", "UPSERT_THRESHOLDS", "UNITS_IMPORTED", "UNIT_CREATED", "UNIT_UPDATED", "UNIT_HANDOVER", "USER_ACTIVATED", "USER_CREATED", "USER_DEACTIVATED", "USER_IMPORTED", "USER_PASSWORD_RESET", "USER_UPDATED", "VNEID_LINKED", "VNEID_UNLINKED"];
 
 /** Đổi bộ lọc giờ Việt Nam sang ISO có offset để server kiểm khoảng thời gian rõ ràng
  * Input datetime-local không có timezone nên gắn +07:00, không phụ thuộc múi giờ máy
@@ -197,7 +201,7 @@ export default function AdminAuditLog() {
       rowKey="id"
       loading={loading}
       dataSource={rows.items}
-      scroll={{ x: 760 }}
+      scroll={{ x: 860 }}
       rowClassName={() => styles.clickableRow}
       onRow={(row) => ({
         tabIndex: 0,
@@ -216,12 +220,12 @@ export default function AdminAuditLog() {
       locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }}
       pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }}
       columns={[
-        { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", width: 165, render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
-        { title: "Người thực hiện", dataIndex: "actorName", width: 150 },
-        { title: "Hành động", dataIndex: "action", width: 185, render: actionLabel },
-        { title: "Loại đối tượng", dataIndex: "entity", width: 155, render: entityLabel },
+        { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", width: 155, render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
+        { title: "Người thực hiện", dataIndex: "actorName", width: 145 },
+        { title: "Hành động", dataIndex: "action", width: 180, render: actionLabel },
+        { title: "Loại đối tượng", dataIndex: "entity", width: 145, render: entityLabel },
         { title: "Mã đối tượng", dataIndex: "entityId" },
-        { title: "IP", dataIndex: "ip", width: 145, render: (value) => value ? <SensitiveText value={value} label="địa chỉ IP" /> : "Không có" },
+        { title: "IP", dataIndex: "ip", width: 215, render: (value) => value ? <SensitiveText value={value} label="địa chỉ IP" nowrap /> : "Không có" },
       ]}
     />
     <Modal open={Boolean(detail)} title="Chi tiết nhật ký" width={900} onCancel={() => { ++detailRequest.current; setDetail(null); }} footer={<Button onClick={() => { ++detailRequest.current; setDetail(null); }}>Đóng</Button>}>

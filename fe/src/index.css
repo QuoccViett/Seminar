@@ -87,6 +87,8 @@ html, body, #root {
 .review-frame { width: 100%; background: #fafafa; border: 1px solid #d9d9d9; border-radius: 6px; padding: 8px 12px; max-height: 220px; overflow-y: auto; color: rgba(0, 0, 0, 0.78); overflow-wrap: anywhere; }
 .sensitive-field { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; vertical-align: middle; }
 .sensitive-field-value { overflow-wrap: anywhere; }
+.sensitive-field-nowrap { white-space: nowrap; }
+.sensitive-field-nowrap .sensitive-field-value { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .sensitive-toggle.ant-btn { min-height: 28px; min-width: 28px; padding: 0 4px; color: var(--app-muted); flex-shrink: 0; }
 .sensitive-toggle.ant-btn:hover { color: var(--app-primary); }
 .review-frame-text { white-space: pre-wrap; }
@@ -127,16 +129,25 @@ html, body, #root {
 .ant-input-number { max-width: 100%; }
 .ant-input-number-input { text-align: center; }
 /* Giữ cỡ chữ và nền đồng nhất khi trình duyệt tự điền trên mọi ô nhập (đăng nhập, đổi mật khẩu, hồ sơ...). */
+@keyframes onAutoFillStart {
+  from { opacity: 0.9999; }
+  to { opacity: 1; }
+}
 input.ant-input:-webkit-autofill,
 input.ant-input:-webkit-autofill:hover,
 input.ant-input:-webkit-autofill:focus,
 input.ant-input:-webkit-autofill:active {
+  appearance: none !important;
+  -webkit-appearance: none !important;
   -webkit-text-fill-color: #253247 !important;
   -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
   box-shadow: 0 0 0 1000px #ffffff inset !important;
   caret-color: #253247;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
   font-size: 16px !important;
+  animation-name: onAutoFillStart;
+  animation-duration: 0.01s;
+  animation-fill-mode: both;
   transition: background-color 999999s ease-in-out 0s;
 }
 input.ant-input:-webkit-autofill::first-line {
@@ -146,12 +157,26 @@ input.ant-input:-webkit-autofill::first-line {
 input.ant-input:autofill,
 input.ant-input:autofill:hover,
 input.ant-input:autofill:focus {
+  appearance: none !important;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
   font-size: 16px !important;
 }
 input.ant-input:autofill::first-line {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
   font-size: 16px !important;
+}
+.login-card input.ant-input:-webkit-autofill,
+.login-card input.ant-input:-webkit-autofill:hover,
+.login-card input.ant-input:-webkit-autofill:focus,
+.login-card input.ant-input:-webkit-autofill:active {
+  font-size: 18px !important;
+  line-height: 26px !important;
+}
+.login-card input.ant-input:-webkit-autofill::first-line,
+.login-card input.ant-input:autofill,
+.login-card input.ant-input:autofill::first-line {
+  font-size: 18px !important;
+  line-height: 26px !important;
 }
 .ant-checkbox-wrapper, .ant-radio-wrapper { min-height: 40px; align-items: center; }
 .ant-card .ant-card-head { height: auto; }
