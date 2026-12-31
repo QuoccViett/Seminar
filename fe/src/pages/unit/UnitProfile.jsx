@@ -17,7 +17,7 @@ const UNIT_TYPE_LABELS = {
 
 /** Hồ sơ tài khoản UNIT và đơn vị lấy từ API có kiểm tra quyền theo phiên */
 export default function UnitProfile() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [form] = Form.useForm();
   const [profile, setProfile] = useState(null);
   const [unit, setUnit] = useState(null);
@@ -86,6 +86,7 @@ export default function UnitProfile() {
       const updated = await userService.linkVneid(profile.id, subject);
       setProfile((previous) => ({ ...previous, ...updated }));
       setSelectedVneid(null);
+      if (refreshUser) await refreshUser().catch(() => {});
       const [vneidCfg, unitAccounts] = await Promise.all([
         authService.getVneidConfig?.().catch(() => ({ enabled: false, demoAccounts: [] })),
         profile.unitId ? unitService.getUnitUsers(profile.unitId).catch(() => null) : Promise.resolve(null),
@@ -142,9 +143,13 @@ export default function UnitProfile() {
             <Descriptions.Item label="Số định danh (CCCD)"><SensitiveText value={profile.vneidCitizenId} label="CCCD VNeID" /></Descriptions.Item>
             <Descriptions.Item label="Thời điểm liên kết">{profile.vneidLinkedAt ? new Date(profile.vneidLinkedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"}</Descriptions.Item>
           </Descriptions>
-          <Popconfirm title="Gỡ liên kết VNeID khỏi tài khoản này?" okText="Gỡ liên kết" cancelText="Hủy" onConfirm={() => updateVneid(null)}>
-            <Button danger loading={vneidSaving}>Gỡ liên kết VNeID</Button>
-          </Popconfirm>
+          {user?.vneidRequired ? (
+            <Typography.Text type="secondary">Liên kết VNeID cá nhân được khóa theo chính sách bảo mật. Liên hệ quản trị viên nếu cần thay đổi hoặc bàn giao tài khoản.</Typography.Text>
+          ) : (
+            <Popconfirm title="Gỡ liên kết VNeID khỏi tài khoản này?" okText="Gỡ liên kết" cancelText="Hủy" onConfirm={() => updateVneid(null)}>
+              <Button danger loading={vneidSaving}>Gỡ liên kết VNeID</Button>
+            </Popconfirm>
+          )}
         </Space>
       ) : (
         <Space orientation="vertical" size="middle" style={{ width: "100%" }}>

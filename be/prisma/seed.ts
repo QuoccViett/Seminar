@@ -8,7 +8,6 @@ import { PrismaClient } from "../src/generated/prisma/client.js";
 import { seedAssets } from "./seed-assets.js";
 import { temporaryPassword } from "../src/common/security/temporary-password.js";
 import { captureSupplementBaseline } from "../src/modules/evaluations/review-policy.js";
-import { DEMO_VNEID_IDENTITIES } from "../src/modules/auth/vneid.provider.js";
 
 
 if (process.env.SEED_DEMO_ENABLED !== "true" || process.env.NODE_ENV === "production") throw new Error("Seed demo chỉ chạy khi SEED_DEMO_ENABLED=true ngoài production");
@@ -154,7 +153,6 @@ async function main(): Promise<void> {
   }
 
   await prisma.$transaction(async (tx) => {
-    const adminVneid = DEMO_VNEID_IDENTITIES[0];
     const adminHash = await bcrypt.hash(seedAdminPassword, 12);
     const admin = await tx.user.upsert({
       where: { username: adminUsername },
@@ -163,11 +161,6 @@ async function main(): Promise<void> {
         fullName: "Quản trị viên Ban Thanh niên CATP",
         role: "ADMIN",
         isActive: true,
-        vneidSubject: adminVneid.subject,
-        vneidCitizenId: adminVneid.citizenId,
-        vneidFullName: adminVneid.fullName,
-        vneidLevel: adminVneid.level,
-        vneidLinkedAt: now,
         ...(rotatePasswords ? { passwordHash: adminHash, mustChangePassword: true } : {}),
       },
       create: {
@@ -179,11 +172,6 @@ async function main(): Promise<void> {
         fullName: "Quản trị viên Ban Thanh niên CATP",
         role: "ADMIN",
         isActive: true,
-        vneidSubject: adminVneid.subject,
-        vneidCitizenId: adminVneid.citizenId,
-        vneidFullName: adminVneid.fullName,
-        vneidLevel: adminVneid.level,
-        vneidLinkedAt: now,
         createdAt: now,
         updatedAt: now,
       },
@@ -207,11 +195,7 @@ async function main(): Promise<void> {
       const password = !existing || rotatePasswords ? temporaryPassword() : null;
       const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
       const createPasswordHash = passwordHash ?? "";
-      // Gắn sẵn 5 hồ sơ VNeID mẫu (02..06) cho 5 đơn vị đầu; giữ 4 hồ sơ (07..10) trống để trình diễn liên kết mới và bàn giao.
-      const unitVneid = index < 5 ? DEMO_VNEID_IDENTITIES[index + 1] : null;
-      const vneidData = unitVneid
-        ? { vneidSubject: unitVneid.subject, vneidCitizenId: unitVneid.citizenId, vneidFullName: unitVneid.fullName, vneidLevel: unitVneid.level, vneidLinkedAt: now }
-        : {};
+      // Giữ nguyên toàn bộ 10 hồ sơ VNeID mẫu ở trạng thái sẵn sàng để cá nhân tự liên kết khi kích hoạt lần đầu.
       const user = await tx.user.upsert({
         where: { username: unitSeed.username },
         update: {
@@ -219,7 +203,6 @@ async function main(): Promise<void> {
           role: "UNIT",
           unitId: unitSeed.id,
           isActive: true,
-          ...vneidData,
           ...(passwordHash ? { passwordHash, mustChangePassword: true } : {}),
         },
         create: {
@@ -231,7 +214,6 @@ async function main(): Promise<void> {
           role: "UNIT",
           unitId: unitSeed.id,
           isActive: true,
-          ...vneidData,
           createdAt: now,
           updatedAt: now,
         },

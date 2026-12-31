@@ -29,9 +29,13 @@ services:
       - key: INITIAL_ACCOUNT_PASSWORD
         sync: false
       - key: MFA_REQUIRED_ROLES
-        value: ADMIN
+        value: ADMIN,UNIT
       - key: MFA_ENABLED
         value: "true"
+      - key: VNEID_MODE
+        value: mock
+      - key: VNEID_REQUIRED_ROLES
+        value: ADMIN,UNIT
       - key: MFA_ENCRYPTION_KEY
         sync: false
       - key: WEB_ORIGINS

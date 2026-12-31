@@ -80,11 +80,21 @@ test.each([
   } finally { window.removeEventListener("auth:unauthorized", unauthorized); refresh.mockRestore(); clearSession(); }
 });
 
-test.each(["/auth/login/start", "/auth/login/verify", "/auth/login/cancel"])("%s gửi header bảo vệ và cookie trình duyệt", (url) => {
+test.each(["/auth/login/start", "/auth/login/verify", "/auth/login/cancel", "/auth/vneid/mock-login"])("%s gửi header bảo vệ và cookie trình duyệt", (url) => {
   const attach = apiClient.interceptors.request.handlers[0].fulfilled;
   const config = attach({ url, headers: {} });
   expect(config.withCredentials).toBe(true);
   expect(config.headers["X-Browser-Session"]).toBe("1");
+});
+
+test("403 VNEID_LINK_REQUIRED phát sự kiện chuyển sang màn liên kết VNeID", async () => {
+  const handler = vi.fn();
+  window.addEventListener("auth:vneid-required", handler);
+  try {
+    const reject = apiClient.interceptors.response.handlers[0].rejected;
+    await expect(reject({ config: { url: "/users" }, response: { status: 403, data: { code: "VNEID_LINK_REQUIRED", message: "Cần liên kết VNeID." } } })).rejects.toMatchObject({ code: "VNEID_LINK_REQUIRED" });
+    expect(handler).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener("auth:vneid-required", handler); }
 });
 
 /** Provider ngoài có thể trả tiếng Việt kèm thông tin nội bộ, giao diện chỉ được nhận lỗi cố định

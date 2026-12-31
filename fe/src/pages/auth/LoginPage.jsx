@@ -38,7 +38,7 @@ export default function LoginPage() {
         return;
       }
       setVneidConfig(cfg);
-      const firstActive = cfg.demoAccounts?.find((item) => item.linked && item.linkedActive) ?? cfg.demoAccounts?.[0];
+      const firstActive = cfg.demoAccounts?.find((item) => item.linkedReady) ?? cfg.demoAccounts?.find((item) => item.linked && item.linkedActive) ?? cfg.demoAccounts?.[0];
       if (firstActive) setVneidSubject((current) => current ?? firstActive.subject);
     } catch {
       setVneidLoadError("Không tải được danh sách VNeID hoặc trạng thái liên kết tài khoản. Hãy kiểm tra máy chủ/cơ sở dữ liệu đã cập nhật migration mới nhất, rồi thử lại.");
@@ -56,6 +56,7 @@ export default function LoginPage() {
   /** Giữ cả query của direct URL sau đăng nhập, bỏ đường dẫn thuộc vai trò khác */
   const destination = (identity) => {
     if (identity.mustChangePassword) return "/change-password";
+    if (identity.vneidLinkRequired) return "/vneid-link";
     if (identity.mfaEnrollmentRequired) return "/security";
     const prefix = identity.role === "ADMIN" ? "/admin/" : "/unit/";
     const from = location.state?.from;
@@ -127,7 +128,7 @@ export default function LoginPage() {
       setVneidOpen(false);
       if (result.mfaRequired) {
         setOtpError("");
-        setChallenge({ token: result.challengeToken, username: selected?.linkedUsername || selected?.fullName || "VNeID" });
+        setChallenge({ token: result.challengeToken, username: selected?.fullName || selected?.linkedUsername || "VNeID", viaVneid: true });
       } else {
         navigate(destination(result), { replace: true });
       }
@@ -141,7 +142,7 @@ export default function LoginPage() {
   };
 
   const handleAutofillRepaint = (event) => {
-    if (event.animationName !== "onAutoFillStart") return;
+    if (!event.animationName?.includes("onAutoFillStart")) return;
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) return;
     // Buộc Chromium vẽ lại văn bản autofill đúng cỡ chữ ngay lập tức mà không cần chờ người dùng click.
@@ -160,13 +161,19 @@ export default function LoginPage() {
         <div className={styles.header}>
           {challenge && <SafetyCertificateOutlined className={styles.securityIcon} />}
           <Title level={1} style={{fontSize:26}}>{challenge ? "Xác thực hai bước" : "Đăng Nhập Hệ Thống"}</Title>
-          {challenge && <Typography.Paragraph>Nhập mã từ ứng dụng xác thực hoặc mã khôi phục để đăng nhập tài khoản <strong>{challenge.username}</strong>.</Typography.Paragraph>}
+          {challenge && <Typography.Paragraph>
+            {challenge.viaVneid
+              ? <>Đã xác minh VNeID cho <strong>{challenge.username}</strong>. Nhập mã từ ứng dụng xác thực hai bước hoặc mã khôi phục để hoàn tất đăng nhập.</>
+              : <>Nhập mã từ ứng dụng xác thực hoặc mã khôi phục để đăng nhập tài khoản <strong>{challenge.username}</strong>.</>}
+          </Typography.Paragraph>}
         </div>
 
         {/* Thông báo trong Auth sống qua điều hướng guard, location chỉ bổ sung lời nhắc từ trang trước */}
-        {!challenge && !loading && !loginError && (sessionMessage || location.state?.message) && (
-          <Alert title={sessionMessage || location.state.message} type="warning" showIcon className={styles.alert} />
-        )}
+        {!challenge && !loading && !loginError && (sessionMessage || location.state?.message) && (() => {
+          const noticeText = sessionMessage || location.state.message;
+          const noticeType = noticeText.startsWith("Đã hoàn tất") ? "success" : "warning";
+          return <Alert title={noticeText} type={noticeType} showIcon className={styles.alert} />;
+        })()}
         {slowLogin && <div role="status" className={styles.alert}>Máy chủ phản hồi chậm. Vui lòng chờ, bạn không cần bấm đăng nhập lại.</div>}
         {loginError && <Alert title={loginError} type="error" showIcon className={styles.alert} />}
         {vneidLoadError && (
@@ -228,7 +235,7 @@ export default function LoginPage() {
             type="info"
             showIcon
             title="Cổng VNeID mô phỏng (10 tài khoản công dân mẫu mức 2)"
-            description="Chọn 1 trong 10 tài khoản công dân giả lập để kiểm thử đăng nhập SSO. Khi triển khai thực tế, doanh nghiệp chỉ cần cấu hình cổng VNeID chính thức của Nhà nước."
+            description="Lần đăng nhập đầu tiên, hãy dùng tên đăng nhập và mật khẩu đã cấp qua email để đổi mật khẩu, liên kết VNeID cá nhân và bật xác thực 2 bước. Từ lần đăng nhập thứ 2 trở đi, chọn VNeID cá nhân tại đây và nhập mã 2FA (không cần mật khẩu)."
           />
           {vneidError && <Alert type="error" showIcon title={vneidError} />}
           <Radio.Group
@@ -253,12 +260,14 @@ export default function LoginPage() {
                         <strong>{item.fullName}</strong>
                         <Tag color="blue">Mức {item.level}</Tag>
                         {item.linked ? (
-                          item.linkedActive ? (
-                            <Tag color="green">
-                              {item.linkedRole === "ADMIN" ? "Quản trị viên" : item.linkedUnitName || "Đơn vị"}
-                            </Tag>
-                          ) : (
+                          !item.linkedActive ? (
                             <Tag color="red">Tài khoản đang khóa</Tag>
+                          ) : item.linkedMustOnboard ? (
+                            <Tag color="orange">Cần hoàn tất đăng nhập lần đầu</Tag>
+                          ) : (
+                            <Tag color="green">
+                              Sẵn sàng · {item.linkedRole === "ADMIN" ? "Quản trị viên" : item.linkedUnitName || "Đơn vị"}
+                            </Tag>
                           )
                         ) : (
                           <Tag>Chưa liên kết</Tag>

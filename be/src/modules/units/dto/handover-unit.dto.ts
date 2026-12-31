@@ -8,7 +8,7 @@ export class HandoverUnitDto {
 
   @ApiPropertyOptional({ format: "uuid", description: "UUID tài khoản cũ cần mở lại khi mode=REACTIVATE_EXISTING" })
   @IsOptional()
-  @IsUUID("4", { message: "targetUserId phải là UUID hợp lệ." })
+  @IsUUID("all", { message: "targetUserId phải là UUID hợp lệ." })
   targetUserId?: string;
 
   @ApiPropertyOptional({ example: "coso01_b", description: "Tên đăng nhập mới khi mode=NEW_ACCOUNT" })

@@ -17,7 +17,7 @@ test("production HTTP/PG: MFA bắt buộc ADMIN, OTP/recovery một lần và t
     WEB_ORIGINS: "https://security.example.test", CORS_ORIGINS: "https://security.example.test", PUBLIC_APP_URL: "https://security.example.test",
     REDIS_URL: process.env.SECURITY_TEST_REDIS_URL || "redis://127.0.0.1:56379", INITIAL_ACCOUNT_PASSWORD: "test-only-private-2026",
     EMAIL_ENABLED: "false", WEB_PUSH_ENABLED: "false", ZALO_ZNS_ENABLED: "false", STORAGE_ENABLED: "false", SWAGGER_ENABLED: "false", ENABLE_DEMO_TOOLS: "false",
-    REPORT_EXPORT_PROVIDER: "encrypted-local", MFA_REQUIRED_ROLES: "ADMIN", MFA_ENCRYPTION_KEY: randomBytes(32).toString("base64"), STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    REPORT_EXPORT_PROVIDER: "encrypted-local", MFA_REQUIRED_ROLES: "ADMIN", VNEID_REQUIRED_ROLES: "", MFA_ENCRYPTION_KEY: randomBytes(32).toString("base64"), STORAGE_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     SESSION_FAIL_OPEN: "false", BACKGROUND_QUEUE_ENABLED: "false", BACKGROUND_JOBS_ENABLED: "false", TZ: "UTC",
   });
   const buildRoot = "../../../dist";

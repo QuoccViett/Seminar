@@ -21,6 +21,7 @@ import { CredentialDispatchService } from "../notifications/credential-dispatch.
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { temporaryPassword as createTemporaryPassword } from "../../common/security/temporary-password.js";
 import { VneidProvider } from "../auth/vneid.provider.js";
+import { MfaService } from "../auth/mfa.service.js";
 
 const BCRYPT_ROUNDS = 12;
 const UUID_PATTERN =
@@ -179,6 +180,7 @@ export class UsersService {
     @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService,
     @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
     @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider,
+    @Optional() @Inject(MfaService) private readonly mfa?: MfaService,
   ) {}
 
   /** Liệt kê tài khoản với bộ lọc được xác thực và thứ tự ổn định có ID
@@ -600,9 +602,24 @@ export class UsersService {
 
   /** Liên kết hoặc gỡ liên kết tài khoản VNeID mô phỏng vào một tài khoản hệ thống.
    * Mỗi hồ sơ VNeID chỉ được gắn cho duy nhất một tài khoản tại cùng thời điểm.
+   * Tài khoản đang hoàn tất khởi tạo lần đầu chỉ được tự liên kết cho chính mình; khi chính sách bắt buộc VNeID,
+   * người dùng đơn vị sau khi đã liên kết không tự gỡ hoặc tự đổi sang VNeID khác (chỉ ADMIN mới đổi/gỡ).
    */
   async linkVneid(id: string, currentUser: CurrentUser, subject: string | null) {
     if (currentUser.role !== "ADMIN" && currentUser.id !== id) throw userNotFound();
+    if (currentUser.id !== id) {
+      const actor = await this.prisma.user.findUnique({
+        where: { id: currentUser.id },
+        select: { id: true, role: true, mustChangePassword: true, vneidSubject: true },
+      });
+      if (actor) {
+        if (actor.mustChangePassword) {
+          throw new ForbiddenException({ statusCode: 403, code: "PASSWORD_CHANGE_REQUIRED", message: "Bạn phải đổi mật khẩu trước khi tiếp tục.", details: [] });
+        }
+        this.vneid?.assertAuthorized(actor, false);
+        await this.mfa?.assertAuthorized({ id: actor.id, role: actor.role }, false, true);
+      }
+    }
     const normalized = subject?.trim() || null;
     const profile = normalized ? this.vneid?.verifyDemoIdentity(normalized) ?? null : null;
     if (normalized && !profile) {
@@ -614,6 +631,14 @@ export class UsersService {
         await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const before = await tx.user.findUnique({ where: { id }, select: USER_SELECT });
         if (!before) throw userNotFound();
+        if (currentUser.role !== "ADMIN" && this.vneid?.isRequiredForRole(currentUser.role)) {
+          if (!profile) {
+            throw new ForbiddenException({ statusCode: 403, code: "VNEID_UNLINK_ADMIN_ONLY", message: "Chính sách yêu cầu tài khoản luôn duy trì liên kết VNeID cá nhân. Liên hệ quản trị viên nếu cần thay đổi.", details: [] });
+          }
+          if (before.vneidSubject && before.vneidSubject !== profile.subject) {
+            throw new ForbiddenException({ statusCode: 403, code: "VNEID_CHANGE_ADMIN_ONLY", message: "Tài khoản đã gắn định danh VNeID cá nhân. Liên hệ quản trị viên nếu cần thay đổi.", details: [] });
+          }
+        }
         if (profile) {
           const conflict = await tx.user.findFirst({
             where: {

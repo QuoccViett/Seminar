@@ -3,6 +3,7 @@ import { Form, Input, Button, Card, Typography, message } from "antd";
 import { LockOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
+import OnboardingSteps from "../../components/auth/OnboardingSteps";
 import styles from "./ChangePasswordPage.module.css";
 
 const { Title } = Typography;
@@ -28,10 +29,14 @@ export default function ChangePasswordPage() {
     if (submitting.current) return;
     submitting.current = true; setLoading(true);
     try {
-      await changePassword(values.currentPassword, values.newPassword);
+      const updated = await changePassword(values.currentPassword, values.newPassword);
       message.success("Đổi mật khẩu thành công!");
-      const defaultRoute = user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard";
-      navigate(defaultRoute, { replace: true });
+      const nextRoute = updated?.vneidLinkRequired
+        ? "/vneid-link"
+        : updated?.mfaEnrollmentRequired
+          ? "/security"
+          : (updated?.role ?? user.role) === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard";
+      navigate(nextRoute, { replace: true });
     } catch (error) {
       // Gắn lỗi vào đúng trường nếu backend trả chi tiết, đồng thời giữ thông báo tổng quát
       if (Array.isArray(error.fieldErrors)) {
@@ -48,7 +53,8 @@ export default function ChangePasswordPage() {
       <Card className={styles.card}>
         <div className={styles.header}>
           <Title level={1} style={{fontSize:26}}>Đổi Mật Khẩu</Title>
-          <p className={styles.subtitle}>{user.mustChangePassword ? "Bạn cần đổi mật khẩu trước khi tiếp tục sử dụng hệ thống" : "Đổi mật khẩu cho tài khoản đang đăng nhập"}</p>
+          <OnboardingSteps user={user} currentStep="password" />
+          <p className={styles.subtitle}>{user.mustChangePassword ? "Bạn cần đổi mật khẩu trước khi tiếp tục kích hoạt tài khoản" : "Đổi mật khẩu cho tài khoản đang đăng nhập"}</p>
           <p>Mật khẩu mới có ít nhất 8 ký tự, gồm chữ và số, khác tên đăng nhập và mật khẩu cũ, không dùng mật khẩu phổ biến hoặc 123456</p>
         </div>
 

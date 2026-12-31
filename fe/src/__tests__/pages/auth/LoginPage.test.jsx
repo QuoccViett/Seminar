@@ -108,3 +108,29 @@ test("đăng nhập mô phỏng VNeID hiển thị danh sách công dân mẫu c
   expect(await screen.findByText("Đã đăng nhập")).toBeInTheDocument();
   expect(vneidLogin).toHaveBeenCalledWith("vneid-demo-02", { force: false });
 });
+
+test("đăng nhập VNeID từ lần thứ 2 trở đi mở bước xác thực 2FA không cần nhập mật khẩu", async () => {
+  vi.spyOn(authService, "getVneidConfig").mockResolvedValue({
+    enabled: true,
+    mode: "mock",
+    demoAccounts: [
+      { subject: "vneid-demo-02", citizenId: "079201000002", fullName: "Trần Thị Lan Anh", dateOfBirth: "1995-08-22", level: 2, linked: true, linkedActive: true, linkedReady: true, linkedRole: "UNIT", linkedUnitName: "Cơ sở Đoàn demo 01" },
+    ],
+  });
+  vi.spyOn(authService, "vneidMockLogin").mockResolvedValue({ mfaRequired: true, challengeToken: "vneid-mfa-challenge", expiresIn: 300 });
+  const verify = vi.spyOn(authService, "verifyLoginMfa").mockResolvedValue({
+    accessToken: "vneid-mfa-access",
+    refreshCookie: true,
+    user: { id: "u2", role: "UNIT", username: "coso01", vneidSubject: "vneid-demo-02" },
+  });
+  renderLogin();
+  fireEvent.click(await screen.findByRole("button", { name: /Đăng nhập bằng VNeID/u }));
+  expect(await screen.findByText("Trần Thị Lan Anh")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận đăng nhập VNeID" }));
+  const otpInput = await screen.findByPlaceholderText("Mã 6 chữ số hoặc mã khôi phục");
+  expect(screen.queryByPlaceholderText("Mật khẩu")).not.toBeInTheDocument();
+  fireEvent.change(otpInput, { target: { value: "654321" } });
+  fireEvent.click(screen.getByRole("button", { name: "Xác thực", exact: true }));
+  expect(await screen.findByText("Đã đăng nhập")).toBeInTheDocument();
+  expect(verify).toHaveBeenCalledWith("vneid-mfa-challenge", "654321", { force: false });
+});

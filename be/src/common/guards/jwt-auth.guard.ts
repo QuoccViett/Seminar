@@ -17,6 +17,7 @@ import { SessionService } from "../session/session.service.js";
 import { RuntimeCache } from "../services/runtime-cache.service.js";
 import { REQUIRE_FRESH_USER } from "../decorators/require-fresh-user.decorator.js";
 import { MfaService } from "../../modules/auth/mfa.service.js";
+import { VneidProvider } from "../../modules/auth/vneid.provider.js";
 
 interface AuthenticatedRequest {
   method?: string;
@@ -53,6 +54,7 @@ export class JwtAuthGuard implements CanActivate {
     @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
     @Inject(SessionService) private readonly sessions?: SessionService,
     @Inject(MfaService) private readonly mfa?: MfaService,
+    @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider,
   ) {}
 
   /** Xác minh chữ ký và trạng thái tài khoản trước khi kiểm tra quyền đổi mật khẩu
@@ -95,6 +97,7 @@ export class JwtAuthGuard implements CanActivate {
         isActive: true,
         mustChangePassword: true,
         credentialVersion: true,
+        vneidSubject: true,
         unit: { select: { isActive: true } },
       },
     });
@@ -111,11 +114,17 @@ export class JwtAuthGuard implements CanActivate {
       throw unauthorized();
     }
 
-    if (user.mustChangePassword && !Reflect.getMetadata("auth:allow-password-change", context.getHandler())) {
+    const allowPasswordChange = Reflect.getMetadata("auth:allow-password-change", context.getHandler()) === true;
+    const allowVneidLink = Reflect.getMetadata("auth:allow-vneid-link", context.getHandler()) === true;
+    const allowMfaEnrollment = Reflect.getMetadata("auth:allow-mfa-enrollment", context.getHandler()) === true;
+
+    if (user.mustChangePassword && !allowPasswordChange) {
       throw new ForbiddenException({ statusCode: 403, code: "PASSWORD_CHANGE_REQUIRED", message: "Bạn phải đổi mật khẩu trước khi tiếp tục." });
     }
 
-    await this.mfa?.assertAuthorized(user, Reflect.getMetadata("auth:allow-mfa-enrollment", context.getHandler()) === true || Reflect.getMetadata("auth:allow-password-change", context.getHandler()) === true, payload.mfaVerified);
+    this.vneid?.assertAuthorized(user, allowVneidLink || allowPasswordChange || allowMfaEnrollment);
+
+    await this.mfa?.assertAuthorized(user, allowMfaEnrollment || allowPasswordChange, payload.mfaVerified);
 
     if (user.role === "ADMIN" && user.unitId === null) {
       request.user = { id: user.id, role: "ADMIN", unitId: null, sid: payload.sid as string };

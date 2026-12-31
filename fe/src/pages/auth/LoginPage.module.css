@@ -63,13 +63,8 @@
   line-height: 26px !important;
 }
 
-/* Chromium may paint saved credentials with its autofill font metrics until the
-   field receives focus. Trigger the repaint handler as soon as autofill lands. */
-@keyframes onAutoFillStart {
-  from { opacity: 0.999; }
-  to { opacity: 1; }
-}
-
+/* Kích hoạt lại animation toàn cục onAutoFillStart từ index.css để bộ xử lý vẽ lại
+   văn bản autofill của Chromium chạy ngay lập tức mà không bị CSS Module đổi tên keyframe. */
 .card :global(input.ant-input:-webkit-autofill),
 .card :global(input.ant-input:autofill) {
   animation-name: onAutoFillStart;

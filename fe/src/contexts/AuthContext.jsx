@@ -86,8 +86,10 @@ export function AuthProvider({ children }) {
     window.addEventListener("auth:session", onSession);
     window.addEventListener("auth:password-required", onPassword);
     const onMfa = () => { setUser(current => current ? { ...current, mfaEnrollmentRequired: true } : null); navigate("/security", { replace: true }); };
+    const onVneid = () => { setUser(current => current ? { ...current, vneidLinkRequired: true } : null); navigate("/vneid-link", { replace: true }); };
     window.addEventListener("auth:mfa-required", onMfa);
-    return () => { window.removeEventListener("auth:unauthorized", onUnauthorized); window.removeEventListener("auth:session", onSession); window.removeEventListener("auth:password-required", onPassword); window.removeEventListener("auth:mfa-required", onMfa); };
+    window.addEventListener("auth:vneid-required", onVneid);
+    return () => { window.removeEventListener("auth:unauthorized", onUnauthorized); window.removeEventListener("auth:session", onSession); window.removeEventListener("auth:password-required", onPassword); window.removeEventListener("auth:mfa-required", onMfa); window.removeEventListener("auth:vneid-required", onVneid); };
   }, [navigate]);
 
   const acceptLogin = useCallback((result) => {
@@ -126,7 +128,8 @@ export function AuthProvider({ children }) {
   /** Thu hồi phiên trên máy chủ khi có token và luôn xóa phiên cục bộ sau đó
    * Lỗi mạng không ghi đối tượng lỗi vì đối tượng đó có thể chứa thông tin xác thực
    */
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (notice) => {
+    const noticeText = typeof notice === "string" ? notice : "";
     const key = getSessionKey();
     const refreshToken = getRefreshToken();
     try {
@@ -136,13 +139,28 @@ export function AuthProvider({ children }) {
     } finally {
       if (getSessionKey() === key) {
         window.dispatchEvent(new Event("auth:logout"));
-      clearSession();
-      setSessionMessage("");
-      setUser(null);
-        navigate("/login", { replace: true });
+        clearSession();
+        setSessionMessage(noticeText);
+        setUser(null);
+        navigate("/login", { replace: true, ...(noticeText ? { state: { message: noticeText } } : {}) });
       }
     }
   }, [navigate]);
+
+  const refreshUser = useCallback(async () => {
+    const fresh = await authService.getMe();
+    setUser(fresh);
+    setSession({ user: fresh });
+    return fresh;
+  }, []);
+
+  const updateUser = useCallback((patch) => {
+    setUser((current) => {
+      const next = current ? { ...current, ...patch } : patch;
+      if (next) setSession({ user: next });
+      return next;
+    });
+  }, []);
 
   /** Lưu nguyên cặp token thay thế do backend cấp sau khi đổi mật khẩu thành công
    * Phiên cũ đã bị thu hồi nên không được giữ access hoặc refresh token trước đó
@@ -168,6 +186,8 @@ export function AuthProvider({ children }) {
     loginWithVneid,
     verifyLoginMfa,
     logout,
+    refreshUser,
+    updateUser,
     changePassword,
     role: user?.role ?? null,
     mustChangePassword: !!user?.mustChangePassword,

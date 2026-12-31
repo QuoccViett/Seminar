@@ -13,6 +13,7 @@ import {
   Patch,
   Post,
   Query,
+  SetMetadata,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -218,6 +219,8 @@ export class UsersController {
     return this.usersService.updateStatus(id, dto.isActive, currentUser);
   }
 
+  @SetMetadata("auth:allow-vneid-link", true)
+  @SetMetadata("auth:allow-mfa-enrollment", true)
   @Patch(":id/vneid")
   @Roles("ADMIN", "UNIT")
   @ApiParam({ name: "id", format: "uuid", description: "UUID của TÀI KHOẢN cần liên kết/gỡ VNeID" })
