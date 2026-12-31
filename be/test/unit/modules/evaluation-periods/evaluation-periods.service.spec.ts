@@ -35,7 +35,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     },
     unit: {
       count: async () => 1,
-      findMany: async () => [{ id: "unit-1", user: { id: "unit-user", isActive: true } }],
+      findMany: async () => [{ id: "unit-1", users: [{ id: "unit-user", isActive: true }] }],
     },
     $transaction: async (callback: (transaction: Record<string, unknown>) => unknown) => callback({
       $queryRaw: async () => [],
@@ -48,7 +48,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
       },
       evaluation: { createMany: async () => ({ count: 1 }) },
       criterionScore: { createMany: async ({ data }: { data: typeof scores }) => { scores.push(...data); return { count: data.length }; } },
-      unit: { count: async () => 1, findMany: async () => [{ id: "unit-1", user: { id: "unit-user", isActive: true } }] },
+      unit: { count: async () => 1, findMany: async () => [{ id: "unit-1", users: [{ id: "unit-user", isActive: true }] }] },
     }),
     ...overrides,
   };
