@@ -76,6 +76,7 @@ export const envValidationSchema = Joi.object({
   MAIL_FROM: Joi.string().email({ tlds: { allow: false } }).allow("").optional(),
   SMTP_FROM: Joi.string().email({ tlds: { allow: false } }).allow("").optional(),
   ZALO_ZNS_ENABLED: Joi.boolean().default(false),
+  ZALO_ZNS_MODE: Joi.when("NODE_ENV", { is: "test", then: Joi.string().valid("disabled", "mock").default("disabled"), otherwise: Joi.string().valid("disabled", "mock").default("mock") }),
   ZALO_APP_ID: Joi.when("ZALO_ZNS_ENABLED", { is: true, then: Joi.string().required(), otherwise: Joi.string().allow("").optional() }),
   ZALO_APP_SECRET: Joi.when("ZALO_ZNS_ENABLED", { is: true, then: Joi.string().required(), otherwise: Joi.string().allow("").optional() }),
   ZALO_OA_ID: Joi.when("ZALO_ZNS_ENABLED", { is: true, then: Joi.string().required(), otherwise: Joi.string().allow("").optional() }),

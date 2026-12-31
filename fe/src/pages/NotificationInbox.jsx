@@ -5,9 +5,11 @@ import { PAGE_SIZE } from "../services/pagination";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, displayLabel, deliveryDescription, notificationBody } from "../services/displayLabels";
 import { Alert, Button, Card, List, Modal, Space, Switch, Tag, Typography, message } from "antd";
+import { MessageOutlined } from "@ant-design/icons";
 import { createTestNotification, getNotificationDeliveries, getNotificationPreferences, listNotifications, markAllNotificationsRead, markNotificationRead, updateNotificationPreferences } from "../services/notificationService";
 import { enableWebPush, disableWebPush } from "../services/webPush";
 import { getAccessToken } from "../services/session";
+import ZaloZnsDemoModal from "../components/notifications/ZaloZnsDemoModal";
 
 const { Text, Title } = Typography;
 const OPTIONAL_CHANNELS = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
@@ -23,9 +25,11 @@ export default function NotificationInbox() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [zaloDemoOpen, setZaloDemoOpen] = useState(false);
   const requestVersion = useRef(0);
   const available = (channel) => channel === "WEB_PUSH" ? preferences?.webPushAvailable !== false
     : channel === "EMAIL" ? preferences?.emailAvailable !== false : Boolean(preferences?.zaloZnsAvailable);
+  const isZaloMock = preferences?.zaloZnsMode === "mock";
 
   /** Tải danh sách và tùy chọn độc lập để lỗi một phần vẫn hiện rõ, không hiển thị dữ liệu giả */
   const load = useCallback(async () => {
@@ -110,10 +114,16 @@ export default function NotificationInbox() {
     <Card title="Tùy chọn nhận thông báo" extra={<Button onClick={() => testChannel("SYSTEM")} disabled={busy}>Kiểm tra hộp thư</Button>}>
       <Space direction="vertical" size="middle">
         <Text>Hộp thư hệ thống luôn bật</Text>
-        {OPTIONAL_CHANNELS.map((channel) => <Space key={channel}>
+        {OPTIONAL_CHANNELS.map((channel) => <Space key={channel} wrap>
           <Switch checked={available(channel) && Boolean(preferences?.[channel])} disabled={busy || !preferences || !available(channel)} onChange={(enabled) => changeChannel(channel, enabled)} aria-label={CHANNEL_LABELS[channel]} />
           <Text>{CHANNEL_LABELS[channel]}</Text>
           {channel === "WEB_PUSH" && available(channel) && preferences?.WEB_PUSH && <Button size="small" disabled={busy} onClick={registerCurrentDevice}>Đăng ký thiết bị này</Button>}
+          {channel === "ZALO_ZNS" && isZaloMock && <>
+            <Tag color="blue">Mô phỏng demo</Tag>
+            {preferences?.zaloPhoneConfigured === false && <Tag color="orange">Chưa có SĐT nhận Zalo</Tag>}
+            {preferences?.ZALO_ZNS && <Button size="small" disabled={busy} onClick={async () => { await testChannel("ZALO_ZNS"); setZaloDemoOpen(true); }}>Gửi thử Zalo ZNS</Button>}
+            <Button size="small" icon={<MessageOutlined />} onClick={() => setZaloDemoOpen(true)}>Xem hộp thư Zalo mô phỏng</Button>
+          </>}
           {!available(channel) && <Tag>{channel === "ZALO_ZNS" ? "Chưa kích hoạt" : "Chưa kích hoạt trên máy chủ"}</Tag>}
         </Space>)}
       </Space>
@@ -128,5 +138,14 @@ export default function NotificationInbox() {
       </List.Item>} />
       <AppPagination current={page} total={data.total} onChange={setPage} loading={loading} />
     </Card>
+    {isZaloMock && (
+      <ZaloZnsDemoModal
+        open={zaloDemoOpen}
+        onClose={() => setZaloDemoOpen(false)}
+        isAdmin={getCurrentUser()?.role === "ADMIN"}
+        znsEnabled={Boolean(preferences?.ZALO_ZNS)}
+        onAfterSend={() => { void load(); window.dispatchEvent(new Event("notifications:changed")); }}
+      />
+    )}
   </Space>;
 }

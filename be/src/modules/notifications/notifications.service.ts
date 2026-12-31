@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -12,6 +12,9 @@ import { AuditService } from "../../common/services/audit.service.js";
 import { drainQueue } from "../../common/services/queue-runner.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 import { emailEventBody, queueEmailEvent, queueSubmissionDigests, type EmailEvent } from "./email-event.js";
+import { normalizeZaloPhone, resolveZaloDemoTemplate, ZALO_ZNS_DEMO_OA_NAME } from "./zalo-zns-mock.provider.js";
+import type { ZaloDemoQueryDto } from "./dto/zalo-demo-query.dto.js";
+import type { CurrentUser } from "../../common/decorators/current-user.js";
 
 type Channel = "WEB_PUSH" | "EMAIL" | "ZALO_ZNS";
 const CHANNELS: Channel[] = ["WEB_PUSH", "EMAIL", "ZALO_ZNS"];
@@ -249,13 +252,19 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     return { updated: result.count };
   }
 
-  /** Hợp nhất giá trị mặc định với preference đã lưu; ZNS không thể hiện bật khi cờ hệ thống tắt */
+  /** Hợp nhất giá trị mặc định với preference đã lưu; ZNS không thể hiện bật khi cả chế độ thật lẫn mô phỏng đều tắt */
   async getPreferences(userId: string) {
     const rows = await this.prisma.notificationPreference.findMany({ where: { userId, channel: { in: CHANNELS } } });
     const values = new Map(rows.map((row) => [row.channel, row.enabled]));
+    const user = this.prisma.user?.findUnique
+      ? await this.prisma.user.findUnique({ where: { id: userId }, select: { phone: true } })
+      : null;
+    const zaloZnsMode = this.config.get<boolean>("ZALO_ZNS_ENABLED") === true ? "live" : this.znsMockEnabled ? "mock" : "disabled";
     return {
       SYSTEM: true, WEB_PUSH: values.get("WEB_PUSH") ?? true, EMAIL: values.get("EMAIL") ?? true,
       ZALO_ZNS: this.znsEnabled && (values.get("ZALO_ZNS") ?? true), zaloZnsAvailable: this.znsEnabled,
+      zaloZnsMode,
+      zaloPhoneConfigured: Boolean(normalizeZaloPhone(user?.phone)),
       webPushAvailable: this.config.get<boolean>("WEB_PUSH_ENABLED") === true,
       emailAvailable: this.config.get<boolean>("EMAIL_ENABLED") === true,
     };
@@ -274,14 +283,132 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Tạo thông báo kiểm tra cho người đăng nhập; chọn một kênh để không vô ý xếp hàng ở kênh khác
-   * SYSTEM chỉ kiểm hộp thư, còn các kênh ngoài được worker nhận sau commit
+   * SYSTEM chỉ kiểm hộp thư, còn các kênh ngoài được worker nhận sau commit; Zalo ZNS mô phỏng xử lý tức thì không gọi mạng
    */
   async test(userId: string, channel: "SYSTEM" | Channel) {
     const preferences = await this.getPreferences(userId);
-    if ((channel === "WEB_PUSH" && !preferences.webPushAvailable) || (channel === "EMAIL" && !preferences.emailAvailable)) throw invalid("channel", "Kênh thông báo này chưa được kích hoạt trên máy chủ.");
+    if ((channel === "WEB_PUSH" && !preferences.webPushAvailable) || (channel === "EMAIL" && !preferences.emailAvailable) || (channel === "ZALO_ZNS" && !preferences.zaloZnsAvailable)) throw invalid("channel", "Kênh thông báo này chưa được kích hoạt trên máy chủ.");
     if (channel !== "SYSTEM" && !preferences[channel]) throw invalid("channel", "Kênh thông báo này chưa được bật.");
     const notification = await this.prisma.$transaction((tx) => this.notifyUser(tx, { userId, type: "TEST", title: "Thông báo kiểm tra", body: "Đây là thông báo kiểm tra từ hệ thống.", channels: channel === "SYSTEM" ? [] : [channel] }));
+    if (channel === "ZALO_ZNS" && this.znsMockEnabled) {
+      try { await this.dispatchPendingMockZns(5); } catch { /* worker nền sẽ xử lý lại nếu đang bận */ }
+    }
     return { notificationId: notification.id, queuedChannels: notification.deliveries.map((item) => item.channel) };
+  }
+
+  /** Xem hộp thư mô phỏng Zalo OA / ZNS chứa các tin ZNS thật đã xếp hàng và xử lý ở chế độ demo.
+   * Tài khoản UNIT chỉ xem tin gửi cho chính mình; ADMIN có thể xem thêm toàn hệ thống (scope=all) để trình diễn.
+   */
+  async listZaloDemoMessages(currentUser: CurrentUser, query: ZaloDemoQueryDto) {
+    const mode = this.config.get<boolean>("ZALO_ZNS_ENABLED") === true ? "live" : this.znsMockEnabled ? "mock" : "disabled";
+    if (!this.znsMockEnabled) {
+      return { enabled: false, mode, oaName: ZALO_ZNS_DEMO_OA_NAME, hasPhone: false, recipientPhone: null, scope: "mine" as const, items: [], page: query.page, pageSize: query.pageSize, total: 0 };
+    }
+    const scope = query.scope ?? "mine";
+    if (scope === "all" && currentUser.role !== "ADMIN") {
+      throw new ForbiddenException({ statusCode: 403, code: "FORBIDDEN", message: "Chỉ quản trị viên mới được xem toàn bộ tin Zalo ZNS mô phỏng của hệ thống.", details: [] });
+    }
+    try { await this.dispatchPendingMockZns(20); } catch { /* bỏ qua nếu worker khác đang giữ khóa */ }
+    const selfUser = await this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { phone: true } });
+    const where = {
+      channel: "ZALO_ZNS",
+      ...(scope === "all" ? {} : { notification: { userId: currentUser.id } }),
+    };
+    const [total, deliveries] = await this.prisma.$transaction([
+      this.prisma.notificationDelivery.count({ where }),
+      this.prisma.notificationDelivery.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: {
+          id: true, notificationId: true, status: true, reasonCode: true, lastError: true, attemptCount: true,
+          providerMessageId: true, sentAt: true, createdAt: true,
+          notification: {
+            select: {
+              id: true, type: true, title: true, body: true, refType: true, refId: true, createdAt: true,
+              user: { select: { id: true, username: true, fullName: true, phone: true, role: true, unit: { select: { code: true, name: true } } } },
+            },
+          },
+        },
+      }),
+    ]);
+    const items = deliveries.map((delivery) => {
+      const template = resolveZaloDemoTemplate(delivery.notification.type);
+      const user = delivery.notification.user;
+      return {
+        deliveryId: delivery.id,
+        notificationId: delivery.notificationId,
+        type: delivery.notification.type,
+        templateId: template.templateId,
+        templateName: template.templateName,
+        title: delivery.notification.title,
+        body: delivery.notification.body,
+        status: delivery.status,
+        reasonCode: delivery.reasonCode,
+        lastError: delivery.lastError,
+        attemptCount: delivery.attemptCount,
+        providerMessageId: delivery.providerMessageId,
+        sentAt: delivery.sentAt,
+        createdAt: delivery.createdAt,
+        refType: delivery.notification.refType,
+        refId: delivery.notification.refId,
+        recipient: {
+          fullName: user.fullName,
+          username: user.username,
+          role: user.role,
+          unitCode: user.unit?.code ?? null,
+          unitName: user.unit?.name ?? null,
+          phone: user.phone ?? null,
+          zaloPhoneNormalized: normalizeZaloPhone(user.phone),
+        },
+      };
+    });
+    return {
+      enabled: true,
+      mode,
+      oaName: ZALO_ZNS_DEMO_OA_NAME,
+      hasPhone: Boolean(normalizeZaloPhone(selfUser?.phone)),
+      recipientPhone: selfUser?.phone ?? null,
+      scope,
+      items,
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+    };
+  }
+
+  /** Chỉ claim delivery ZALO_ZNS đang chờ ở chế độ mô phỏng để không chạm vào hàng đợi Email/Web Push. */
+  private async claimOneMockZns(): Promise<Claimed | null> {
+    if (!this.znsMockEnabled) return null;
+    const token = randomUUID();
+    const rows = await this.prisma.$transaction((tx) => tx.$queryRaw<Claimed[]>`
+      UPDATE notification_deliveries AS d SET
+        claimed_at = clock_timestamp(), lease_until = clock_timestamp() + interval '30 seconds',
+        claim_token = ${token}::uuid, updated_at = clock_timestamp()
+      WHERE d.id = (
+        SELECT item.id FROM notification_deliveries item JOIN notifications notice ON notice.id = item.notification_id
+        WHERE item.channel = 'ZALO_ZNS' AND item.status = 'PENDING'
+          AND (item.next_attempt_at IS NULL OR item.next_attempt_at <= clock_timestamp())
+          AND (item.lease_until IS NULL OR item.lease_until <= clock_timestamp())
+        ORDER BY item.next_attempt_at NULLS FIRST, item.created_at, item.id
+        FOR UPDATE OF notice, item SKIP LOCKED LIMIT 1
+      ) RETURNING d.id, d.claim_token
+    `);
+    return rows[0] ?? null;
+  }
+
+  async dispatchPendingMockZns(limit = 20): Promise<number> {
+    if (!this.znsMockEnabled) return 0;
+    try { await this.flushOutbox(10); } catch { /* giữ ổn định nếu worker khác đang flush */ }
+    let processed = 0;
+    while (processed < limit) {
+      const claim = await this.claimOneMockZns();
+      if (!claim) break;
+      await this.processClaim(claim);
+      processed += 1;
+    }
+    return processed;
   }
 
   /** Nhận một việc bằng khóa hàng PostgreSQL để hai worker không cùng lấy một delivery
@@ -428,6 +555,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     } finally { this.processing = false; }
   }
 
-  /** Đọc cờ ZNS mỗi lần để API và worker cùng dùng chính sách mặc định tắt */
-  private get znsEnabled(): boolean { return this.config.get<boolean>("ZALO_ZNS_ENABLED") === true; }
+  /** Bật chế độ Zalo ZNS mô phỏng khi ZALO_ZNS_MODE=mock và ZALO_ZNS_ENABLED=false. */
+  private get znsMockEnabled(): boolean {
+    return this.config.get<string>("ZALO_ZNS_MODE") === "mock"
+      && this.config.get<boolean>("ZALO_ZNS_ENABLED") !== true;
+  }
+
+  /** Đọc cờ ZNS mỗi lần để API và worker cùng dùng chính sách (thật hoặc mô phỏng). */
+  private get znsEnabled(): boolean {
+    return this.config.get<boolean>("ZALO_ZNS_ENABLED") === true || this.znsMockEnabled;
+  }
 }

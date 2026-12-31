@@ -5,6 +5,7 @@ import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard.js";
 import { NotificationQueryDto } from "./dto/notification-query.dto.js";
 import { NotificationPreferencesDto } from "./dto/notification-preferences.dto.js";
 import { TestNotificationDto } from "./dto/test-notification.dto.js";
+import { ZaloDemoQueryDto } from "./dto/zalo-demo-query.dto.js";
 import { NotificationsService } from "./notifications.service.js";
 
 /** Mọi tuyến dùng danh tính từ guard, không chấp nhận userId do trình duyệt cung cấp
@@ -26,6 +27,13 @@ export class NotificationsController {
   @Get("unread-count")
   @ApiOperation({ summary: "[ADMIN, UNIT] Đếm thông báo chưa đọc trong hộp thư của tài khoản đang đăng nhập" })
   unreadCount(@GetCurrentUser() user: CurrentUser) { return this.notifications.unreadCount(user.id); }
+
+  /** Xem hộp thư mô phỏng Zalo OA / ZNS cho mục đích trình diễn demo (ZALO_ZNS_MODE=mock). */
+  @Get("zalo-demo")
+  @ApiOperation({ summary: "[ADMIN, UNIT] Xem danh sách thông báo Zalo ZNS mô phỏng (chế độ demo)" })
+  zaloDemo(@GetCurrentUser() user: CurrentUser, @Query() query: ZaloDemoQueryDto) {
+    return this.notifications.listZaloDemoMessages(user, query);
+  }
 
   /** Kiểm trạng thái gửi của đúng thông báo trong hộp thư hiện tại */
   @Get(":notificationId/deliveries")

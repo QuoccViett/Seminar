@@ -95,3 +95,5 @@ services:
         value: "false"
       - key: ZALO_ZNS_ENABLED
         value: "false"
+      - key: ZALO_ZNS_MODE
+        value: mock
