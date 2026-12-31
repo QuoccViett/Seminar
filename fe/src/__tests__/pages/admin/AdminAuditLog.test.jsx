@@ -16,7 +16,8 @@ test("audit gửi bộ lọc chuẩn và hiển thị trước sau", async () =>
   fireEvent.click(await screen.findByText("Thẩm định điểm", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByText("Lọc nhật ký"));
   await waitFor(() => expect(auditLogService.getAuditLogs).toHaveBeenLastCalledWith({ from: expect.stringMatching(/T00:00:00\+07:00$/), to: expect.stringMatching(/\+07:00$/), action: "REVIEW_SCORE", page: 1, pageSize: 10 }));
-  fireEvent.click(await screen.findByText("Xem thay đổi")); await screen.findByText("Trước thay đổi"); expect(await screen.findByText(/Thiếu nội dung/)).toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Chi tiết" })).toBeNull();
+  fireEvent.click(await screen.findByText("Người duyệt")); await screen.findByText("Trước thay đổi"); expect(await screen.findByText(/Thiếu nội dung/)).toBeInTheDocument();
 });
 
 /** Snapshot dịch metadata nhưng không được thay mã đơn vị, tên đăng nhập hoặc ghi chú tự nhập */
@@ -25,7 +26,7 @@ test("audit dịch trường và enum còn sót, giữ nguyên dữ liệu nghi�
   auditLogService.getAuditLogs.mockResolvedValue({ items: [row], total: 1 });
   auditLogService.getAuditLog.mockResolvedValue({ ...row, after: { supplementStartAt: "2026-11-25T01:00:00Z", attemptCount: 2, channel: "WEB_PUSH", status: "SKIPPED", errorCode: "NO_SUBSCRIPTION", finalRating: "GOOD", reportType: "UNIT_APPRAISAL_MINUTES", unitCode: "DON_VI_TRUC_THUOC", username: "GOOD", adminComment: "Nội dung người dùng giữ nguyên" } });
   render(<AdminAuditLog />);
-  fireEvent.click(await screen.findByText("Xem thay đổi"));
+  fireEvent.click(await screen.findByText("Gửi thông báo"));
   await screen.findByText("Chưa đăng ký thiết bị nhận thông báo");
   expect(screen.getByText("Số lần thử gửi")).toBeInTheDocument();
   expect(screen.getByText("Ngày giờ mở bổ sung")).toBeInTheDocument();
@@ -55,12 +56,13 @@ test("audit che mặc định địa chỉ IP, email và số điện thoại ch
   auditLogService.getAuditLogs.mockResolvedValue({ items: [row], total: 1 });
   auditLogService.getAuditLog.mockResolvedValue({ ...row, after: { email: "unit01@catp.vn", phone: "0909123456" } });
   render(<AdminAuditLog />);
-  await screen.findByText("Xem thay đổi");
+  await screen.findByText("Cập nhật tài khoản");
   expect(screen.queryByText("192.168.1.99")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Hiện địa chỉ IP" }));
   expect(screen.getByText("192.168.1.99")).toBeInTheDocument();
+  expect(auditLogService.getAuditLog).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByText("Xem thay đổi"));
+  fireEvent.click(screen.getByText("Cập nhật tài khoản"));
   await screen.findByText("Sau thay đổi");
   expect(screen.queryByText("unit01@catp.vn")).toBeNull();
   expect(screen.queryByText("0909123456")).toBeNull();

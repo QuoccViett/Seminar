@@ -29,7 +29,10 @@ export function SensitiveText({ value, empty = "—", label = "thông tin nhạy
           icon={revealed ? <EyeInvisibleOutlined /> : <EyeOutlined />}
           aria-label={toggleLabel}
           aria-pressed={revealed}
-          onClick={() => setState({ value, revealed: !revealed })}
+          onClick={(event) => {
+            event.stopPropagation();
+            setState({ value, revealed: !revealed });
+          }}
         />
       </Tooltip>
     </span>
@@ -68,7 +71,10 @@ export function SensitiveInput({ value, onChange, label = "thông tin nhạy c�
               icon={revealed ? <EyeInvisibleOutlined /> : <EyeOutlined />}
               aria-label={toggleLabel}
               aria-pressed={revealed}
-              onClick={() => setState({ key: resetKey, revealed: !revealed })}
+              onClick={(event) => {
+                event.stopPropagation();
+                setState({ key: resetKey, revealed: !revealed });
+              }}
             />
           </Tooltip>
         ) : (
