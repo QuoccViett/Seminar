@@ -14,6 +14,11 @@ export const authService = {
 
   cancelLoginMfa: (challengeToken) => apiClient.post("/auth/login/cancel", { challengeToken }),
 
+  getVneidConfig: () => apiClient.get("/auth/vneid/config"),
+
+  vneidMockLogin: (subject, { force = false } = {}) =>
+    withSessionLock(() => apiClient.post("/auth/vneid/mock-login", { subject, force }, { timeout: 90000 })),
+
   activity: () => apiClient.post("/auth/activity"),
   heartbeat: () => apiClient.post("/auth/heartbeat"),
 

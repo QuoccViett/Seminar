@@ -17,7 +17,7 @@ model Unit {
   isActive    Boolean      @default(true) @map("is_active")
   createdAt   DateTime     @map("created_at") @db.Timestamp(6)
   updatedAt   DateTime     @map("updated_at") @db.Timestamp(6)
-  user        User?
+  users       User[]
   evaluations Evaluation[]
 
   @@map("units")
@@ -32,8 +32,13 @@ model User {
   email                 String?             @unique @db.VarChar
   phone                 String?             @db.VarChar
   role                  String              @db.VarChar
-  unitId                String?             @unique(map: "users_unit_id_idx", where: raw("(unit_id IS NOT NULL)")) @map("unit_id") @db.Uuid
+  unitId                String?             @map("unit_id") @db.Uuid
   isActive              Boolean             @default(true) @map("is_active")
+  vneidSubject          String?             @unique(map: "users_vneid_subject_idx", where: raw("(vneid_subject IS NOT NULL)")) @map("vneid_subject") @db.VarChar
+  vneidCitizenId        String?             @unique(map: "users_vneid_citizen_id_idx", where: raw("(vneid_citizen_id IS NOT NULL)")) @map("vneid_citizen_id") @db.VarChar
+  vneidFullName         String?             @map("vneid_full_name") @db.VarChar
+  vneidLevel            Int?                @map("vneid_level")
+  vneidLinkedAt         DateTime?           @map("vneid_linked_at") @db.Timestamp(6)
   lastLoginAt           DateTime?           @map("last_login_at") @db.Timestamp(6)
   credentialsSentAt     DateTime?           @map("credentials_sent_at") @db.Timestamp(6)
   /// Phiên bản tăng khi mật khẩu đổi hoặc đặt lại để thu hồi access token đã cấp
@@ -63,6 +68,7 @@ model User {
   telegramLinkTokens    TelegramLinkToken[]
   mfa                   UserMfa?
 
+  @@index([unitId], map: "users_unit_id_lookup_idx")
   @@map("users")
 }
 

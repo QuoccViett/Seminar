@@ -10,11 +10,15 @@ import { CredentialDispatchService } from "../notifications/credential-dispatch.
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { MfaService } from "./mfa.service.js";
 import { invalidLoginChallenge, LoginChallengeService } from "./login-challenge.service.js";
+import { VneidProvider } from "./vneid.provider.js";
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
 const COMMON_PASSWORDS = new Set(["123456", "12345678", "123456789", "password1", "password123", "123456a", "qwerty123", "admin123"]);
-type SafeUser = { id: string; username: string; fullName: string; role: string; unitId: string | null; mustChangePassword: boolean; credentialVersion: number };
+type SafeUser = {
+  id: string; username: string; fullName: string; role: string; unitId: string | null; mustChangePassword: boolean; credentialVersion: number;
+  vneidSubject?: string | null; vneidCitizenId?: string | null; vneidFullName?: string | null; vneidLevel?: number | null; vneidLinkedAt?: Date | null;
+};
 type AuthenticatedUser = { id: string; role: "ADMIN" | "UNIT"; unitId: string | null; sid?: string };
 
 /** Tạo lỗi trường thống nhất, không tiết lộ dữ liệu người dùng đã gửi
@@ -35,7 +39,10 @@ function invalidRefreshToken(): UnauthorizedException {
 function hashRefreshToken(token: string): string { return createHash("sha256").update(token).digest("hex"); }
 /** Chỉ đưa các trường hồ sơ an toàn ra ngoài, không trả phiên bản xác thực hoặc mật khẩu */
 function toSafeUser(user: SafeUser) {
-  return { id: user.id, username: user.username, fullName: user.fullName, role: user.role, unitId: user.unitId, mustChangePassword: user.mustChangePassword };
+  return {
+    id: user.id, username: user.username, fullName: user.fullName, role: user.role, unitId: user.unitId, mustChangePassword: user.mustChangePassword,
+    ...(user.vneidSubject !== undefined ? { vneidSubject: user.vneidSubject, vneidCitizenId: user.vneidCitizenId ?? null, vneidFullName: user.vneidFullName ?? null, vneidLevel: user.vneidLevel ?? null, vneidLinkedAt: user.vneidLinkedAt ?? null } : {}),
+  };
 }
 /** Kiểm tra token opaque do khách hàng gửi trước khi truy vấn, từ chối chuỗi rỗng */
 function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined): string {
@@ -45,7 +52,7 @@ function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService, @Optional() @Inject(LoginChallengeService) private readonly challenges?: LoginChallengeService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService, @Optional() @Inject(LoginChallengeService) private readonly challenges?: LoginChallengeService, @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider) {}
 
   private async safeUser(user: SafeUser) { return { ...toSafeUser(user), ...(this.mfa ? await this.mfa.status(user) : {}) }; }
 
@@ -55,7 +62,7 @@ export class AuthService {
   }
   /** Đọc hồ sơ và trạng thái đơn vị hiện hành để không tin quyền đã lưu trong token */
   private async findValidUser(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, unit: { select: { id: true, code: true, name: true, unitType: true, isActive: true } } } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { id: true, code: true, name: true, unitType: true, isActive: true } } } });
     return user && this.isUsable(user) ? user : null;
   }
   /** Ký access token với phiên bản hiện tại, TTL và thuật toán đã được cấu hình tại module */
@@ -135,6 +142,83 @@ export class AuthService {
   cancelLoginMfa(body: { challengeToken?: unknown }) {
     if (!this.challenges) throw invalidLoginChallenge();
     return this.challenges.cancel(body.challengeToken);
+  }
+
+  /** Trả cấu hình VNeID hiện tại cùng danh sách 10 hồ sơ công dân mẫu và trạng thái liên kết (chỉ ở chế độ mock). */
+  async getVneidConfig() {
+    const mode = this.vneid?.mode ?? "disabled";
+    const enabled = this.vneid?.isEnabled() ?? false;
+    if (!enabled || !this.vneid) return { enabled: false, mode, demoAccounts: [] };
+    const identities = this.vneid.listDemoIdentities();
+    const linkedUsers = await this.prisma.user.findMany({
+      where: { vneidSubject: { in: identities.map((item) => item.subject) } },
+      select: { id: true, username: true, fullName: true, role: true, isActive: true, vneidSubject: true, unit: { select: { id: true, code: true, name: true, isActive: true } } },
+    });
+    const bySubject = new Map(linkedUsers.map((user) => [user.vneidSubject!, user]));
+    return {
+      enabled: true,
+      mode,
+      demoAccounts: identities.map((item) => {
+        const account = bySubject.get(item.subject);
+        return {
+          ...item,
+          linked: Boolean(account),
+          linkedUserId: account?.id ?? null,
+          linkedUsername: account?.username ?? null,
+          linkedRole: account?.role ?? null,
+          linkedActive: account ? account.isActive && (account.role === "ADMIN" || Boolean(account.unit?.isActive)) : false,
+          linkedUnitName: account?.unit?.name ?? null,
+        };
+      }),
+    };
+  }
+
+  /** Đăng nhập mô phỏng bằng 1 trong 10 tài khoản VNeID mẫu đã liên kết vào tài khoản đang hoạt động. */
+  async vneidMockLogin(body: { subject?: unknown; force?: unknown } | null | undefined, ip?: string) {
+    if (!this.vneid?.isEnabled()) {
+      throw new BadRequestException({ statusCode: 400, code: "VNEID_DISABLED", message: "Cổng đăng nhập VNeID mô phỏng hiện đang tắt.", details: [] });
+    }
+    if (typeof body?.subject !== "string" || !body.subject.trim()) {
+      throw validationError("subject", "Vui lòng chọn tài khoản VNeID.");
+    }
+    if (body.force !== undefined && typeof body.force !== "boolean") {
+      throw validationError("force", "Giá trị force phải là boolean.");
+    }
+    const profile = this.vneid.verifyDemoIdentity(body.subject);
+    if (!profile) {
+      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_INVALID", message: "Tài khoản VNeID mô phỏng không hợp lệ.", details: [] });
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { vneidSubject: profile.subject },
+      select: {
+        id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true,
+        isActive: true, mustChangePassword: true, credentialVersion: true,
+        vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true,
+        unit: { select: { isActive: true } },
+      },
+    });
+    if (!user) {
+      await this.audit?.record({ actorId: null, action: "LOGIN_FAILED", entity: "User", entityId: profile.subject, ip });
+      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_NOT_LINKED", message: "Tài khoản VNeID này chưa được liên kết với tài khoản nào trong hệ thống.", details: [] });
+    }
+    if (!user.isActive) {
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
+      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_ACCOUNT_LOCKED", message: "Tài khoản gắn với VNeID này đang bị khóa hoặc đã bàn giao cho cán bộ khác.", details: [] });
+    }
+    if (!this.isUsable(user)) {
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
+      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_UNIT_LOCKED", message: "Đơn vị của tài khoản này đang bị khóa.", details: [] });
+    }
+    try {
+      const pair = await this.completeLogin(user, undefined, body.force === true, ip, undefined, true);
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_VNEID_SUCCESS", entity: "User", entityId: user.id, after: { vneidSubject: profile.subject, vneidLevel: profile.level }, ip });
+      return pair;
+    } catch (error) {
+      if (error instanceof UnauthorizedException && (error.getResponse() as { code?: string }).code === "MFA_REQUIRED" && this.challenges) {
+        return this.challenges.issue(user);
+      }
+      throw error;
+    }
   }
 
   private async completeLogin(user: SafeUser & { passwordHash: string }, otp: unknown, force: boolean, ip?: string, finishChallenge?: (claim: () => Promise<void>) => Promise<void>, autoReplace = false) {

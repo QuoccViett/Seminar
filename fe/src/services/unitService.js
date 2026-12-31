@@ -11,4 +11,6 @@ export const unitService = {
   createUnit: (data) => apiClient.post("/units", data),
   /** Cập nhật hồ sơ hoặc trạng thái đơn vị mà vẫn giữ lịch sử đánh giá */
   updateUnit: (id, data) => apiClient.patch(`/units/${id}`, data),
+  /** Bàn giao quyền phụ trách đơn vị trong 1 giao dịch nguyên tử (khóa người cũ + cấp mới hoặc mở lại người cũ) */
+  handoverUnit: (id, data) => apiClient.post(`/units/${id}/handover`, data),
 };

@@ -42,6 +42,7 @@ import { CredentialDispatchService } from "../notifications/credential-dispatch.
 import { ConfirmCredentialEmailDto } from "./dto/confirm-credential-email.dto.js";
 import { UserImportService } from "./user-import.service.js";
 import { RetryCredentialDeliveryDto } from "./dto/retry-credential-delivery.dto.js";
+import { LinkVneidDto } from "./dto/link-vneid.dto.js";
 
 /** Đổi lỗi UUID của route credential sang tiếng Việt và giữ field kỹ thuật cho FE */
 const credentialUserIdPipe = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException({ code: "VALIDATION_ERROR", message: "Mã tài khoản không hợp lệ.", details: [{ field: "id", messages: ["id phải là UUID hợp lệ."] }] }) });
@@ -215,5 +216,18 @@ export class UsersController {
     @Body() dto: UpdateUserStatusDto,
   ) {
     return this.usersService.updateStatus(id, dto.isActive, currentUser);
+  }
+
+  @Patch(":id/vneid")
+  @Roles("ADMIN", "UNIT")
+  @ApiParam({ name: "id", format: "uuid", description: "UUID của TÀI KHOẢN cần liên kết/gỡ VNeID" })
+  @ApiOperation({ summary: "[ADMIN, UNIT] Liên kết hoặc gỡ liên kết định danh VNeID mô phỏng" })
+  @ApiBody({ type: LinkVneidDto })
+  linkVneid(
+    @Param("id", ParseUUIDPipe) id: string,
+    @GetCurrentUser() currentUser: CurrentUser,
+    @Body() dto: LinkVneidDto,
+  ) {
+    return this.usersService.linkVneid(id, currentUser, dto.subject ?? null);
   }
 }

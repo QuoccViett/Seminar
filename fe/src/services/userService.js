@@ -11,6 +11,8 @@ export const userService = {
   updateUser: (id, data) => apiClient.patch(`/users/${id}`, data),
   /** Khóa hoặc mở tài khoản qua route riêng để backend thu hồi phiên cũ */
   toggleUserStatus: (id, isActive) => apiClient.patch(`/users/${id}/status`, { isActive }),
+  /** Liên kết hoặc gỡ liên kết định danh điện tử VNeID mô phỏng */
+  linkVneid: (id, subject) => apiClient.patch(`/users/${id}/vneid`, { subject }),
   /** Đặt lại mật khẩu, tự xếp gửi email và chỉ nhận trạng thái an toàn. */
   resetPassword: (id) => apiClient.post(`/users/${id}/reset-password`),
   /** Đọc trạng thái giao credential của lượt cấp mới nhất mà không nhận payload bí mật */

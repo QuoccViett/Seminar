@@ -1,10 +1,12 @@
 import { PAGE_SIZE } from "../../services/pagination";
 import PaginatedTable from "../../components/common/PaginatedTable";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Form, Input, InputNumber, Modal, Select, Switch, Tag, message } from "antd";
-import { EditOutlined } from "@ant-design/icons";
+import { Alert, Button, Form, Input, InputNumber, Modal, Radio, Select, Space, Switch, Tag, Typography, message } from "antd";
+import { EditOutlined, IdcardOutlined, SwapOutlined } from "@ant-design/icons";
 import { unitService } from "../../services/unitService";
+import { authService } from "../../services/authService";
 import PageHeader from "../../components/common/PageHeader";
+import { SensitiveInput } from "../../components/common/SensitiveField";
 import styles from "./AdminUnits.module.css";
 import { applyFormError } from "../../services/formErrors";
 
@@ -26,6 +28,8 @@ function showFormError(error, form) {
  */
 export default function AdminUnits() {
   const [form] = Form.useForm();
+  const [handoverForm] = Form.useForm();
+  const handoverMode = Form.useWatch("mode", handoverForm) ?? "NEW_ACCOUNT";
   const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -37,6 +41,11 @@ export default function AdminUnits() {
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(false);
+  const [handoverUnit, setHandoverUnit] = useState(null);
+  const [handoverUsers, setHandoverUsers] = useState([]);
+  const [vneidAccounts, setVneidAccounts] = useState([]);
+  const [handoverLoading, setHandoverLoading] = useState(false);
+  const [handoverSaving, setHandoverSaving] = useState(false);
 
   /** Tải trang đơn vị theo bộ lọc đang chọn và giữ trạng thái lỗi rõ ràng
    * Kết quả rỗng được Table hiển thị; các lệnh gọi đều đi qua backend thật
@@ -108,12 +117,94 @@ export default function AdminUnits() {
     load(1, pageSize, value);
   }
 
+  async function openHandover(unit) {
+    setHandoverUnit(unit);
+    setHandoverUsers([]);
+    setHandoverLoading(true);
+    handoverForm.resetFields();
+    handoverForm.setFieldsValue({ mode: "NEW_ACCOUNT" });
+    try {
+      const [usersResult, vneidCfg] = await Promise.all([
+        unitService.getUnitUsers(unit.id),
+        authService.getVneidConfig?.().catch(() => ({ enabled: false, demoAccounts: [] })),
+      ]);
+      setHandoverUsers(usersResult.items ?? []);
+      setVneidAccounts(vneidCfg?.enabled ? (vneidCfg.demoAccounts ?? []) : []);
+    } catch (error) {
+      message.error(error.message || "Không thể tải danh sách cán bộ thuộc đơn vị.");
+    } finally {
+      setHandoverLoading(false);
+    }
+  }
+
+  async function submitHandover(values) {
+    if (!handoverUnit || handoverSaving) return;
+    setHandoverSaving(true);
+    try {
+      const payload = values.mode === "REACTIVATE_EXISTING"
+        ? {
+            mode: "REACTIVATE_EXISTING",
+            targetUserId: values.targetUserId,
+            ...(values.vneidSubject ? { vneidSubject: values.vneidSubject } : {}),
+            ...(values.reason?.trim() ? { reason: values.reason.trim() } : {}),
+          }
+        : {
+            mode: "NEW_ACCOUNT",
+            username: values.username?.trim(),
+            fullName: values.fullName?.trim(),
+            email: values.email?.trim() || null,
+            phone: values.phone?.trim() || null,
+            ...(values.vneidSubject ? { vneidSubject: values.vneidSubject } : {}),
+            ...(values.reason?.trim() ? { reason: values.reason.trim() } : {}),
+          };
+      const result = await unitService.handoverUnit(handoverUnit.id, payload);
+      message.success(`Đã bàn giao đơn vị ${handoverUnit.code} cho ${result.activeUser?.fullName ?? "cán bộ tiếp nhận"}.`);
+      setHandoverUnit(null);
+      await load(page, pageSize, q);
+    } catch (error) {
+      message.error(applyFormError(handoverForm, error, "Không thể bàn giao người phụ trách đơn vị."));
+    } finally {
+      setHandoverSaving(false);
+    }
+  }
+
+  const inactiveUnitUsers = handoverUsers.filter((item) => !item.isActive);
+  const availableVneids = vneidAccounts.filter((item) => !item.linked);
+
   const columns = [
     { title: "Mã đơn vị", dataIndex: "code", key: "code" },
     { title: "Tên đơn vị", dataIndex: "name", key: "name" },
     { title: "Loại", dataIndex: "unitType", key: "unitType", render: (value) => UNIT_TYPES.find((item) => item.value === value)?.label ?? "Chưa phân loại" },
+    {
+      title: "Người phụ trách hiện tại",
+      key: "activeUser",
+      render: (_, unit) => unit.activeUser ? (
+        <Space orientation="vertical" size={2}>
+          <strong>{unit.activeUser.fullName}</strong>
+          <Typography.Text type="secondary">@{unit.activeUser.username}</Typography.Text>
+          <Space wrap size={4}>
+            {unit.activeUser.vneidSubject && <Tag color="blue" icon={<IdcardOutlined />}>VNeID mức {unit.activeUser.vneidLevel ?? 2}</Tag>}
+            {unit.accountCount > 1 && <Tag>{unit.accountCount} tài khoản lịch sử</Tag>}
+          </Space>
+        </Space>
+      ) : (
+        <Space orientation="vertical" size={2}>
+          <Tag>Chưa có người phụ trách</Tag>
+          {unit.accountCount > 0 && <Typography.Text type="secondary">{unit.accountCount} tài khoản đã khóa</Typography.Text>}
+        </Space>
+      ),
+    },
     { title: "Trạng thái", dataIndex: "isActive", key: "isActive", render: (value) => <Tag color={value ? "green" : "red"}>{value ? "Đang hoạt động" : "Đã khóa"}</Tag> },
-    { title: "Hành động", key: "action", render: (_, unit) => <Button icon={<EditOutlined />} onClick={() => openForm(unit)}>Sửa</Button> },
+    {
+      title: "Hành động",
+      key: "action",
+      render: (_, unit) => (
+        <Space wrap size={8}>
+          <Button icon={<EditOutlined />} onClick={() => openForm(unit)}>Sửa</Button>
+          <Button icon={<SwapOutlined />} disabled={!unit.isActive} onClick={() => openHandover(unit)}>Bàn giao</Button>
+        </Space>
+      ),
+    },
   ];
 
   return <div className={styles.pageContainer}>
@@ -132,6 +223,90 @@ export default function AdminUnits() {
         <Form.Item name="sortOrder" label="Thứ tự" rules={[{ required: true, message: "Vui lòng nhập thứ tự." }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
         <Form.Item name="isActive" label="Hoạt động" valuePropName="checked"><Switch /></Form.Item>
       </Form>
+    </Modal>
+    <Modal
+      title={handoverUnit ? `Bàn giao người phụ trách — ${handoverUnit.code} · ${handoverUnit.name}` : "Bàn giao người phụ trách"}
+      open={Boolean(handoverUnit)}
+      width={620}
+      confirmLoading={handoverSaving}
+      okText="Xác nhận bàn giao"
+      cancelText="Hủy"
+      onOk={() => handoverForm.submit()}
+      onCancel={() => { if (!handoverSaving) setHandoverUnit(null); }}
+    >
+      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        {handoverUnit?.activeUser ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={`Người phụ trách hiện tại: ${handoverUnit.activeUser.fullName} (@${handoverUnit.activeUser.username})`}
+            description="Khi xác nhận bàn giao, tài khoản hiện tại sẽ tự động bị khóa và thu hồi toàn bộ phiên đăng nhập; toàn bộ lịch sử thao tác và hồ sơ thi đua của đơn vị được giữ nguyên."
+          />
+        ) : (
+          <Alert
+            type="info"
+            showIcon
+            title="Đơn vị hiện chưa có người phụ trách đang hoạt động"
+            description="Bạn có thể cấp tài khoản mới hoặc mở lại tài khoản cán bộ cũ đã từng phụ trách đơn vị này."
+          />
+        )}
+        <Form form={handoverForm} layout="vertical" onFinish={submitHandover} disabled={handoverLoading || handoverSaving}>
+          <Form.Item name="mode" label="Hình thức bàn giao" rules={[{ required: true }]}>
+            <Radio.Group>
+              <Space orientation="vertical">
+                <Radio value="NEW_ACCOUNT">Cấp tài khoản mới cho cán bộ tiếp nhận</Radio>
+                <Radio value="REACTIVATE_EXISTING" disabled={inactiveUnitUsers.length === 0}>
+                  Mở lại tài khoản cán bộ cũ của đơn vị {inactiveUnitUsers.length ? `(${inactiveUnitUsers.length} tài khoản đã khóa)` : "(chưa có tài khoản cũ)"}
+                </Radio>
+              </Space>
+            </Radio.Group>
+          </Form.Item>
+
+          {handoverMode === "NEW_ACCOUNT" ? (
+            <>
+              <Form.Item name="username" label="Tên đăng nhập mới" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập mới." }, { min: 3, message: "Tối thiểu 3 ký tự." }, { pattern: /^[A-Za-z0-9._-]+$/, message: "Chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang." }]}>
+                <Input maxLength={64} placeholder="Ví dụ: coso01_canbo2" />
+              </Form.Item>
+              <Form.Item name="fullName" label="Họ và tên cán bộ tiếp nhận" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập họ và tên." }]}>
+                <Input maxLength={200} />
+              </Form.Item>
+              <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}>
+                <SensitiveInput label="email" resetKey={`handover-${handoverUnit?.id ?? ""}`} />
+              </Form.Item>
+              <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}>
+                <SensitiveInput label="số điện thoại" resetKey={`handover-${handoverUnit?.id ?? ""}`} />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item name="targetUserId" label="Chọn tài khoản cán bộ cũ cần mở lại" rules={[{ required: true, message: "Vui lòng chọn tài khoản cán bộ cũ." }]}>
+              <Select
+                placeholder="Chọn tài khoản đã khóa thuộc đơn vị"
+                options={inactiveUnitUsers.map((item) => ({
+                  value: item.id,
+                  label: `${item.fullName} (@${item.username})${item.vneidSubject ? ` · VNeID mức ${item.vneidLevel ?? 2}` : ""}`,
+                }))}
+              />
+            </Form.Item>
+          )}
+
+          {availableVneids.length > 0 && (
+            <Form.Item name="vneidSubject" label="Liên kết VNeID mô phỏng (tùy chọn)">
+              <Select
+                allowClear
+                placeholder="Chọn hồ sơ VNeID mức 2 chưa liên kết (nếu cần)"
+                options={availableVneids.map((item) => ({
+                  value: item.subject,
+                  label: `${item.fullName} — CCCD ***${item.citizenId.slice(-4)} (Mức ${item.level})`,
+                }))}
+              />
+            </Form.Item>
+          )}
+
+          <Form.Item name="reason" label="Lý do bàn giao (ghi vào nhật ký)">
+            <Input.TextArea rows={2} maxLength={500} placeholder="Ví dụ: Cán bộ cũ chuyển công tác / quay lại phụ trách" />
+          </Form.Item>
+        </Form>
+      </Space>
     </Modal>
   </div>;
 }

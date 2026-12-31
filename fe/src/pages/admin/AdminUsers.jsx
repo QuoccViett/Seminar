@@ -4,9 +4,10 @@ import { SensitiveInput, SensitiveText } from "../../components/common/Sensitive
 import { useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, UNIT_TYPE_LABELS, DELIVERY_STATUS_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, Upload, message } from "antd";
-import { DownloadOutlined, EditOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
+import { DownloadOutlined, EditOutlined, IdcardOutlined, LockOutlined, UnlockOutlined, KeyOutlined, UploadOutlined } from "@ant-design/icons";
 import { userService } from "../../services/userService";
 import { unitService } from "../../services/unitService";
+import { authService } from "../../services/authService";
 import PageHeader from "../../components/common/PageHeader";
 import styles from "./AdminUsers.module.css";
 import { applyFormError } from "../../services/formErrors";
@@ -70,6 +71,10 @@ export default function AdminUsers() {
   const [generatedRows, setGeneratedRows] = useState([]);
   const [downloadLoading, setDownloadLoading] = useState(false);
   const [sendingEmail, setSendingEmail] = useState({});
+  const [vneidAccounts, setVneidAccounts] = useState([]);
+  const [vneidTarget, setVneidTarget] = useState(null);
+  const [selectedVneid, setSelectedVneid] = useState(null);
+  const [vneidSaving, setVneidSaving] = useState(false);
   const importVersion = useRef(0);
 
   /** Tải tài khoản từ backend theo trang và từ khóa, không lọc cục bộ trên một trang
@@ -101,10 +106,20 @@ export default function AdminUsers() {
     }
   }
 
+  async function loadVneidConfig() {
+    try {
+      const cfg = await authService.getVneidConfig?.();
+      setVneidAccounts(cfg?.enabled ? (cfg.demoAccounts ?? []) : []);
+    } catch {
+      setVneidAccounts([]);
+    }
+  }
+
   useEffect(() => {
     // Tải trang đầu và danh sách đơn vị khi vào màn quản trị
     load(1, PAGE_SIZE, "");
     loadUnits();
+    loadVneidConfig();
   }, []);
 
   /** Tìm tài khoản trên backend, bắt đầu lại ở trang đầu để kết quả không bị bỏ sót
@@ -124,7 +139,29 @@ export default function AdminUsers() {
     if (user?.unit && !units.some((unit) => unit.id === user.unit.id)) setUnits((current) => [...current, user.unit]);
     form.resetFields();
     form.setFieldsValue(user ? { fullName: user.fullName, email: user.email, phone: user.phone, role: user.role, unitId: user.unitId } : { role: "UNIT" });
+    if (!user) void loadVneidConfig();
     setOpen(true);
+  }
+
+  async function openVneidModal(user) {
+    setVneidTarget(user);
+    setSelectedVneid(user.vneidSubject ?? null);
+    await loadVneidConfig();
+  }
+
+  async function saveVneidLink(subject) {
+    if (!vneidTarget || vneidSaving) return;
+    setVneidSaving(true);
+    try {
+      await userService.linkVneid(vneidTarget.id, subject);
+      message.success(subject ? "Đã liên kết định danh VNeID mô phỏng." : "Đã gỡ liên kết VNeID.");
+      setVneidTarget(null);
+      await Promise.all([load(page, pageSize, q), loadVneidConfig()]);
+    } catch (error) {
+      message.error(error.message || "Không thể cập nhật liên kết VNeID.");
+    } finally {
+      setVneidSaving(false);
+    }
   }
 
   /** Lưu form qua POST hoặc PATCH, sau đó tải lại bảng và thông báo trạng thái gửi nền
@@ -386,10 +423,21 @@ export default function AdminUsers() {
     { title: "Họ và tên", dataIndex: "fullName", key: "fullName" },
     { title: "Quyền", dataIndex: "role", key: "role", render: (value) => displayLabel(ROLE_LABELS, value, "Vai trò chưa xác định") },
     { title: "Đơn vị", key: "unit", render: (_, user) => user.unit?.name ?? "Toàn hệ thống" },
+    {
+      title: "Định danh VNeID",
+      key: "vneid",
+      render: (_, user) => user.vneidSubject ? (
+        <Space orientation="vertical" size={2}>
+          <Tag color="blue" icon={<IdcardOutlined />}>Mức {user.vneidLevel ?? 2}</Tag>
+          <SensitiveText value={user.vneidCitizenId} label="CCCD VNeID" />
+        </Space>
+      ) : <Tag>Chưa liên kết</Tag>,
+    },
     { title: "Trạng thái", key: "status", render: (_, user) => <Space orientation="vertical"><Tag color={user.isActive ? "green" : "red"}>{user.isActive ? "Đang hoạt động" : "Đã khóa"}</Tag>{user.mustChangePassword && <Tag color="orange">Phải đổi mật khẩu</Tag>}{!user.credentialsSentAt && <Tag>Chưa gửi thông tin đăng nhập</Tag>}</Space> },
     { title: "Hành động", key: "action", width: 230, render: (_, user) => <div className={styles.accountActions}>
       <div className={styles.accountActionRow}><Button icon={<EditOutlined />} onClick={() => openForm(user)}>Sửa</Button><Button icon={user.isActive ? <LockOutlined /> : <UnlockOutlined />} onClick={() => toggleStatus(user)}>{user.isActive ? "Khóa" : "Mở"}</Button></div>
       <Button icon={<KeyOutlined />} onClick={() => resetPassword(user)}>Đặt lại mật khẩu</Button>
+      <Button icon={<IdcardOutlined />} onClick={() => openVneidModal(user)}>{user.vneidSubject ? "Đổi / Gỡ VNeID" : "Liên kết VNeID"}</Button>
       <Button onClick={() => showDeliveryStatus(user)}>Trạng thái gửi</Button>
       <Button disabled={!user.email || !user.mustChangePassword} loading={sendingEmail[user.id]} onClick={() => resendEmail(user)}>Gửi lại email đăng nhập</Button>
     </div> },
@@ -409,7 +457,57 @@ export default function AdminUsers() {
         <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}><SensitiveInput label="số điện thoại" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
         <Form.Item name="role" label="Vai trò" rules={[{ required: true, message: "Vui lòng chọn vai trò." }]}><Select disabled={Boolean(editing)} options={[{ value: "ADMIN", label: "Quản trị viên" }, { value: "UNIT", label: "Đơn vị tự chấm" }]} /></Form.Item>
         {role === "UNIT" && <Form.Item name="unitId" label="Đơn vị" rules={editing ? [] : [{ required: true, message: "Vui lòng chọn đơn vị." }]}><Select disabled={Boolean(editing)} showSearch filterOption={false} onSearch={loadUnits} options={units.map((unit) => ({ value: unit.id, label: `${unit.code} — ${unit.name}` }))} placeholder="Tìm và chọn đơn vị" /></Form.Item>}
+        {!editing && vneidAccounts.some((item) => !item.linked) && (
+          <Form.Item name="vneidSubject" label="Liên kết VNeID mô phỏng (tùy chọn)">
+            <Select
+              allowClear
+              placeholder="Chọn hồ sơ VNeID mức 2 chưa liên kết"
+              options={vneidAccounts.filter((item) => !item.linked).map((item) => ({
+                value: item.subject,
+                label: `${item.fullName} — CCCD ***${item.citizenId.slice(-4)} (Mức ${item.level})`,
+              }))}
+            />
+          </Form.Item>
+        )}
       </Form>
+    </Modal>
+    <Modal
+      title={vneidTarget ? `Liên kết VNeID — ${vneidTarget.fullName} (@${vneidTarget.username})` : "Liên kết VNeID"}
+      open={Boolean(vneidTarget)}
+      confirmLoading={vneidSaving}
+      okText="Lưu liên kết VNeID"
+      cancelText="Đóng"
+      okButtonProps={{ disabled: !selectedVneid || selectedVneid === vneidTarget?.vneidSubject }}
+      onOk={() => saveVneidLink(selectedVneid)}
+      onCancel={() => { if (!vneidSaving) setVneidTarget(null); }}
+    >
+      <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        <Alert
+          type="info"
+          showIcon
+          title="Định danh VNeID mô phỏng (10 hồ sơ công dân mẫu mức 2)"
+          description="Mỗi tài khoản VNeID chỉ gắn với 1 tài khoản cá nhân để bảo toàn lịch sử kiểm toán và bàn giao."
+        />
+        {vneidTarget?.vneidSubject && (
+          <Space wrap>
+            <span>Đang liên kết: <strong>{vneidTarget.vneidFullName}</strong> (<SensitiveText value={vneidTarget.vneidCitizenId} label="CCCD hiện tại" />)</span>
+            <Button danger size="small" loading={vneidSaving} onClick={() => saveVneidLink(null)}>Gỡ liên kết VNeID</Button>
+          </Space>
+        )}
+        <Select
+          style={{ width: "100%" }}
+          allowClear
+          placeholder="Chọn 1 trong 10 tài khoản VNeID mẫu chưa liên kết"
+          value={selectedVneid}
+          onChange={setSelectedVneid}
+          options={vneidAccounts
+            .filter((item) => !item.linked || item.subject === vneidTarget?.vneidSubject)
+            .map((item) => ({
+              value: item.subject,
+              label: `${item.fullName} — CCCD ***${item.citizenId.slice(-4)} (Mức ${item.level})${item.subject === vneidTarget?.vneidSubject ? " · Đang gắn" : ""}`,
+            }))}
+        />
+      </Space>
     </Modal>
     {/* Khu vực này chỉ chọn file và gọi backend preview; sự kiện thả không tự ghi tài khoản */}
     <Modal title="Tạo tài khoản đơn vị hàng loạt" open={importOpen} width={1100} confirmLoading={importConfirming} okText="Xác nhận tạo tài khoản" cancelText="Đóng" onOk={confirmImport} onCancel={closeImport} mask={{ closable: !importConfirming }} closable={!importConfirming} cancelButtonProps={{ disabled: importConfirming }} okButtonProps={{ "aria-label": "Xác nhận tạo tài khoản", "aria-busy": importConfirming, disabled: importConfirming || !importPreview || importPreview.validRows === 0 || importPreview.invalidRows > 0 || !!importResult }}>

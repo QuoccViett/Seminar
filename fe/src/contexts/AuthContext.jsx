@@ -116,6 +116,12 @@ export function AuthProvider({ children }) {
     return acceptLogin(await authService.verifyLoginMfa(challengeToken, otp, options));
   }, [acceptLogin]);
 
+  const loginWithVneid = useCallback(async (subject, options) => {
+    const result = await authService.vneidMockLogin(subject, options);
+    if (result?.mfaRequired === true && typeof result.challengeToken === "string") return result;
+    return acceptLogin(result);
+  }, [acceptLogin]);
+
   // ---------- Logout ----------
   /** Thu hồi phiên trên máy chủ khi có token và luôn xóa phiên cục bộ sau đó
    * Lỗi mạng không ghi đối tượng lỗi vì đối tượng đó có thể chứa thông tin xác thực
@@ -159,6 +165,7 @@ export function AuthProvider({ children }) {
     retryRestore: () => setRetry((value) => value + 1),
     isAuthenticated: !!user,
     login,
+    loginWithVneid,
     verifyLoginMfa,
     logout,
     changePassword,

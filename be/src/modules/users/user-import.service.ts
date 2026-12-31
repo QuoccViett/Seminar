@@ -213,7 +213,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
     const usernames = [...new Set(rows.map((row) => row.username).filter(Boolean))];
     const emails = [...new Set(rows.map((row) => row.email).filter(Boolean))];
     const [units, usernameMatches, emailMatches] = await Promise.all([
-      this.prisma.unit.findMany({ where: { code: { in: codes } }, select: { code: true, name: true, unitType: true, isActive: true, user: { select: { id: true } } } }),
+      this.prisma.unit.findMany({ where: { code: { in: codes } }, select: { code: true, name: true, unitType: true, isActive: true, users: { where: { isActive: true }, select: { id: true } } } }),
       this.prisma.user.findMany({ where: { username: { in: usernames, mode: "insensitive" } }, select: { username: true } }),
       this.prisma.user.findMany({ where: { email: { in: emails, mode: "insensitive" } }, select: { email: true } }),
     ]);
@@ -226,7 +226,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
       if (unit) {
         if (unit.name !== row.unitName || unit.unitType !== row.unitType) add("unitCode", "UNIT_MISMATCH", "Đơn vị đã có nhưng tên hoặc loại không khớp; hệ thống không tự ghi đè.");
         if (!unit.isActive) add("unitCode", "UNIT_INACTIVE", "Đơn vị hiện có đang bị khóa.");
-        if (unit.user) add("unitCode", "UNIT_ACCOUNT_EXISTS", "Đơn vị hiện có đã được gắn tài khoản.");
+        if (unit.users.length > 0) add("unitCode", "UNIT_ACCOUNT_EXISTS", "Đơn vị hiện có đã được gắn tài khoản đang hoạt động.");
       }
       if (knownUsernames.has(row.username)) add("username", "DUPLICATE_USERNAME", "Tên đăng nhập đã tồn tại trong hệ thống.");
       if (knownEmails.has(row.email)) add("email", "DUPLICATE_EMAIL", "Email đã được sử dụng trong hệ thống.");
@@ -305,7 +305,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
         const emails = [...new Set(rows.map((row) => row.email))];
         for (const code of [...codes].sort()) await tx.$executeRaw`SELECT 1 FROM units WHERE code = ${code} FOR UPDATE`;
         const [units, users] = await Promise.all([
-          tx.unit.findMany({ where: { code: { in: codes } }, select: { id: true, code: true, name: true, unitType: true, isActive: true, user: { select: { id: true } } } }),
+          tx.unit.findMany({ where: { code: { in: codes } }, select: { id: true, code: true, name: true, unitType: true, isActive: true, users: { where: { isActive: true }, select: { id: true } } } }),
           tx.user.findMany({ where: { OR: [{ username: { in: usernames, mode: "insensitive" } }, { email: { in: emails, mode: "insensitive" } }] }, select: { username: true, email: true } }),
         ]);
         const unitsByCode = new Map(units.map((unit) => [unit.code.toLowerCase(), unit]));
@@ -315,7 +315,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
         for (const row of rows) {
           const rowErrors: RowError[] = [];
           const unit = unitsByCode.get(row.unitCode.toLowerCase());
-          if (unit && (unit.name !== row.unitName || unit.unitType !== row.unitType || !unit.isActive || unit.user)) rowErrors.push({ field: "unitCode", code: unit.user ? "UNIT_ACCOUNT_EXISTS" : !unit.isActive ? "UNIT_INACTIVE" : "UNIT_MISMATCH", message: "Đơn vị đã thay đổi hoặc không còn đủ điều kiện; hãy xem trước lại tệp." });
+          if (unit && (unit.name !== row.unitName || unit.unitType !== row.unitType || !unit.isActive || unit.users.length > 0)) rowErrors.push({ field: "unitCode", code: unit.users.length > 0 ? "UNIT_ACCOUNT_EXISTS" : !unit.isActive ? "UNIT_INACTIVE" : "UNIT_MISMATCH", message: "Đơn vị đã thay đổi hoặc không còn đủ điều kiện; hãy xem trước lại tệp." });
           if (existingUsernames.has(row.username.toLowerCase())) rowErrors.push({ field: "username", code: "DUPLICATE_USERNAME", message: "Tên đăng nhập vừa được tạo hoặc đã tồn tại trong hệ thống." });
           if (existingEmails.has(row.email.toLowerCase())) rowErrors.push({ field: "email", code: "DUPLICATE_EMAIL", message: "Email vừa được sử dụng hoặc đã tồn tại trong hệ thống." });
           if (rowErrors.length) errors.push({ rowNumber: row.rowNumber, errors: rowErrors });
@@ -328,7 +328,7 @@ export class UserImportService implements OnModuleInit, OnModuleDestroy {
         for (const row of rows) {
           let unit = unitsByCode.get(row.unitCode.toLowerCase());
           if (!unit) {
-            unit = await tx.unit.create({ data: { id: randomUUID(), code: row.unitCode, name: row.unitName, unitType: row.unitType, sortOrder: 0, isActive: true, createdAt: now, updatedAt: now }, select: { id: true, code: true, name: true, unitType: true, isActive: true, user: { select: { id: true } } } });
+            unit = await tx.unit.create({ data: { id: randomUUID(), code: row.unitCode, name: row.unitName, unitType: row.unitType, sortOrder: 0, isActive: true, createdAt: now, updatedAt: now }, select: { id: true, code: true, name: true, unitType: true, isActive: true, users: { where: { isActive: true }, select: { id: true } } } });
             unitsByCode.set(row.unitCode.toLowerCase(), unit);
             unitsCreated += 1;
           }

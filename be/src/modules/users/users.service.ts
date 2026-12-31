@@ -20,6 +20,7 @@ import type { UpdateUserDto } from "./dto/update-user.dto.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { temporaryPassword as createTemporaryPassword } from "../../common/security/temporary-password.js";
+import { VneidProvider } from "../auth/vneid.provider.js";
 
 const BCRYPT_ROUNDS = 12;
 const UUID_PATTERN =
@@ -34,6 +35,11 @@ const USER_SELECT = {
   role: true,
   unitId: true,
   isActive: true,
+  vneidSubject: true,
+  vneidCitizenId: true,
+  vneidFullName: true,
+  vneidLevel: true,
+  vneidLinkedAt: true,
   mustChangePassword: true,
   credentialsSentAt: true,
   lastLoginAt: true,
@@ -65,11 +71,20 @@ function userNotFound() {
   });
 }
 
-function unitAccountExists() {
+function unitAccountExists(message = "Đơn vị đã có tài khoản UNIT đang hoạt động.") {
   return new ConflictException({
     statusCode: 409,
     code: "UNIT_ACCOUNT_EXISTS",
-    message: "Đơn vị đã có tài khoản UNIT.",
+    message,
+    details: [],
+  });
+}
+
+function vneidTaken() {
+  return new ConflictException({
+    statusCode: 409,
+    code: "VNEID_ALREADY_LINKED",
+    message: "Tài khoản VNeID này đã được liên kết với một tài khoản khác.",
     details: [],
   });
 }
@@ -163,6 +178,7 @@ export class UsersService {
     @Optional() @Inject(AuditService) private readonly audit?: AuditService,
     @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService,
     @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
+    @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider,
   ) {}
 
   /** Liệt kê tài khoản với bộ lọc được xác thực và thứ tự ổn định có ID
@@ -285,7 +301,7 @@ export class UsersService {
       }
 
       const assignedUser = await this.prisma.user.findFirst({
-        where: { unitId },
+        where: { unitId, isActive: true },
         select: { id: true },
       });
 
@@ -312,6 +328,19 @@ export class UsersService {
       if (legacyEmail) throw emailTaken();
     }
 
+    const vneidSubject = dto.vneidSubject?.trim() || null;
+    const vneidProfile = vneidSubject ? this.vneid?.verifyDemoIdentity(vneidSubject) ?? null : null;
+    if (vneidSubject && !vneidProfile) {
+      throw badRequest("vneidSubject", "Tài khoản VNeID mô phỏng không hợp lệ hoặc cổng VNeID đang tắt.");
+    }
+    if (vneidProfile) {
+      const sameVneid = await this.prisma.user.findFirst({
+        where: { OR: [{ vneidSubject: vneidProfile.subject }, { vneidCitizenId: vneidProfile.citizenId }] },
+        select: { id: true },
+      });
+      if (sameVneid) throw vneidTaken();
+    }
+
     const temporaryPassword = createTemporaryPassword();
     const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
     const now = new Date();
@@ -336,6 +365,15 @@ export class UsersService {
           role: dto.role,
           unitId,
           isActive: true,
+          ...(vneidProfile
+            ? {
+                vneidSubject: vneidProfile.subject,
+                vneidCitizenId: vneidProfile.citizenId,
+                vneidFullName: vneidProfile.fullName,
+                vneidLevel: vneidProfile.level,
+                vneidLinkedAt: now,
+              }
+            : {}),
           createdAt: now,
           updatedAt: now,
         },
@@ -523,6 +561,16 @@ export class UsersService {
         const activeAdmins = await tx.user.count({ where: { role: "ADMIN", isActive: true } });
         if (activeAdmins <= 1) throw lastAdmin();
       }
+      if (isActive && !before.isActive && before.role === "UNIT" && before.unitId) {
+        await tx.$executeRaw`SELECT 1 FROM "units" WHERE "id" = ${before.unitId}::uuid FOR UPDATE`;
+        const activePeer = await tx.user.findFirst({
+          where: { unitId: before.unitId, isActive: true, NOT: { id } },
+          select: { id: true },
+        });
+        if (activePeer) {
+          throw unitAccountExists("Đơn vị này đang có người phụ trách khác hoạt động. Hãy dùng chức năng Bàn giao người phụ trách để chuyển đổi.");
+        }
+      }
       const updated = await tx.user.update({
         where: { id },
         data: { isActive, updatedAt: now, ...(!isActive && before.isActive ? { credentialVersion: { increment: 1 } } : {}) },
@@ -548,5 +596,70 @@ export class UsersService {
       await this.audit?.record({ actorId: currentUser.id, action: isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED", entity: "User", entityId: id, before, after: updated }, tx);
       return updated;
     }, { timeout: 10000 }).then(async result => { await this.cache?.invalidateUser(id); return result; });
+  }
+
+  /** Liên kết hoặc gỡ liên kết tài khoản VNeID mô phỏng vào một tài khoản hệ thống.
+   * Mỗi hồ sơ VNeID chỉ được gắn cho duy nhất một tài khoản tại cùng thời điểm.
+   */
+  async linkVneid(id: string, currentUser: CurrentUser, subject: string | null) {
+    if (currentUser.role !== "ADMIN" && currentUser.id !== id) throw userNotFound();
+    const normalized = subject?.trim() || null;
+    const profile = normalized ? this.vneid?.verifyDemoIdentity(normalized) ?? null : null;
+    if (normalized && !profile) {
+      throw badRequest("subject", "Tài khoản VNeID mô phỏng không hợp lệ hoặc cổng VNeID đang tắt.");
+    }
+    const now = new Date();
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${id}::uuid FOR UPDATE`;
+        const before = await tx.user.findUnique({ where: { id }, select: USER_SELECT });
+        if (!before) throw userNotFound();
+        if (profile) {
+          const conflict = await tx.user.findFirst({
+            where: {
+              OR: [{ vneidSubject: profile.subject }, { vneidCitizenId: profile.citizenId }],
+              NOT: { id },
+            },
+            select: { id: true },
+          });
+          if (conflict) throw vneidTaken();
+        }
+        const after = await tx.user.update({
+          where: { id },
+          data: profile
+            ? {
+                vneidSubject: profile.subject,
+                vneidCitizenId: profile.citizenId,
+                vneidFullName: profile.fullName,
+                vneidLevel: profile.level,
+                vneidLinkedAt: now,
+                updatedAt: now,
+              }
+            : {
+                vneidSubject: null,
+                vneidCitizenId: null,
+                vneidFullName: null,
+                vneidLevel: null,
+                vneidLinkedAt: null,
+                updatedAt: now,
+              },
+          select: USER_SELECT,
+        });
+        await this.audit?.record({
+          actorId: currentUser.id,
+          action: profile ? "VNEID_LINKED" : "VNEID_UNLINKED",
+          entity: "User",
+          entityId: id,
+          before: { vneidSubject: before.vneidSubject, vneidCitizenId: before.vneidCitizenId, vneidFullName: before.vneidFullName },
+          after: { vneidSubject: after.vneidSubject, vneidCitizenId: after.vneidCitizenId, vneidFullName: after.vneidFullName, vneidLevel: after.vneidLevel },
+        }, tx);
+        return after;
+      });
+      await this.cache?.invalidateUser(id);
+      return updated;
+    } catch (error) {
+      if (isUniqueError(error)) throw vneidTaken();
+      throw error;
+    }
   }
 }

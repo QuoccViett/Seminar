@@ -7,14 +7,36 @@ import {
   Optional,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
+import bcrypt from "bcrypt";
+import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { ERROR_CODES } from "../../common/constants/error-codes.js";
 import { AuditService } from "../../common/services/audit.service.js";
+import { temporaryPassword as createTemporaryPassword } from "../../common/security/temporary-password.js";
+import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
+import { VneidProvider } from "../auth/vneid.provider.js";
 import { UNIT_TYPES, UNIT_TYPE_MESSAGE } from "./unit-types.js";
 import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateUnitDto } from "./dto/create-unit.dto.js";
 import type { UpdateUnitDto } from "./dto/update-unit.dto.js";
+import type { HandoverUnitDto } from "./dto/handover-unit.dto.js";
+
+const BCRYPT_ROUNDS = 12;
+
+const ACTIVE_USER_SUMMARY_SELECT = {
+  id: true,
+  username: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  isActive: true,
+  vneidSubject: true,
+  vneidCitizenId: true,
+  vneidFullName: true,
+  vneidLevel: true,
+  vneidLinkedAt: true,
+} as const;
 
 const UNIT_SELECT = {
   id: true,
@@ -105,6 +127,9 @@ export class UnitsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(AuditService) private readonly audit?: AuditService,
     @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache,
+    @Optional() @Inject(ConfigService) private readonly config?: ConfigService,
+    @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService,
+    @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider,
   ) {}
 
   /** Liệt kê đơn vị theo quyền và bộ lọc, đồng thời phân trang bằng thứ tự có ID phân giải trùng
@@ -149,16 +174,30 @@ export class UnitsService {
       ...(q ? { OR: [{ code: { contains: q, mode: "insensitive" as const } }, { name: { contains: q, mode: "insensitive" as const } }] } : {}),
     };
 
-    const [total, items] = await this.prisma.$transaction([
+    const [total, rawItems] = await this.prisma.$transaction([
       this.prisma.unit.count({ where }),
       this.prisma.unit.findMany({
         where,
         skip: (page - 1) * pageSize,
         take: pageSize,
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
-        select: UNIT_SELECT,
+        select: {
+          ...UNIT_SELECT,
+          users: {
+            where: { isActive: true },
+            take: 1,
+            select: ACTIVE_USER_SUMMARY_SELECT,
+          },
+          _count: { select: { users: true } },
+        },
       }),
     ]);
+
+    const items = rawItems.map(({ users, _count, ...unit }) => ({
+      ...unit,
+      ...(users !== undefined ? { activeUser: users[0] ?? null } : {}),
+      ...(_count !== undefined ? { accountCount: _count.users } : {}),
+    }));
 
     return { items, page, pageSize, total };
   }
@@ -303,12 +342,13 @@ export class UnitsService {
         select: UNIT_SELECT,
         });
         if (dto.isActive === false && before.isActive) {
-          // Tăng phiên bản và thu hồi thiết bị của tài khoản UNIT để mở lại đơn vị không hồi sinh phiên cũ
-          const account = await tx.user.findFirst({ where: { unitId: id }, select: { id: true } });
-          if (account) {
-            await tx.user.update({ where: { id: account.id }, data: { credentialVersion: { increment: 1 }, updatedAt: data.updatedAt } });
-            await tx.refreshToken.updateMany({ where: { userId: account.id, revokedAt: null }, data: { revokedAt: data.updatedAt } });
-            await tx.webPushSubscription.updateMany({ where: { userId: account.id, revokedAt: null }, data: { revokedAt: data.updatedAt } });
+          // Tăng phiên bản và thu hồi thiết bị của toàn bộ tài khoản UNIT đang thuộc đơn vị để mở lại không hồi sinh phiên cũ
+          const accounts = await tx.user.findMany({ where: { unitId: id }, select: { id: true } });
+          const accountIds = accounts.map((account) => account.id);
+          if (accountIds.length > 0) {
+            await tx.user.updateMany({ where: { id: { in: accountIds } }, data: { credentialVersion: { increment: 1 }, updatedAt: data.updatedAt } });
+            await tx.refreshToken.updateMany({ where: { userId: { in: accountIds }, revokedAt: null }, data: { revokedAt: data.updatedAt } });
+            await tx.webPushSubscription.updateMany({ where: { userId: { in: accountIds }, revokedAt: null }, data: { revokedAt: data.updatedAt } });
           }
         }
         await this.audit?.record({ actorId: actorId ?? null, action: "UNIT_UPDATED", entity: "Unit", entityId: id, before, after: updated }, tx);
@@ -344,7 +384,7 @@ export class UnitsService {
 
     const items = await this.prisma.user.findMany({
       where: { unitId: id },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
       select: {
         id: true,
         username: true,
@@ -354,11 +394,228 @@ export class UnitsService {
         role: true,
         unitId: true,
         isActive: true,
+        vneidSubject: true,
+        vneidCitizenId: true,
+        vneidFullName: true,
+        vneidLevel: true,
+        vneidLinkedAt: true,
         mustChangePassword: true,
         lastLoginAt: true,
       },
     });
 
     return { items, total: items.length };
+  }
+
+  /** Bàn giao quyền phụ trách đơn vị trong 1 transaction nguyên tử:
+   * - Khóa tài khoản cán bộ đang hoạt động (thu hồi toàn bộ phiên, thiết bị và lịch gửi credential cũ)
+   * - Đồng thời cấp tài khoản mới (mode=NEW_ACCOUNT) hoặc mở lại tài khoản cán bộ cũ của đơn vị (mode=REACTIVATE_EXISTING)
+   * Giữ trọn lịch sử kiểm toán, minh chứng và hồ sơ thi đua qua các kỳ cho từng cá nhân gắn VNeID.
+   */
+  async handover(unitId: string, dto: HandoverUnitDto, actorId: string) {
+    if (!["NEW_ACCOUNT", "REACTIVATE_EXISTING"].includes(dto.mode)) {
+      throw badRequest("mode", "Chế độ bàn giao chỉ được là NEW_ACCOUNT hoặc REACTIVATE_EXISTING.");
+    }
+    const unit = await this.prisma.unit.findUnique({ where: { id: unitId }, select: UNIT_SELECT });
+    if (!unit) throw notFound();
+    if (!unit.isActive) throw badRequest("unitId", "Không thể bàn giao người phụ trách cho đơn vị đang bị khóa.");
+
+    const vneidSubject = dto.vneidSubject?.trim() || null;
+    const vneidProfile = vneidSubject ? this.vneid?.verifyDemoIdentity(vneidSubject) ?? null : null;
+    if (vneidSubject && !vneidProfile) {
+      throw badRequest("vneidSubject", "Tài khoản VNeID mô phỏng không hợp lệ hoặc cổng VNeID đang tắt.");
+    }
+
+    let normalizedUsername: string | null = null;
+    let normalizedFullName: string | null = null;
+    let normalizedEmail: string | null = null;
+    let normalizedPhone: string | null = null;
+    let temporaryPassword: string | null = null;
+    let passwordHash: string | null = null;
+
+    if (dto.mode === "NEW_ACCOUNT") {
+      normalizedUsername = dto.username?.trim().toLowerCase() || null;
+      normalizedFullName = dto.fullName?.trim() || null;
+      if (!normalizedUsername || normalizedUsername.length < 3 || normalizedUsername.length > 64 || !/^[A-Za-z0-9._-]+$/.test(normalizedUsername)) {
+        throw badRequest("username", "Tên đăng nhập mới phải có 3–64 ký tự chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.");
+      }
+      if (!normalizedFullName) throw badRequest("fullName", "Vui lòng nhập họ và tên cán bộ tiếp nhận.");
+      normalizedEmail = dto.email?.trim().toLowerCase() || null;
+      normalizedPhone = dto.phone?.trim() || null;
+
+      const sameUsername = await this.prisma.user.findFirst({ where: { username: { equals: normalizedUsername, mode: "insensitive" } }, select: { id: true } });
+      if (sameUsername) throw new ConflictException({ statusCode: 409, code: ERROR_CODES.USERNAME_TAKEN, message: "Tên đăng nhập đã được sử dụng.", details: [] });
+      if (normalizedEmail) {
+        const sameEmail = await this.prisma.user.findFirst({ where: { email: { equals: normalizedEmail, mode: "insensitive" } }, select: { id: true } });
+        if (sameEmail) throw new ConflictException({ statusCode: 409, code: ERROR_CODES.CONFLICT, message: "Email đã được sử dụng.", details: [] });
+      }
+      temporaryPassword = createTemporaryPassword();
+      passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
+    } else if (!dto.targetUserId) {
+      throw badRequest("targetUserId", "Vui lòng chọn tài khoản cán bộ cũ cần mở lại.");
+    }
+
+    const now = new Date();
+    const reason = dto.reason?.trim() || null;
+
+    try {
+      const outcome = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "units" WHERE "id" = ${unitId}::uuid FOR UPDATE`;
+        const currentUnit = await tx.unit.findUnique({ where: { id: unitId }, select: { id: true, code: true, name: true, isActive: true } });
+        if (!currentUnit) throw notFound();
+        if (!currentUnit.isActive) throw badRequest("unitId", "Không thể bàn giao người phụ trách cho đơn vị đang bị khóa.");
+
+        await tx.$executeRaw`SELECT id FROM "users" WHERE "unit_id" = ${unitId}::uuid ORDER BY id FOR UPDATE`;
+        const unitUsers = await tx.user.findMany({ where: { unitId }, select: { ...ACTIVE_USER_SUMMARY_SELECT, role: true, unitId: true } });
+        const previousActive = unitUsers.filter((item) => item.isActive);
+
+        if (dto.mode === "REACTIVATE_EXISTING") {
+          const candidate = unitUsers.find((item) => item.id === dto.targetUserId);
+          if (!candidate || candidate.role !== "UNIT") {
+            throw badRequest("targetUserId", "Tài khoản được chọn không thuộc đơn vị này.");
+          }
+          if (candidate.isActive) {
+            throw badRequest("targetUserId", "Tài khoản này đang là người phụ trách hiện tại của đơn vị.");
+          }
+        }
+
+        if (vneidProfile) {
+          const conflict = await tx.user.findFirst({
+            where: {
+              OR: [{ vneidSubject: vneidProfile.subject }, { vneidCitizenId: vneidProfile.citizenId }],
+              ...(dto.mode === "REACTIVATE_EXISTING" && dto.targetUserId ? { NOT: { id: dto.targetUserId } } : {}),
+            },
+            select: { id: true },
+          });
+          if (conflict) {
+            throw new ConflictException({ statusCode: 409, code: "VNEID_ALREADY_LINKED", message: "Tài khoản VNeID này đã được liên kết với một tài khoản khác.", details: [] });
+          }
+        }
+
+        for (const oldUser of previousActive) {
+          await tx.user.update({
+            where: { id: oldUser.id },
+            data: { isActive: false, credentialVersion: { increment: 1 }, updatedAt: now },
+          });
+          await tx.refreshToken.updateMany({ where: { userId: oldUser.id, revokedAt: null }, data: { revokedAt: now } });
+          await tx.webPushSubscription.updateMany({ where: { userId: oldUser.id, revokedAt: null }, data: { revokedAt: now } });
+          await this.credentials?.cancelForUser(tx, oldUser.id, now);
+          await this.audit?.record({
+            actorId,
+            action: "USER_DEACTIVATED",
+            entity: "User",
+            entityId: oldUser.id,
+            before: { isActive: true, unitId },
+            after: { isActive: false, unitId, reason: reason ?? "Bàn giao quyền phụ trách đơn vị" },
+          }, tx);
+        }
+
+        let activeUser: { id: string; username: string; fullName: string; email: string | null; phone: string | null; isActive: boolean; vneidSubject: string | null; vneidCitizenId: string | null; vneidFullName: string | null; vneidLevel: number | null; vneidLinkedAt: Date | null };
+        let credentialQueued = false;
+
+        if (dto.mode === "NEW_ACCOUNT") {
+          activeUser = await tx.user.create({
+            data: {
+              id: randomUUID(),
+              username: normalizedUsername!,
+              passwordHash: passwordHash!,
+              mustChangePassword: true,
+              fullName: normalizedFullName!,
+              email: normalizedEmail,
+              phone: normalizedPhone,
+              role: "UNIT",
+              unitId,
+              isActive: true,
+              ...(vneidProfile
+                ? {
+                    vneidSubject: vneidProfile.subject,
+                    vneidCitizenId: vneidProfile.citizenId,
+                    vneidFullName: vneidProfile.fullName,
+                    vneidLevel: vneidProfile.level,
+                    vneidLinkedAt: now,
+                  }
+                : {}),
+              createdAt: now,
+              updatedAt: now,
+            },
+            select: ACTIVE_USER_SUMMARY_SELECT,
+          });
+          credentialQueued = Boolean(await this.credentials?.enqueue(tx, {
+            userId: activeUser.id,
+            version: 0,
+            username: normalizedUsername!,
+            password: temporaryPassword!,
+            email: normalizedEmail,
+          }));
+          await this.audit?.record({
+            actorId,
+            action: "USER_CREATED",
+            entity: "User",
+            entityId: activeUser.id,
+            after: activeUser,
+          }, tx);
+        } else {
+          activeUser = await tx.user.update({
+            where: { id: dto.targetUserId! },
+            data: {
+              isActive: true,
+              ...(vneidProfile
+                ? {
+                    vneidSubject: vneidProfile.subject,
+                    vneidCitizenId: vneidProfile.citizenId,
+                    vneidFullName: vneidProfile.fullName,
+                    vneidLevel: vneidProfile.level,
+                    vneidLinkedAt: now,
+                  }
+                : {}),
+              updatedAt: now,
+            },
+            select: ACTIVE_USER_SUMMARY_SELECT,
+          });
+          await this.audit?.record({
+            actorId,
+            action: "USER_ACTIVATED",
+            entity: "User",
+            entityId: activeUser.id,
+            before: { isActive: false, unitId },
+            after: { isActive: true, unitId, reason: reason ?? "Nhận lại quyền phụ trách đơn vị" },
+          }, tx);
+        }
+
+        await this.audit?.record({
+          actorId,
+          action: "UNIT_HANDOVER",
+          entity: "Unit",
+          entityId: unitId,
+          before: { activeUserId: previousActive[0]?.id ?? null, activeUsername: previousActive[0]?.username ?? null },
+          after: { mode: dto.mode, activeUserId: activeUser.id, activeUsername: activeUser.username, vneidSubject: activeUser.vneidSubject, reason },
+        }, tx);
+
+        return { previousUser: previousActive[0] ?? null, activeUser, previousIds: previousActive.map((item) => item.id), credentialQueued };
+      }, { timeout: 15_000 });
+
+      await Promise.all([
+        ...outcome.previousIds.map((id) => this.cache?.invalidateUser(id)),
+        this.cache?.invalidateUser(outcome.activeUser.id),
+        this.cache?.invalidateBusiness(),
+      ]);
+
+      const emailStatus = dto.mode === "NEW_ACCOUNT"
+        ? (!normalizedEmail ? "NOT_REQUESTED" : outcome.credentialQueued && this.config?.get<boolean>("EMAIL_ENABLED") === true ? "QUEUED" : "NOT_CONFIGURED")
+        : null;
+
+      return {
+        unitId,
+        mode: dto.mode,
+        previousUser: outcome.previousUser,
+        activeUser: outcome.activeUser,
+        credentialEmailStatus: emailStatus,
+      };
+    } catch (error) {
+      if (isUniqueError(error)) {
+        throw new ConflictException({ statusCode: 409, code: ERROR_CODES.CONFLICT, message: "Tên đăng nhập, email, VNeID hoặc người phụ trách đơn vị bị trùng.", details: [] });
+      }
+      throw error;
+    }
   }
 }

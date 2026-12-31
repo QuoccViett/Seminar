@@ -156,9 +156,9 @@ export class EvaluationPeriodsService {
         after: { ...this.periodSnapshot(after), ...(scheduleChanged && before.publishedAt ? { changeReason: dto.changeReason!.trim() } : {}) },
       }, transaction);
       if (scheduleChanged && before.publishedAt) {
-        const units = await transaction.unit.findMany({ where: { isActive: true }, select: { user: { select: { id: true, isActive: true } } } });
-        await this.notifications.enqueueMany(transaction, units.filter((unit) => unit.user?.isActive).map((unit) => ({
-            userId: unit.user!.id, type: "PERIOD_SCHEDULE_UPDATED", title: "Lịch tự chấm đã thay đổi",
+        const units = await transaction.unit.findMany({ where: { isActive: true }, select: { users: { where: { isActive: true }, select: { id: true, isActive: true } } } });
+        await this.notifications.enqueueMany(transaction, units.flatMap((unit) => unit.users).map((user) => ({
+            userId: user.id, type: "PERIOD_SCHEDULE_UPDATED", title: "Lịch tự chấm đã thay đổi",
             body: `${periodLabel(after.name)}: mở lúc ${this.formatVietnamTime(after.selfEvalStart!)}; kết thúc lúc ${this.formatVietnamTime(after.selfEvalDeadline!)}. Lý do: ${dto.changeReason!.trim()}`,
             dedupeKey: `PERIOD_SCHEDULE_UPDATED:${id}:${now.getTime()}`, refType: "EVALUATION_PERIOD", refId: id, channels: [],
         })));
@@ -193,7 +193,7 @@ export class EvaluationPeriodsService {
       });
     }
     const now = this.clock.now();
-    const units = await transaction.unit.findMany({ where: { isActive: true }, select: { id: true, user: { select: { id: true, isActive: true } } } });
+    const units = await transaction.unit.findMany({ where: { isActive: true }, select: { id: true, users: { where: { isActive: true }, select: { id: true, isActive: true } } } });
     const leaves = period.criteria.filter((criterion) => !period.criteria.some((candidate) => candidate.parentId === criterion.id));
       const claimed = await transaction.evaluationPeriod.updateMany({
         where: { id, publishedAt: null },
@@ -207,8 +207,8 @@ export class EvaluationPeriodsService {
         if (scores.length) await transaction.criterionScore.createMany({ data: scores });
       }
       await this.audit.record({ actorId, action: "PUBLISH", entity: "EvaluationPeriod", entityId: id, before: this.periodSnapshot(period), after: this.periodSnapshot({ ...period, publishedAt: now, phase: now >= period.selfEvalStart! ? "SELF_EVAL" : "SETUP" }) }, transaction);
-      await this.notifications.enqueueMany(transaction, units.filter((unit) => unit.user?.isActive).map((unit) => ({
-            userId: unit.user!.id, type: "PERIOD_PUBLISHED", title: "Kỳ đánh giá đã được công bố",
+      await this.notifications.enqueueMany(transaction, units.flatMap((unit) => unit.users).map((user) => ({
+            userId: user.id, type: "PERIOD_PUBLISHED", title: "Kỳ đánh giá đã được công bố",
             body: `${periodLabel(period.name)} mở tự chấm lúc ${this.formatVietnamTime(period.selfEvalStart!)} và kết thúc lúc ${this.formatVietnamTime(period.selfEvalDeadline!)}`,
             dedupeKey: `PERIOD_PUBLISHED:${id}`, refType: "EVALUATION_PERIOD", refId: id, channels: [],
       })));

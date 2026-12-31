@@ -5,7 +5,7 @@ import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 export const MASKED_VALUE = "******";
 
 /** Hiển thị thông tin nhạy cảm dưới dạng dấu *** ở lần xem đầu và cho bật/tắt bằng biểu tượng con mắt. */
-export function SensitiveText({ value, empty = "—", label = "thông tin nhạy cảm", code = false }) {
+export function SensitiveText({ value, empty = "—", label = "thông tin nhạy cảm", code = false, nowrap = false }) {
   const [state, setState] = useState({ value, revealed: false });
   const revealed = state.value === value && state.revealed;
   const text = value == null ? "" : String(value).trim();
@@ -13,7 +13,7 @@ export function SensitiveText({ value, empty = "—", label = "thông tin nhạy
   const toggleLabel = revealed ? `Ẩn ${label}` : `Hiện ${label}`;
   const display = revealed ? text : MASKED_VALUE;
   return (
-    <span className="sensitive-field">
+    <span className={nowrap ? "sensitive-field sensitive-field-nowrap" : "sensitive-field"}>
       {code ? (
         <Typography.Text code className="sensitive-field-value">
           {display}

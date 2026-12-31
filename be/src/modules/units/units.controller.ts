@@ -24,6 +24,7 @@ import { Roles } from "../../common/decorators/roles.decorator.js";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards/jwt-auth.guard.js";
 import { CreateUnitDto } from "./dto/create-unit.dto.js";
 import { UpdateUnitDto } from "./dto/update-unit.dto.js";
+import { HandoverUnitDto } from "./dto/handover-unit.dto.js";
 import { UNIT_TYPES } from "./unit-types.js";
 import { UnitsService } from "./units.service.js";
 
@@ -113,5 +114,18 @@ export class UnitsController {
     @GetCurrentUser() currentUser: CurrentUser,
   ) {
     return this.unitsService.update(id, dto, currentUser.id);
+  }
+
+  @Post(":id/handover")
+  @Roles("ADMIN")
+  @ApiParam({ name: "id", format: "uuid", description: "UUID của đơn vị cần bàn giao người phụ trách" })
+  @ApiOperation({ summary: "[ADMIN] Bàn giao quyền phụ trách đơn vị (khóa người cũ, cấp mới hoặc mở lại tài khoản cũ)" })
+  @ApiBody({ type: HandoverUnitDto })
+  handover(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: HandoverUnitDto,
+    @GetCurrentUser() currentUser: CurrentUser,
+  ) {
+    return this.unitsService.handover(id, dto, currentUser.id);
   }
 }

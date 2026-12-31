@@ -29,6 +29,7 @@ import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import type { Request, Response } from "express";
 import { BrowserSessionService } from "./browser-session.service.js";
 import { LoginChallengeDto, LoginMfaDto } from "./dto/login-mfa.dto.js";
+import { VneidMockLoginDto } from "./dto/vneid-login.dto.js";
 
 @ApiTags("Auth")
 @Controller("api/v1/auth")
@@ -75,6 +76,23 @@ export class AuthController {
   cancelLoginMfa(@Body() body: LoginChallengeDto, @Req() request?: Request) {
     if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
     return this.authService.cancelLoginMfa(body);
+  }
+
+  @Get("vneid/config")
+  @ApiOperation({ summary: "Trạng thái cổng VNeID và danh sách 10 hồ sơ công dân mô phỏng (khi ở chế độ mock)" })
+  getVneidConfig() {
+    return this.authService.getVneidConfig();
+  }
+
+  @Post("vneid/mock-login")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Đăng nhập mô phỏng bằng 1 trong 10 tài khoản VNeID mẫu đã liên kết" })
+  @ApiBody({ type: VneidMockLoginDto })
+  async vneidMockLogin(@Body() body: VneidMockLoginDto, @Ip() ip?: string, @Req() request?: Request, @Res({ passthrough: true }) response?: Response) {
+    if (this.browser?.isBrowser(request)) this.browser.assertTrusted(request!);
+    const result = await this.authService.vneidMockLogin(body, ip);
+    if ("mfaRequired" in result) return result;
+    return this.browser ? this.browser.send(result, request, response) : result;
   }
 
   // Cho phép xem hồ sơ khi phiên vẫn đang yêu cầu đổi mật khẩu

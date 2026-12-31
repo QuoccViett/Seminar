@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Form, Input, Button, Card, Typography, Alert } from "antd";
-import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { Form, Input, Button, Card, Typography, Alert, Divider, Modal, Radio, Space, Tag } from "antd";
+import { UserOutlined, LockOutlined, SafetyCertificateOutlined, IdcardOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import styles from "./LoginPage.module.css";
 import { applyFormError } from "../../services/formErrors";
+import { SensitiveText } from "../../components/common/SensitiveField";
 
 const { Title } = Typography;
 
 /** Mật khẩu chỉ gửi ở bước đầu; bước thứ hai giữ quyền xác thực hẹp trong bộ nhớ trang. */
 export default function LoginPage() {
-  const { login, verifyLoginMfa, user, sessionMessage } = useAuth();
+  const { login, loginWithVneid, verifyLoginMfa, user, sessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
@@ -20,8 +21,25 @@ export default function LoginPage() {
   const submitting = useRef(false);
   const [challenge, setChallenge] = useState(null);
   const [otpError, setOtpError] = useState("");
+  const [vneidConfig, setVneidConfig] = useState(null);
+  const [vneidOpen, setVneidOpen] = useState(false);
+  const [vneidSubject, setVneidSubject] = useState(null);
+  const [vneidError, setVneidError] = useState("");
   const [form] = Form.useForm();
   const [otpForm] = Form.useForm();
+
+  useEffect(() => {
+    let active = true;
+    authService.getVneidConfig?.()
+      .then((cfg) => {
+        if (!active || !cfg?.enabled) return;
+        setVneidConfig(cfg);
+        const firstActive = cfg.demoAccounts?.find((item) => item.linked && item.linkedActive) ?? cfg.demoAccounts?.[0];
+        if (firstActive) setVneidSubject((current) => current ?? firstActive.subject);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!loading || challenge) return;
@@ -85,9 +103,58 @@ export default function LoginPage() {
     otpForm.resetFields();
   };
 
+  const openVneidModal = () => {
+    setVneidError("");
+    setVneidOpen(true);
+    authService.getVneidConfig?.()
+      .then((cfg) => {
+        if (cfg?.enabled) setVneidConfig(cfg);
+      })
+      .catch(() => {});
+  };
+
+  const submitVneidLogin = async () => {
+    if (submitting.current || !vneidSubject) return;
+    submitting.current = true;
+    setVneidError("");
+    setLoginError("");
+    setLoading(true);
+    try {
+      const selected = vneidConfig?.demoAccounts?.find((item) => item.subject === vneidSubject);
+      const result = await loginWithVneid(vneidSubject, { force: false });
+      setVneidOpen(false);
+      if (result.mfaRequired) {
+        setOtpError("");
+        setChallenge({ token: result.challengeToken, username: selected?.linkedUsername || selected?.fullName || "VNeID" });
+      } else {
+        navigate(destination(result), { replace: true });
+      }
+    } catch (error) {
+      setVneidError(error?.message || "Không thể đăng nhập bằng VNeID.");
+    } finally {
+      setSlowLogin(false);
+      setLoading(false);
+      submitting.current = false;
+    }
+  };
+
+  const handleAutofillRepaint = (event) => {
+    if (event.animationName !== "onAutoFillStart") return;
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    // Buộc Chromium vẽ lại văn bản autofill đúng cỡ chữ ngay lập tức mà không cần chờ người dùng click.
+    target.style.fontSize = "18px";
+    target.style.lineHeight = "26px";
+    const previousZoom = target.style.zoom;
+    target.style.zoom = "1.0001";
+    window.requestAnimationFrame(() => {
+      target.style.zoom = previousZoom;
+    });
+  };
+
   return (
     <main className={styles.container}>
-      <Card className={styles.card}>
+      <Card className={`${styles.card} login-card`}>
         <div className={styles.header}>
           {challenge && <SafetyCertificateOutlined className={styles.securityIcon} />}
           <Title level={1} style={{fontSize:26}}>{challenge ? "Xác thực hai bước" : "Đăng Nhập Hệ Thống"}</Title>
@@ -112,11 +179,11 @@ export default function LoginPage() {
           </Form>
         </> : <Form form={form} name="login" onFinish={onFinish} onValuesChange={() => setLoginError("")} size="large" layout="vertical">
           <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
-            <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" />
+            <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" onAnimationStart={handleAutofillRepaint} />
           </Form.Item>
 
           <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" />
+            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" onAnimationStart={handleAutofillRepaint} />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 0 }}>
@@ -124,8 +191,80 @@ export default function LoginPage() {
               Đăng nhập
             </Button>
           </Form.Item>
+          {vneidConfig?.enabled && (
+            <>
+              <Divider plain style={{ marginBlock: 16 }}>Hoặc</Divider>
+              <Button block icon={<IdcardOutlined />} disabled={loading} onClick={openVneidModal}>
+                Đăng nhập bằng VNeID (Mô phỏng)
+              </Button>
+            </>
+          )}
         </Form>}
       </Card>
+      <Modal
+        open={vneidOpen}
+        title="Đăng nhập bằng định danh điện tử VNeID (Mô phỏng)"
+        width={640}
+        okText="Xác nhận đăng nhập VNeID"
+        cancelText="Hủy"
+        confirmLoading={loading}
+        okButtonProps={{ disabled: !vneidSubject }}
+        onOk={submitVneidLogin}
+        onCancel={() => { if (!loading) setVneidOpen(false); }}
+      >
+        <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+          <Alert
+            type="info"
+            showIcon
+            title="Cổng VNeID mô phỏng (10 tài khoản công dân mẫu mức 2)"
+            description="Chọn 1 trong 10 tài khoản công dân giả lập để kiểm thử đăng nhập SSO. Khi triển khai thực tế, doanh nghiệp chỉ cần cấu hình cổng VNeID chính thức của Nhà nước."
+          />
+          {vneidError && <Alert type="error" showIcon title={vneidError} />}
+          <Radio.Group
+            style={{ width: "100%" }}
+            value={vneidSubject}
+            onChange={(event) => { setVneidSubject(event.target.value); setVneidError(""); }}
+          >
+            <Space orientation="vertical" size={8} style={{ width: "100%", maxHeight: 360, overflowY: "auto", paddingRight: 4 }}>
+              {(vneidConfig?.demoAccounts ?? []).map((item) => (
+                <div
+                  key={item.subject}
+                  style={{
+                    border: vneidSubject === item.subject ? "1px solid var(--app-primary)" : "1px solid var(--app-border)",
+                    background: vneidSubject === item.subject ? "var(--app-section)" : "var(--app-surface)",
+                    borderRadius: 8,
+                    padding: "10px 12px",
+                  }}
+                >
+                  <Radio value={item.subject} style={{ width: "100%" }}>
+                    <Space orientation="vertical" size={2}>
+                      <Space wrap size={6}>
+                        <strong>{item.fullName}</strong>
+                        <Tag color="blue">Mức {item.level}</Tag>
+                        {item.linked ? (
+                          item.linkedActive ? (
+                            <Tag color="green">
+                              {item.linkedRole === "ADMIN" ? "Quản trị viên" : item.linkedUnitName || "Đơn vị"}
+                            </Tag>
+                          ) : (
+                            <Tag color="red">Tài khoản đang khóa</Tag>
+                          )
+                        ) : (
+                          <Tag>Chưa liên kết</Tag>
+                        )}
+                      </Space>
+                      <Space wrap size={8}>
+                        <span>CCCD: <SensitiveText value={item.citizenId} label={`CCCD ${item.fullName}`} /></span>
+                        <Typography.Text type="secondary">Ngày sinh: {item.dateOfBirth}</Typography.Text>
+                      </Space>
+                    </Space>
+                  </Radio>
+                </div>
+              ))}
+            </Space>
+          </Radio.Group>
+        </Space>
+      </Modal>
     </main>
   );
 }

@@ -10,6 +10,7 @@ import { BrowserSessionService } from "./browser-session.service.js";
 import { MfaService } from "./mfa.service.js";
 import { MfaController } from "./mfa.controller.js";
 import { LoginChallengeService } from "./login-challenge.service.js";
+import { VneidProvider } from "./vneid.provider.js";
 
 @Global()
 @Module({
@@ -28,7 +29,7 @@ import { LoginChallengeService } from "./login-challenge.service.js";
     }),
   ],
   controllers: [AuthController, MfaController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard, BrowserSessionService, MfaService, LoginChallengeService],
-  exports: [JwtModule, JwtAuthGuard, RolesGuard, MfaService],
+  providers: [AuthService, JwtAuthGuard, RolesGuard, BrowserSessionService, MfaService, LoginChallengeService, VneidProvider],
+  exports: [JwtModule, JwtAuthGuard, RolesGuard, MfaService, VneidProvider],
 })
 export class AuthModule {}
