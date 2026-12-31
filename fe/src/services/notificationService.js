@@ -25,3 +25,6 @@ export const createTestNotification = (channel) => apiClient.post("/notification
 
 /** Đọc trạng thái provider của thông báo thuộc phiên hiện tại sau khi đã xếp hàng */
 export const getNotificationDeliveries = (id) => apiClient.get(`/notifications/${id}/deliveries`);
+
+/** Đọc hộp thư Zalo ZNS mô phỏng (chế độ ZALO_ZNS_MODE=mock) để trình diễn demo */
+export const getZaloDemoMessages = (params) => apiClient.get("/notifications/zalo-demo", { params });

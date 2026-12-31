@@ -6,7 +6,7 @@ import * as service from "../../services/notificationService";
 
 vi.mock("../../services/notificationService", () => ({
   listNotifications: vi.fn(), getNotificationPreferences: vi.fn(), markNotificationRead: vi.fn(),
-  markAllNotificationsRead: vi.fn(), updateNotificationPreferences: vi.fn(), createTestNotification: vi.fn(), getNotificationDeliveries: vi.fn(),
+  markAllNotificationsRead: vi.fn(), updateNotificationPreferences: vi.fn(), createTestNotification: vi.fn(), getNotificationDeliveries: vi.fn(), getZaloDemoMessages: vi.fn(),
 }));
 
 afterEach(() => { Modal.destroyAll(); cleanup(); });
@@ -22,6 +22,7 @@ beforeEach(() => {
   service.markAllNotificationsRead.mockResolvedValue({ updated: 1 });
   service.updateNotificationPreferences.mockResolvedValue({ SYSTEM: true, WEB_PUSH: true, EMAIL: false, ZALO_ZNS: false, zaloZnsAvailable: false });
   service.createTestNotification.mockResolvedValue({ notificationId: "test-1", queuedChannels: [] });
+  service.getZaloDemoMessages.mockResolvedValue({ enabled: false, mode: "disabled", oaName: "", hasPhone: false, items: [], total: 0 });
 });
 
 test("không hiển thị kênh chưa cấu hình trên máy chủ là đang bật", async () => {
@@ -71,4 +72,56 @@ test("loại bỏ chữ Kỳ lặp lại trong nội dung thông báo cũ", asyn
   expect(await screen.findByText("Kỳ kiểm thử 2011 chuyển sang Thẩm định cuối")).toBeInTheDocument();
   expect(screen.getByText("Hồ sơ Kỳ kiểm thử 2011 đã hết thời gian bổ sung")).toBeInTheDocument();
   expect(screen.queryByText(/Kỳ Kỳ|kỳ Kỳ/u)).toBeNull();
+});
+
+test("chế độ Zalo ZNS mô phỏng bật công tắc, mở hộp thư Zalo OA, che SĐT và gửi tin thử", async () => {
+  service.getNotificationPreferences.mockResolvedValue({
+    SYSTEM: true,
+    WEB_PUSH: true,
+    EMAIL: true,
+    ZALO_ZNS: true,
+    zaloZnsAvailable: true,
+    zaloZnsMode: "mock",
+    zaloPhoneConfigured: true,
+    webPushAvailable: true,
+    emailAvailable: true,
+  });
+  service.getZaloDemoMessages.mockResolvedValue({
+    enabled: true,
+    mode: "mock",
+    oaName: "Ban Thanh niên CATP · Zalo OA (Mô phỏng)",
+    hasPhone: true,
+    recipientPhone: "0901234567",
+    scope: "mine",
+    page: 1,
+    pageSize: 10,
+    total: 1,
+    items: [{
+      deliveryId: "del-zns-1",
+      notificationId: "noti-zns-1",
+      type: "TEST",
+      templateId: "zns_tpl_test_demo",
+      templateName: "Tin kiểm tra Zalo ZNS",
+      title: "Thông báo kiểm tra",
+      body: "Đây là thông báo kiểm tra từ hệ thống.",
+      status: "SENT",
+      reasonCode: null,
+      lastError: null,
+      providerMessageId: "zns-mock-112233445566",
+      sentAt: "2027-01-01T02:00:00Z",
+      createdAt: "2027-01-01T02:00:00Z",
+      recipient: { fullName: "Cán bộ 01", username: "coso01", role: "UNIT", unitName: "Cơ sở 01", phone: "0901234567" },
+    }],
+  });
+  render(<NotificationInbox />);
+  expect(await screen.findByText("Mô phỏng demo")).toBeInTheDocument();
+  expect(screen.getByRole("switch", { name: "Zalo ZNS" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: /Xem hộp thư Zalo mô phỏng/u }));
+  expect(await screen.findByText("Hộp thư Zalo ZNS mô phỏng (Demo)")).toBeInTheDocument();
+  expect(await screen.findByText(/zns_tpl_test_demo/u)).toBeInTheDocument();
+  expect(screen.queryByText("0901234567")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Hiện số điện thoại Zalo của Cán bộ 01/u }));
+  expect(screen.getByText("0901234567")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Gửi thử tin Zalo ZNS/u }));
+  await waitFor(() => expect(service.createTestNotification).toHaveBeenCalledWith("ZALO_ZNS"));
 });
