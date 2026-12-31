@@ -22,6 +22,7 @@ import { ClockService } from "../../common/services/clock.service.js";
 import { assertRatingThresholds } from "./rating-threshold-policy.js";
 import { lockPeriod } from "../../common/services/period-lock.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { periodLabel } from "../../common/utils/period-label.util.js";
 import { buildPaginationOptions, createPaginatedResult } from "../../common/utils/pagination.util.js";
 
 @Injectable()
@@ -158,7 +159,7 @@ export class EvaluationPeriodsService {
         const units = await transaction.unit.findMany({ where: { isActive: true }, select: { user: { select: { id: true, isActive: true } } } });
         await this.notifications.enqueueMany(transaction, units.filter((unit) => unit.user?.isActive).map((unit) => ({
             userId: unit.user!.id, type: "PERIOD_SCHEDULE_UPDATED", title: "Lịch tự chấm đã thay đổi",
-            body: `Kỳ ${after.name}: mở lúc ${this.formatVietnamTime(after.selfEvalStart!)}; kết thúc lúc ${this.formatVietnamTime(after.selfEvalDeadline!)}. Lý do: ${dto.changeReason!.trim()}`,
+            body: `${periodLabel(after.name)}: mở lúc ${this.formatVietnamTime(after.selfEvalStart!)}; kết thúc lúc ${this.formatVietnamTime(after.selfEvalDeadline!)}. Lý do: ${dto.changeReason!.trim()}`,
             dedupeKey: `PERIOD_SCHEDULE_UPDATED:${id}:${now.getTime()}`, refType: "EVALUATION_PERIOD", refId: id, channels: [],
         })));
       }
@@ -208,7 +209,7 @@ export class EvaluationPeriodsService {
       await this.audit.record({ actorId, action: "PUBLISH", entity: "EvaluationPeriod", entityId: id, before: this.periodSnapshot(period), after: this.periodSnapshot({ ...period, publishedAt: now, phase: now >= period.selfEvalStart! ? "SELF_EVAL" : "SETUP" }) }, transaction);
       await this.notifications.enqueueMany(transaction, units.filter((unit) => unit.user?.isActive).map((unit) => ({
             userId: unit.user!.id, type: "PERIOD_PUBLISHED", title: "Kỳ đánh giá đã được công bố",
-            body: `Kỳ ${period.name} mở tự chấm lúc ${this.formatVietnamTime(period.selfEvalStart!)} và kết thúc lúc ${this.formatVietnamTime(period.selfEvalDeadline!)}`,
+            body: `${periodLabel(period.name)} mở tự chấm lúc ${this.formatVietnamTime(period.selfEvalStart!)} và kết thúc lúc ${this.formatVietnamTime(period.selfEvalDeadline!)}`,
             dedupeKey: `PERIOD_PUBLISHED:${id}`, refType: "EVALUATION_PERIOD", refId: id, channels: [],
       })));
       return transaction.evaluationPeriod.findUniqueOrThrow({ where: { id } });

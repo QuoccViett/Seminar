@@ -65,3 +65,19 @@ test("bảng dùng API không cắt lần hai dữ liệu trang 2 và gửi đú
   fireEvent.click(screen.getByLabelText("Trang tiếp theo"));
   expect(change).toHaveBeenCalledWith(3, 10);
 });
+
+test("chuyển trang cuộn về đầu bảng và giữ đầu bảng sau khi dữ liệu API tải xong", () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  const change = vi.fn();
+  const { rerender } = render(
+    <PaginatedTable rowKey="id" columns={columns} dataSource={rows.slice(0, 10)} loading={false} pagination={{ current: 1, total: 25, onChange: change }} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Trang 2" }));
+  expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+  scrollIntoView.mockClear();
+  rerender(<PaginatedTable rowKey="id" columns={columns} dataSource={rows.slice(0, 10)} loading pagination={{ current: 2, total: 25, onChange: change }} />);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  rerender(<PaginatedTable rowKey="id" columns={columns} dataSource={rows.slice(10, 12)} loading={false} pagination={{ current: 2, total: 25, onChange: change }} />);
+  expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+});

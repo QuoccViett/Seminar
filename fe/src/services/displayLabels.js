@@ -73,7 +73,8 @@ export function deliveryDescription(delivery) {
 
 /** Chỉ đổi hậu tố trạng thái của thông báo seed cũ, không dịch tên đăng nhập hoặc nội dung tự nhập */
 export function notificationBody(notification) {
-  const body = notification.body ?? "";
+  // Thông báo cũ có thể đã lưu "Kỳ Kỳ ..." khi tên kỳ vốn bắt đầu bằng chữ Kỳ
+  const body = (notification.body ?? "").replace(/(^|\s)kỳ\s+(?=kỳ(?:\s|$))/giu, "$1");
   if (notification.type !== "EVALUATION_STATUS_CHANGED") return body;
   return body.replace(/^(Hồ sơ của .+ đang ở trạng thái )([A-Z_]+)(\.)$/u, (_, prefix, status, suffix) => `${prefix}${displayLabel(EVALUATION_STATUS_LABELS, status, "chưa xác định")}${suffix}`);
 }

@@ -6,6 +6,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import { EvaluationStateService } from "../evaluations/evaluation-state.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { isDeadlineReminderDue } from "../../common/services/deadline-calculator.js";
+import { periodLabel } from "../../common/utils/period-label.util.js";
 import { legacyJobsEnabled, queueMode } from "../../common/jobs/job-mode.js";
 
 /** Hiển thị snapshot thời gian UTC theo giờ Việt Nam để thông báo nêu rõ cửa sổ đã lưu
@@ -99,7 +100,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
           const users = await tx.user.findMany({ where: { isActive: true, OR: [{ role: "ADMIN" }, { role: "UNIT", unit: { evaluations: { some: { periodId } } } }] }, select: { id: true } });
           await this.notifications.enqueueMany(tx, users.map((user) => ({
             userId: user.id, type: "PERIOD_PHASE_CHANGED", title: target === "SELF_EVAL" ? "Kỳ tự chấm đã mở" : "Kỳ tự chấm đã kết thúc",
-            body: target === "SELF_EVAL" ? `Kỳ ${period.name} đã mở tự chấm ${displayWindow(start, deadline)}` : `Kỳ ${period.name} đã kết thúc tự chấm ${displayWindow(start, deadline)} và chuyển sang thẩm định lần đầu. Các hồ sơ chưa nộp được tự động khóa để chờ duyệt. Vui lòng xem danh sách hồ sơ trên hệ thống; chi tiết từng hồ sơ có trong mục thông báo.`,
+            body: target === "SELF_EVAL" ? `${periodLabel(period.name)} đã mở tự chấm ${displayWindow(start, deadline)}` : `${periodLabel(period.name)} đã kết thúc tự chấm ${displayWindow(start, deadline)} và chuyển sang thẩm định lần đầu. Các hồ sơ chưa nộp được tự động khóa để chờ duyệt. Vui lòng xem danh sách hồ sơ trên hệ thống; chi tiết từng hồ sơ có trong mục thông báo.`,
             dedupeKey: `PERIOD_PHASE_CHANGED:${periodId}:${target}`, refType: "EVALUATION_PERIOD", refId: periodId,
             ...(target === "SELF_EVAL" ? { expiresAt: deadline } : {}),
           })));
@@ -125,7 +126,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
           const deadline = initial ? period.selfEvalDeadline : evaluation.supplementDeadline;
           const userId = byUnit.get(evaluation.unitId);
           if (!userId || !start || !deadline || !isDeadlineReminderDue(start, deadline, now)) return [];
-          return [{ userId, type: initial ? "SELF_EVAL_REMINDER" : "SUPPLEMENT_REMINDER", title: "Nhắc thời hạn hồ sơ", body: `Hồ sơ kỳ ${period.name} có thời gian ${displayWindow(start, deadline)}`,
+          return [{ userId, type: initial ? "SELF_EVAL_REMINDER" : "SUPPLEMENT_REMINDER", title: "Nhắc thời hạn hồ sơ", body: `Hồ sơ ${periodLabel(period.name, true)} có thời gian ${displayWindow(start, deadline)}`,
             dedupeKey: `REMINDER:${evaluation.id}:${initial ? "INITIAL" : "SUPPLEMENT"}:${deadline.toISOString()}`, refType: "EVALUATION", refId: evaluation.id, expiresAt: deadline }];
         }));
         return evaluations;

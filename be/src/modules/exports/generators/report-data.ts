@@ -12,7 +12,7 @@ export interface ReportPeriodData {
  */
 export interface SummaryUnitRow {
   unitCode: string; unitName: string; evaluationStatus: string;
-  submittedAt: Date | null; finalizedAt: Date | null;
+  submittedAt: Date | null; autoLockedAt?: Date | null; supplementSubmittedAt?: Date | null; finalizedAt: Date | null;
   selfTotal: number; currentTotal: number;
   finalScore: number | null; finalPercent: number | null; finalRating: string | null;
   ratingLabel: string | null; ratingColor: string | null;
@@ -57,6 +57,17 @@ export interface GeneratedReport { buffer: Buffer; contentType: string; extensio
 /** Định dạng ngày theo Việt Nam, null được biểu diễn rõ là chưa có mốc */
 export function reportDate(value: Date | null): string {
   return value ? value.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false }) : "Chưa có";
+}
+
+/** Cột "Thời điểm nộp" của bảng tổng hợp: nộp lần đầu (hoặc giờ hệ thống khóa tự chấm nếu đơn vị không tự nộp) và nộp bổ sung nếu có
+ * Dùng giờ khóa thực tế đã lưu; chỉ khi scheduler chưa kịp ghi mới lấy hạn tự chấm làm mốc đóng đánh giá lần đầu
+ */
+export function submissionTimes(row: Pick<SummaryUnitRow, "submittedAt" | "autoLockedAt" | "supplementSubmittedAt">, fallbackLockedAt: Date | null = null): string | null {
+  const first = row.submittedAt ?? row.autoLockedAt ?? fallbackLockedAt;
+  const supplement = row.supplementSubmittedAt ?? null;
+  if (!first && !supplement) return null;
+  if (!supplement) return reportDate(first);
+  return [first ? `Lần đầu: ${reportDate(first)}` : null, `Bổ sung: ${reportDate(supplement)}`].filter(Boolean).join("\n");
 }
 
 /** Nhãn tiếng Việt cho trạng thái kỹ thuật, giá trị lạ không được suy diễn thành đã hoàn tất */

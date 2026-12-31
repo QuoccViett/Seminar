@@ -4,6 +4,7 @@ import type { Evaluation, EvaluationPeriod, Prisma } from "../../generated/prism
 import { AuditService } from "../../common/services/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
+import { periodLabel } from "../../common/utils/period-label.util.js";
 import { afterCommit } from "../../prisma/commit-effects.js";
 
 /** Use-case trạng thái hồ sơ dùng chung cho API, chuyển giai đoạn và scheduler VC11
@@ -50,7 +51,7 @@ export class EvaluationStateService {
       // Email kết thúc kỳ báo chung; chi tiết tự khóa chỉ vào hộp thư hệ thống để tránh dồn thư.
       return recipients.map((user) => ({ userId: user.id, type: automatic ? "EVALUATION_AUTO_LOCKED" : "SUPPLEMENT_EXPIRED",
         ...(automatic ? { channels: [] } : user.role === "ADMIN" ? { emailEvent: { key: `SUPPLEMENT_EXPIRED:${period.id}:${item.supplementDeadline!.toISOString()}`, title: `Tổng hợp hết hạn bổ sung — ${period.name}`, refType: "EVALUATION_PERIOD", refId: period.id } } : {}),
-        title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đã hết hạn bổ sung", body: automatic ? comment : `Hồ sơ kỳ ${period.name} đã hết thời gian bổ sung${window}`,
+        title: automatic ? "Hồ sơ đã được khóa theo hạn" : "Đã hết hạn bổ sung", body: automatic ? comment : `Hồ sơ ${periodLabel(period.name, true)} đã hết thời gian bổ sung${window}`,
         dedupeKey: automatic ? `EVALUATION_PENDING_REVIEW:${item.id}` : `SUPPLEMENT_EXPIRED:${item.id}`, refType: "EVALUATION", refId: item.id }));
     }));
   }
@@ -89,7 +90,7 @@ export class EvaluationStateService {
     const formatter = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
     const window = evaluation.supplementStartAt ? ` từ ${formatter.format(evaluation.supplementStartAt)} đến trước ${formatter.format(evaluation.supplementDeadline)} theo giờ Việt Nam` : "";
     for (const user of users.sort((a, b) => a.id.localeCompare(b.id))) await this.notifications.notifyUser(tx, {
-      userId: user.id, type: "SUPPLEMENT_EXPIRED", title: "Đã hết hạn bổ sung", body: `Hồ sơ kỳ ${period.name} đã hết thời gian bổ sung${window}`,
+      userId: user.id, type: "SUPPLEMENT_EXPIRED", title: "Đã hết hạn bổ sung", body: `Hồ sơ ${periodLabel(period.name, true)} đã hết thời gian bổ sung${window}`,
       dedupeKey: `SUPPLEMENT_EXPIRED:${evaluation.id}`, refType: "EVALUATION", refId: evaluation.id,
       emailEvent: { key: `SUPPLEMENT_EXPIRED:${period.id}:${evaluation.supplementDeadline.toISOString()}`, title: `Tổng hợp hết hạn bổ sung — ${period.name}`, refType: "EVALUATION_PERIOD", refId: period.id },
     });

@@ -47,6 +47,9 @@ html, body, #root {
 .ant-table-cell .ant-space-vertical { align-items: center; }
 .ant-table-cell .ant-space-vertical > .ant-space-item { width: 100%; }
 .ant-table-cell .ant-space-horizontal { justify-content: center; }
+/* Căn giữa mọi tiêu đề, dữ liệu và dòng tổng kết của mọi bảng, ghi đè cả `align` đặt riêng ở từng cột. */
+.ant-table-wrapper :is(th, td, .ant-table-cell) { text-align: center !important; vertical-align: middle !important; }
+.ant-table-cell .ant-checkbox-wrapper { justify-content: center; }
 .ant-table-cell :is(input, textarea, .ant-select-selection-item) { text-align: center; }
 .ant-table-wrapper .ant-table-cell .ant-input-number-input { text-align: center; }
 :is(.ant-table-cell, .ant-descriptions-view) .ant-tag { margin-inline-end: 0; }
@@ -63,6 +66,7 @@ html, body, #root {
 .records-toolbar { padding-block: 4px; }
 .review-card .ant-card-body { padding: 28px; }
 .review-criteria { width: 100%; min-width: 0; scroll-margin-top: 96px; }
+.paginated-table { scroll-margin-top: 24px; }
 .note-content p { margin: 0; }
 .note-content p + p { margin-top: 8px; }
 .note-content :is(ul, ol) { margin-block: 4px; padding-inline-start: 24px; }
@@ -78,6 +82,11 @@ html, body, #root {
 .review-table .ant-input-number { width: 140px; }
 .review-table .ant-space-vertical { width: 100%; }
 .review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Nội dung do đơn vị hoặc Admin nhập luôn nằm trong khung riêng, nhãn in đậm nằm ngoài khung. */
+.review-framed-block { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.review-frame { width: 100%; background: #fafafa; border: 1px solid #d9d9d9; border-radius: 6px; padding: 8px 12px; max-height: 220px; overflow-y: auto; color: rgba(0, 0, 0, 0.78); overflow-wrap: anywhere; }
+.review-frame-text { white-space: pre-wrap; }
+.review-frame-dashed { background: #f5f7fa; border: 1px dashed #cbd5e1; max-height: 180px; }
 .review-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%; }
 .review-action-grid > .ant-btn, .review-action-grid > .ant-picker { width: 100%; min-width: 0; }
 .review-action-grid > .ant-btn { height: auto; min-height: 44px; white-space: normal; }
@@ -112,7 +121,7 @@ html, body, #root {
 .ant-btn-icon-only { min-width: 44px; }
 .ant-btn-icon-only.ant-btn-sm { min-width: 40px; }
 .ant-input-number { max-width: 100%; }
-.ant-input-number-input { text-align: right; }
+.ant-input-number-input { text-align: center; }
 .ant-checkbox-wrapper, .ant-radio-wrapper { min-height: 40px; align-items: center; }
 .ant-card .ant-card-head { height: auto; }
 .ant-card .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 16px; padding-block: 12px; }
@@ -146,14 +155,13 @@ html, body, #root {
 .score-bar span { font-size: 14px; }
 .trend-table { overflow: auto; max-height: 340px; }
 .trend-table table { border-collapse: collapse; width: 100%; }
-.trend-table :is(td, th) { text-align: right; padding: 8px; border-bottom: 1px solid var(--app-border); }
+.trend-table :is(td, th) { text-align: center; padding: 8px; border-bottom: 1px solid var(--app-border); }
 summary { cursor: pointer; color: var(--app-primary-hover); padding-block: 8px; }
 .ant-space-item, .ant-space, .ant-input-number, .ant-select, .ant-card, .ant-btn { min-width: 0; max-width: 100%; }
 .ant-card-head-title { white-space: normal !important; overflow-wrap: anywhere; }
-.ant-table-cell textarea { text-align: left; }
-:is(.self-evaluation-table,.review-table) .ant-table-cell { padding: 12px 10px !important; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+:is(.self-evaluation-table,.review-table) .ant-table-cell { padding: 12px 10px !important; text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
 :is(.self-evaluation-table,.review-table) .ant-input-number { width: 100%; }
-:is(.self-evaluation-table,.review-table) input.ant-input-number-input { text-align: right; font-variant-numeric: tabular-nums; }
+:is(.self-evaluation-table,.review-table) input.ant-input-number-input { text-align: center; font-variant-numeric: tabular-nums; }
 :is(.score-tools,.self-evaluation-table,.review-table) .ant-btn { height: auto; min-height: 40px; white-space: normal; }
 :is(.score-tools,.self-evaluation-table,.review-table) .ant-btn span { overflow-wrap: anywhere; }
 @media (max-width: 1120px) {
@@ -163,7 +171,7 @@ summary { cursor: pointer; color: var(--app-primary-hover); padding-block: 8px; 
   :is(.self-evaluation-table,.review-table) td:empty { display: none; }
   .self-evaluation-table tbody td:nth-child(3)::before { content: "Tối đa: "; }
   .self-evaluation-table tbody td:nth-child(4)::before { content: "Điểm tự chấm: "; }
-  .review-table tbody td:nth-child(3)::before { content: "Thẩm định"; font-weight: 600; }
+  .review-table tbody td:nth-child(4)::before { content: "Thẩm định"; font-weight: 600; }
 }
 @media (max-width: 760px) {
   .score-bar { position: static; }

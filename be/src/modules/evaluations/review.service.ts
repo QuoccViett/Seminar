@@ -12,6 +12,7 @@ import { afterCommit } from "../../prisma/commit-effects.js";
 import { EvaluationStateService } from "./evaluation-state.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { reviewPermissions, supplementChanged } from "./review-policy.js";
+import { periodLabel } from "../../common/utils/period-label.util.js";
 import type { BatchFinalizeDto, BatchReviewDto, ReviewScoreDto, SupplementRequestDto } from "./dto/review.dto.js";
 
 /** Thẩm định một lá từ snapshot đã khóa, ghi audit trong cùng giao dịch */
@@ -154,7 +155,7 @@ export class ReviewService {
       await tx.statusHistory.create({ data: { id: randomUUID(), evaluationId: id, actorId: user.id, fromStatus: current.status, toStatus: "FINALIZED", comment: "Đã chốt kết quả thẩm định", createdAt: now } });
       await this.audit.record({ actorId: user.id, action: "FINALIZE", entity: "Evaluation", entityId: id, before: { status: current.status }, after: { status: after.status, finalScore: totals.current_total.toString(), finalPercent: totals.current_percent.toString(), finalRating: totals.suggested_rating } }, tx);
       const recipients = await tx.user.findMany({ where: { role: "UNIT", unitId: current.unitId, isActive: true }, select: { id: true } });
-      for (const recipient of recipients) await this.notifications.notifyUser(tx, { userId: recipient.id, type: "EVALUATION_FINALIZED", title: "Đã chốt kết quả đánh giá", body: `Kết quả kỳ ${evaluation.period.name} đã được chốt`, dedupeKey: `EVALUATION_FINALIZED:${id}`, refType: "EVALUATION", refId: id });
+      for (const recipient of recipients) await this.notifications.notifyUser(tx, { userId: recipient.id, type: "EVALUATION_FINALIZED", title: "Đã chốt kết quả đánh giá", body: `Kết quả ${periodLabel(evaluation.period.name, true)} đã được chốt`, dedupeKey: `EVALUATION_FINALIZED:${id}`, refType: "EVALUATION", refId: id });
       return { value: { evaluationId: id, finalScore: totals.current_total.toNumber(), finalPercent: totals.current_percent.toNumber(), finalRating: totals.suggested_rating, finalRatingLabel: threshold.label, finalizedById: user.id, finalizedAt: now.toISOString() } };
     }, { timeout: 30_000, maxWait: 10_000 });
     if (result.error) throw result.error;

@@ -50,9 +50,9 @@ function DeductionDetail({ periodId, criterionId, revision }) {
     {error && <Alert type="error" title={error} action={<Button onClick={() => setRetry((value) => value + 1)}>Thử lại</Button>} />}
     <PaginatedTable rowKey="evaluationId" loading={!data && !error} dataSource={data?.items ?? []} columns={[
       { title: "Đơn vị", dataIndex: "unitName" },
-      { title: "Tự chấm", dataIndex: "selfScore", align: "right", render: formatScore },
-      { title: "Thẩm định", dataIndex: "adminScore", align: "right", render: formatScore },
-      { title: "Điểm trừ", dataIndex: "pointsDeducted", align: "right", render: formatNumber },
+      { title: "Tự chấm", dataIndex: "selfScore", align: "center", render: formatScore },
+      { title: "Thẩm định", dataIndex: "adminScore", align: "center", render: formatScore },
+      { title: "Điểm trừ", dataIndex: "pointsDeducted", align: "center", render: formatNumber },
       { title: "Hồ sơ", render: (_, item) => <Button type="link" onClick={() => navigate(`/admin/records?periodId=${periodId}&evaluationId=${item.evaluationId}`)}>Xem hồ sơ</Button> },
     ]} locale={{ emptyText: "Chưa có hồ sơ bị trừ điểm" }} />
   </>;
@@ -118,10 +118,10 @@ export default function DashboardAnalyticsTab({ distribution, deductions, errors
     </Card>
     <Card title="Chi tiết tiêu chí bị trừ điểm ở hồ sơ đã chốt"><PaginatedTable rowKey="criterionId" dataSource={items} columns={[
       { title: "Mã", dataIndex: "code" }, { title: "Tiêu chí", dataIndex: "name" },
-      { title: "Số đơn vị bị trừ", dataIndex: "unitsDeducted", align: "right" },
-      { title: "Đơn vị đủ dữ liệu", dataIndex: "eligibleUnits", align: "right" },
-      { title: "Tỷ lệ", dataIndex: "percent", align: "right", render: (value) => value == null ? "—" : `${formatNumber(value)}%` },
-      { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", align: "right", render: formatNumber },
+      { title: "Số đơn vị bị trừ", dataIndex: "unitsDeducted", align: "center" },
+      { title: "Đơn vị đủ dữ liệu", dataIndex: "eligibleUnits", align: "center" },
+      { title: "Tỷ lệ", dataIndex: "percent", align: "center", render: (value) => value == null ? "—" : `${formatNumber(value)}%` },
+      { title: "Tổng điểm trừ", dataIndex: "totalPointsDeducted", align: "center", render: formatNumber },
     ]} expandable={{ expandedRowRender: (row) => <DeductionDetail periodId={periodId} criterionId={row.criterionId} revision={row} /> }} locale={{ emptyText: errors.deductions ? "Dữ liệu chưa tải được" : "Chưa có điểm trừ ở hồ sơ đã chốt" }} /></Card>
   </div>;
 }
