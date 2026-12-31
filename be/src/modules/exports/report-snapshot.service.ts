@@ -76,8 +76,9 @@ export class ReportSnapshotService {
         const evaluations = await tx.evaluation.findMany({ where: { periodId: period.id }, include: { unit: true, criterionScores: { select: { criterionId: true, selfScore: true, adminScore: true } } }, orderBy: [{ unit: { sortOrder: "asc" } }, { unit: { code: "asc" } }, { id: "asc" }] });
         return { type: "summary", data: { period: data, rows: evaluations.map((evaluation) => {
           const final = evaluation.status === "FINALIZED";
+          const evaluationStatus = effectiveStatus(evaluation);
           const threshold = final ? period.ratingThresholds.find((item) => item.rating === evaluation.finalRating) : null;
-          return { unitCode: evaluation.unit.code, unitName: evaluation.unit.name, evaluationStatus: effectiveStatus(evaluation), submittedAt: evaluation.submittedAt, finalizedAt: final ? evaluation.finalizedAt : null,
+          return { unitCode: evaluation.unit.code, unitName: evaluation.unit.name, evaluationStatus, submittedAt: evaluation.submittedAt, autoLockedAt: evaluation.autoLockedAt ?? (evaluationStatus !== "DRAFT" ? period.selfEvalDeadline : null), supplementSubmittedAt: evaluation.supplementSubmittedAt, finalizedAt: final ? evaluation.finalizedAt : null,
             ...this.totals(evaluation.criterionScores, leaves, period.maxTotalScore, period.ratingThresholds),
             finalScore: final ? evaluation.finalScore?.toNumber() ?? null : null, finalPercent: final ? evaluation.finalPercent?.toNumber() ?? null : null,
             finalRating: final ? evaluation.finalRating : null, ratingLabel: threshold?.label ?? null, ratingColor: threshold?.color ?? null };

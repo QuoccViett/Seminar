@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import ExcelJS from "exceljs";
-import { reportDate, reportStatus, type GeneratedReport, type SummaryReportData } from "./report-data.js";
+import { reportDate, reportStatus, submissionTimes, type GeneratedReport, type SummaryReportData } from "./report-data.js";
 import { reportDateline, reportIdentity, SUMMARY_LAYOUT } from "./report-layout.js";
 
 /** Xuất bảng hành chính có số thật, chuỗi thuần và chú giải nguồn điểm
@@ -42,7 +42,7 @@ export class ExcelReportGenerator {
     for (let index = 5; index <= 8; index++) sheet.mergeCells(index, 1, index, 12);
     [5, 14, 23, 14, 10, 12, 11, 11, 16, 19, 19, 18].forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
     for (const [index, item] of data.rows.entries()) {
-      const row = sheet.addRow([index + 1, item.unitCode, item.unitName, reportStatus(item.evaluationStatus), item.selfTotal, item.currentTotal, item.finalScore, item.finalPercent, item.ratingLabel, item.submittedAt ? reportDate(item.submittedAt) : null, item.finalizedAt ? reportDate(item.finalizedAt) : null, item.evaluationStatus === "FINALIZED" ? "Đã chốt" : "CHƯA CHỐT — TẠM TÍNH"]);
+      const row = sheet.addRow([index + 1, item.unitCode, item.unitName, reportStatus(item.evaluationStatus), item.selfTotal, item.currentTotal, item.finalScore, item.finalPercent, item.ratingLabel, submissionTimes(item), item.finalizedAt ? reportDate(item.finalizedAt) : null, item.evaluationStatus === "FINALIZED" ? "Đã chốt" : "CHƯA CHỐT — TẠM TÍNH"]);
       if (item.ratingColor && /^#[0-9a-f]{6}$/i.test(item.ratingColor)) {
         const tint = item.ratingColor.slice(1).match(/../g)!.map((value) => Math.round(255 + (parseInt(value, 16) - 255) * 0.12).toString(16).padStart(2, "0")).join("").toUpperCase();
         row.getCell(9).fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${tint}` } };
@@ -57,7 +57,7 @@ export class ExcelReportGenerator {
       if (index >= 10) row.eachCell({ includeEmpty: true }, (cell) => { cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } }; });
       if (index > 10) {
         let lines = 1;
-        row.eachCell((cell, col) => { lines = Math.max(lines, Math.ceil(String(cell.value ?? "").length / Math.max(1, (sheet.getColumn(col).width ?? 10) - 2))); });
+        row.eachCell((cell, col) => { const width = Math.max(1, (sheet.getColumn(col).width ?? 10) - 2); lines = Math.max(lines, String(cell.value ?? "").split("\n").reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / width)), 0)); });
         row.height = index === sheet.rowCount ? SUMMARY_LAYOUT.totalRowHeight : Math.max(SUMMARY_LAYOUT.dataRowHeight, lines * 15 + 7.95);
       }
     });

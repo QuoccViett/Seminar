@@ -12,6 +12,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { PHASE_TARGETS, type PhaseTarget } from "./dto/transition-phase.dto.js";
 import { captureSupplementBaseline } from "../evaluations/review-policy.js";
+import { periodLabel } from "../../common/utils/period-label.util.js";
 import { EvaluationStateService } from "../evaluations/evaluation-state.service.js";
 
 const PHASE_LABELS: Record<string, string> = {
@@ -100,7 +101,7 @@ export class PeriodWorkflowService {
           await this.audit.record({ actorId, action: "SUPPLEMENT_REQUEST", entity: "Evaluation", entityId: item.id, after: { status: "SUPPLEMENT_REQUESTED", supplementStartAt: start.toISOString(), supplementDeadline: deadline.toISOString() } }, tx);
           const recipients = await tx.user.findMany({ where: { role: "UNIT", unitId: item.unitId, isActive: true }, select: { id: true } });
           const format = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
-          for (const user of recipients) await this.notifications.notifyUser(tx, { userId: user.id, type: "SUPPLEMENT_REQUESTED", title: "Yêu cầu bổ sung hồ sơ", body: `Kỳ ${period.name} mở bổ sung từ ${format.format(start)} đến trước ${format.format(deadline)} theo giờ Việt Nam`, dedupeKey: `SUPPLEMENT_REQUESTED:${item.id}`, refType: "EVALUATION", refId: item.id });
+          for (const user of recipients) await this.notifications.notifyUser(tx, { userId: user.id, type: "SUPPLEMENT_REQUESTED", title: "Yêu cầu bổ sung hồ sơ", body: `${periodLabel(period.name)} mở bổ sung từ ${format.format(start)} đến trước ${format.format(deadline)} theo giờ Việt Nam`, dedupeKey: `SUPPLEMENT_REQUESTED:${item.id}`, refType: "EVALUATION", refId: item.id });
         }
       }
 
@@ -121,7 +122,7 @@ export class PeriodWorkflowService {
       });
       await this.notifications.enqueueMany(tx, recipients.map((user) => ({
           userId: user.id, type: "PERIOD_PHASE_CHANGED", title: "Kỳ đánh giá đã chuyển giai đoạn",
-          body: `Kỳ ${period.name} chuyển sang ${PHASE_LABELS[target]}`,
+          body: `${periodLabel(period.name)} chuyển sang ${PHASE_LABELS[target]}`,
           dedupeKey: `PERIOD_PHASE_CHANGED:${periodId}:${target}`, refType: "EVALUATION_PERIOD", refId: periodId, channels: [],
       })));
       return target === "SUPPLEMENT" ? { ...after, supplementStartAt: new Date(supplementStartAt!), supplementDeadline: new Date(supplementDeadline!) } : after;

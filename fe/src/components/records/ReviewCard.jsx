@@ -345,71 +345,64 @@ export default function ReviewCard({
   // Render chỉ đọc dữ liệu công khai, baseline không chứa key kho tệp và React hiển thị văn bản thuần
   const columns = [
     {
+      title: "Chọn",
+      width: "6%",
+      render: (_, row) => (
+        <Checkbox
+          aria-label={`Chọn để chấm ${row.code}`}
+          checked={chosen.includes(row.criterionId)}
+          disabled={disabled || !permissions.canReview}
+          onChange={(e) => toggle([row.criterionId], e.target.checked)}
+        />
+      ),
+    },
+    {
       title: "Tiêu chí & điểm tối đa",
-      width: "23%",
+      width: "21%",
       render: (_, row) => (
         <Space orientation="vertical" size={12}>
-          <Checkbox
-            aria-label={`Chọn để chấm ${row.code}`}
-            checked={chosen.includes(row.criterionId)}
-            disabled={disabled || !permissions.canReview}
-            onChange={(e) => toggle([row.criterionId], e.target.checked)}
-          >
-            Chọn để chấm
-          </Checkbox>
           {row.groups.length > 0 && <Typography.Text type="secondary">{row.groups.join(" / ")}</Typography.Text>}
           <Typography.Text strong>
             {row.code} · {row.name}
           </Typography.Text>
           <Typography.Text>Tối đa: {row.maxScore} điểm</Typography.Text>
           {row.description && <Typography.Text type="secondary">{row.description}</Typography.Text>}
-          {row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}
+          {row.supplementNote && (
+            <div className="review-framed-block">
+              <Typography.Text strong>Yêu cầu bổ sung</Typography.Text>
+              <div className="review-frame review-frame-text" aria-label={`Yêu cầu bổ sung đã lưu ${row.code}`}>
+                {row.supplementNote}
+              </div>
+            </div>
+          )}
         </Space>
       ),
     },
     {
       title: "Cơ sở tự chấm & minh chứng",
-      width: "27%",
+      width: "26%",
       render: (_, row) =>
         row.children?.length ? null : (
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
-            <Typography.Text strong>Tự chấm: {row.selfScore ?? "Chưa nhập"}</Typography.Text>
-            <div
-              aria-label={`Diễn giải của đơn vị ${row.code}`}
-              style={{
-                background: "#fafafa",
-                border: "1px solid #d9d9d9",
-                borderRadius: 6,
-                padding: "8px 12px",
-                maxHeight: 220,
-                overflowY: "auto",
-                color: "rgba(0, 0, 0, 0.78)",
-              }}
-            >
-              {row.selfNote ? (
-                <NoteContent value={row.selfNote} />
-              ) : (
-                <Typography.Text type="secondary">Chưa có diễn giải</Typography.Text>
-              )}
+            <div className="review-framed-block">
+              <Typography.Text strong>Tự chấm: {row.selfScore ?? "Chưa nhập"}</Typography.Text>
+              <div className="review-frame" aria-label={`Diễn giải của đơn vị ${row.code}`}>
+                {row.selfNote ? (
+                  <NoteContent value={row.selfNote} />
+                ) : (
+                  <Typography.Text type="secondary">Chưa có diễn giải</Typography.Text>
+                )}
+              </div>
             </div>
             {row.supplementBaseline && (
-              <div
-                style={{
-                  background: "#f5f7fa",
-                  border: "1px dashed #cbd5e1",
-                  borderRadius: 6,
-                  padding: "8px 12px",
-                  maxHeight: 180,
-                  overflowY: "auto",
-                }}
-              >
-                <Space orientation="vertical" size={4} style={{ width: "100%" }}>
-                  <Typography.Text type="secondary">
-                    Trước bổ sung: {row.supplementBaseline.content.selfScore ?? "Chưa nhập"} điểm ·{" "}
-                    {row.supplementChanged ? "Đã thay đổi nội dung" : "Chưa thay đổi nội dung"}
-                  </Typography.Text>
+              <div className="review-framed-block">
+                <Typography.Text strong>
+                  Trước bổ sung: {row.supplementBaseline.content.selfScore ?? "Chưa nhập"} điểm ·{" "}
+                  {row.supplementChanged ? "Đã thay đổi nội dung" : "Chưa thay đổi nội dung"}
+                </Typography.Text>
+                <div className="review-frame review-frame-dashed" aria-label={`Diễn giải trước bổ sung ${row.code}`}>
                   <NoteContent value={row.supplementBaseline.content.selfNote || "Chưa có diễn giải"} />
-                </Space>
+                </div>
               </div>
             )}
             <EvidencePanel evaluationId={record.id} row={{ ...row, canEditSelf: false }} disabled={disabled} />
@@ -418,8 +411,7 @@ export default function ReviewCard({
     },
     {
       title: "Điểm Admin chấm",
-      align: "right",
-      width: "19%",
+      width: "18%",
       render: (_, row) =>
         row.children?.length ? null : (
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
@@ -441,17 +433,21 @@ export default function ReviewCard({
                 : "Chưa thẩm định"}
             </Typography.Text>
             {row.supplementBaseline?.review && (
-              <Typography.Text type="secondary">
-                Điểm duyệt trước bổ sung: {row.supplementBaseline.review.adminScore ?? "Chưa duyệt"} ·{" "}
-                {row.supplementBaseline.review.adminComment || "Không có lý do"}
-              </Typography.Text>
+              <div className="review-framed-block">
+                <Typography.Text strong>
+                  Điểm duyệt trước bổ sung: {row.supplementBaseline.review.adminScore ?? "Chưa duyệt"}
+                </Typography.Text>
+                <div className="review-frame review-frame-text" aria-label={`Lý do duyệt trước bổ sung ${row.code}`}>
+                  {row.supplementBaseline.review.adminComment || <Typography.Text type="secondary">Không có lý do</Typography.Text>}
+                </div>
+              </div>
             )}
           </Space>
         ),
     },
     {
       title: "Bình luận / Ý kiến thẩm định",
-      width: "31%",
+      width: "29%",
       render: (_, row) =>
         row.children?.length ? null : (
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
@@ -677,20 +673,20 @@ export default function ReviewCard({
             pagination={false}
             summary={() => (
               <Table.Summary.Row>
-                <Table.Summary.Cell index={0}>
+                <Table.Summary.Cell index={0} colSpan={2}>
                   <strong>Tổng điểm toàn hồ sơ</strong>
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={1}>
+                <Table.Summary.Cell index={2}>
                   <strong>
                     {selfTotal}/{summary.maxTotalScore}
                   </strong>
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={2}>
+                <Table.Summary.Cell index={3}>
                   <strong>
                     {adminTotal}/{summary.maxTotalScore}
                   </strong>
                 </Table.Summary.Cell>
-                <Table.Summary.Cell index={3} />
+                <Table.Summary.Cell index={4} />
               </Table.Summary.Row>
             )}
           />

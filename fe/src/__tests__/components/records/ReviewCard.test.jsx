@@ -187,3 +187,40 @@ it("30 lá: mặc định 10, sửa 5 điểm đã duyệt rồi hoàn nguyên 2
   expect(reviewScores).toHaveBeenCalledWith(snapshot.id,[0,1,2].map(i=>({criterionId:"K"+i,adminScore:44,adminComment:"Căn cứ cũ",expectedUpdatedAt:"2026-12-20T00:00:00.000Z"})));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Lưu tất cả thẩm định"})).toBeDisabled());
 });
+
+it("tách cột chọn checkbox riêng, in đậm nhãn ngoài khung và đóng khung nội dung unit/admin", () => {
+  const snapshot = record();
+  snapshot.criteria = [{
+    ...snapshot.criteria[0],
+    supplementNote: "thêm minh chứng",
+    supplementChanged: true,
+    supplementBaseline: {
+      content: { selfScore: 10, selfNote: "<p>da hoan thanh</p>" },
+      review: { adminScore: 9, adminComment: "tst" },
+    },
+  }];
+  render(<ReviewCard record={snapshot} summary={{ maxTotalScore: 60 }} onReload={vi.fn()} onBusyChange={vi.fn()} onFinalize={vi.fn()} />);
+  const headers = screen.getAllByRole("columnheader").map((el) => el.textContent);
+  expect(headers[0]).toBe("Chọn");
+  const firstRowCells = within(screen.getAllByRole("row")[1]).getAllByRole("cell");
+  expect(within(firstRowCells[0]).getByRole("checkbox", { name: "Chọn để chấm A" })).toBeInTheDocument();
+  expect(within(firstRowCells[1]).queryByRole("checkbox")).toBeNull();
+
+  const beforeLabel = screen.getByText(/Trước bổ sung: 10 điểm/u);
+  const beforeFrame = screen.getByLabelText("Diễn giải trước bổ sung A");
+  expect(beforeLabel.tagName).toBe("STRONG");
+  expect(beforeFrame.contains(beforeLabel)).toBe(false);
+  expect(within(beforeFrame).getByText("da hoan thanh")).toBeInTheDocument();
+
+  const reviewLabel = screen.getByText("Điểm duyệt trước bổ sung: 9");
+  const reviewFrame = screen.getByLabelText("Lý do duyệt trước bổ sung A");
+  expect(reviewLabel.tagName).toBe("STRONG");
+  expect(reviewFrame.contains(reviewLabel)).toBe(false);
+  expect(within(reviewFrame).getByText("tst")).toBeInTheDocument();
+
+  const supplementLabel = within(firstRowCells[1]).getByText("Yêu cầu bổ sung");
+  const supplementFrame = screen.getByLabelText("Yêu cầu bổ sung đã lưu A");
+  expect(supplementLabel.tagName).toBe("STRONG");
+  expect(supplementFrame.contains(supplementLabel)).toBe(false);
+  expect(within(supplementFrame).getByText("thêm minh chứng")).toBeInTheDocument();
+});

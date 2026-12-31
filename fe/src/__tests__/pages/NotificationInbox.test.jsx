@@ -58,3 +58,17 @@ test("hộp thư hiển thị thông báo thật và chặn thao tác ZNS khi t�
   fireEvent.click(screen.getByRole("button", { name: "Đánh dấu đã đọc" }));
   await waitFor(() => expect(service.markNotificationRead).toHaveBeenCalledWith("notification-1"));
 });
+
+test("loại bỏ chữ Kỳ lặp lại trong nội dung thông báo cũ", async () => {
+  service.listNotifications.mockResolvedValue({
+    items: [
+      { id: "n1", title: "Kỳ đánh giá đã chuyển giai đoạn", body: "Kỳ Kỳ kiểm thử 2011 chuyển sang Thẩm định cuối", isRead: false, createdAt: "2026-12-29T06:52:07Z" },
+      { id: "n2", title: "Đã hết hạn bổ sung", body: "Hồ sơ kỳ Kỳ kiểm thử 2011 đã hết thời gian bổ sung", isRead: false, createdAt: "2026-12-29T06:45:37Z" },
+    ],
+    page: 1, pageSize: 10, total: 2,
+  });
+  render(<NotificationInbox />);
+  expect(await screen.findByText("Kỳ kiểm thử 2011 chuyển sang Thẩm định cuối")).toBeInTheDocument();
+  expect(screen.getByText("Hồ sơ Kỳ kiểm thử 2011 đã hết thời gian bổ sung")).toBeInTheDocument();
+  expect(screen.queryByText(/Kỳ Kỳ|kỳ Kỳ/u)).toBeNull();
+});

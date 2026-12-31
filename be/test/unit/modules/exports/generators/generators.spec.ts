@@ -205,3 +205,26 @@ test("quốc hiệu, cơ quan, ngày Việt Nam và bộ serif đóng gói có �
     assert.ok(!pdf.text.includes(text) && !xml.includes(text));
   }
 });
+
+test("XLSX cột Thời điểm nộp hiển thị lần đầu, giờ khóa hệ thống và nộp bổ sung", async () => {
+  const first = new Date("2026-12-29T00:07:43Z");
+  const locked = new Date("2026-12-29T09:00:00Z");
+  const supplement = new Date("2026-12-30T01:00:00Z");
+  const base = { selfTotal: 10, currentTotal: 10, finalScore: 10, finalPercent: 100, finalRating: "GOOD", ratingLabel: "Hoàn thành tốt nhiệm vụ", ratingColor: "#DDEEFF", finalizedAt: supplement };
+  const data: SummaryReportData = {
+    period,
+    rows: [
+      { ...base, unitCode: "DV1", unitName: "Đơn vị tự nộp có bổ sung", evaluationStatus: "FINALIZED", submittedAt: first, autoLockedAt: null, supplementSubmittedAt: supplement },
+      { ...base, unitCode: "DV2", unitName: "Đơn vị hệ thống khóa", evaluationStatus: "FINALIZED", submittedAt: null, autoLockedAt: locked, supplementSubmittedAt: null },
+      { ...base, unitCode: "DV3", unitName: "Đơn vị khóa rồi bổ sung", evaluationStatus: "FINALIZED", submittedAt: null, autoLockedAt: locked, supplementSubmittedAt: supplement },
+      { ...base, unitCode: "DV4", unitName: "Đơn vị đang tự chấm", evaluationStatus: "DRAFT", submittedAt: null, autoLockedAt: null, supplementSubmittedAt: null, finalizedAt: null, finalScore: null, finalPercent: null, finalRating: null, ratingLabel: null },
+    ],
+  };
+  const workbook = await readReportExcel((await new ExcelReportGenerator().generateSummary(data)).buffer);
+  const sheet = workbook.getWorksheet("Tổng hợp")!;
+  assert.match(String(sheet.getCell("J11").value), /^Lần đầu: .*29\/12\/2026\nBổ sung: .*30\/12\/2026$/u);
+  assert.match(String(sheet.getCell("J12").value), /16:00:00 29\/12\/2026/u);
+  assert.match(String(sheet.getCell("J13").value), /^Lần đầu: .*16:00:00 29\/12\/2026\nBổ sung: .*08:00:00 30\/12\/2026$/u);
+  assert.equal(sheet.getCell("J14").value, null);
+  assert.ok((sheet.getRow(11).height ?? 0) > (sheet.getRow(12).height ?? 0));
+});

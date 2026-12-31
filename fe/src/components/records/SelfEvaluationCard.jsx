@@ -273,11 +273,18 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
           {row.evidenceRequirement && (
             <Typography.Text type="secondary">Hướng dẫn minh chứng: {row.evidenceRequirement}</Typography.Text>
           )}
-          {row.supplementNote && <Typography.Text>Yêu cầu bổ sung: {row.supplementNote}</Typography.Text>}
+          {row.supplementNote && (
+            <div className="review-framed-block">
+              <Typography.Text strong>Yêu cầu bổ sung</Typography.Text>
+              <div className="review-frame review-frame-text" aria-label={`Yêu cầu bổ sung ${row.code}`}>
+                {row.supplementNote}
+              </div>
+            </div>
+          )}
         </Space>
       ),
     },
-    { title: "Điểm tối đa", dataIndex: "maxScore", align: "right", width: "10%" },
+    { title: "Điểm tối đa", dataIndex: "maxScore", align: "center", width: "10%" },
     {
       title: "Điểm tự chấm",
       width: "14%",
