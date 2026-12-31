@@ -1,5 +1,6 @@
 import { PAGE_SIZE } from "../../services/pagination";
 import PaginatedTable from "../../components/common/PaginatedTable";
+import { SensitiveInput, SensitiveText } from "../../components/common/SensitiveField";
 import { useEffect, useRef, useState } from "react";
 import { CHANNEL_LABELS, ROLE_LABELS, FIELD_LABELS, UNIT_TYPE_LABELS, DELIVERY_STATUS_LABELS, displayLabel, deliveryDescription, systemMessage } from "../../services/displayLabels";
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, Upload, message } from "antd";
@@ -15,7 +16,7 @@ import { generateAccountRows, fillAccountImportTemplate } from "../../services/a
 function showProvisioningResult(result, title) {
   const emailQueued = result.credentialEmailStatus === "QUEUED";
   const emailMessage = emailQueued
-    ? `Email chứa tên đăng nhập, mật khẩu và liên kết đăng nhập đã được xếp gửi tự động${result.email ? ` đến ${result.email}` : ""}. Xem “Trạng thái gửi” để theo dõi kết quả.`
+    ? <>Email chứa tên đăng nhập, mật khẩu và liên kết đăng nhập đã được xếp gửi tự động{result.email ? <> đến <SensitiveText value={result.email} label="email nhận thông tin đăng nhập" /></> : ""}. Xem “Trạng thái gửi” để theo dõi kết quả.</>
     : result.credentialEmailStatus === "NOT_REQUESTED"
       ? "Tài khoản chưa có email để nhận thông tin đăng nhập. Hãy bổ sung email rồi dùng “Gửi lại email đăng nhập”."
       : result.credentialEmailStatus === "NOT_CONFIGURED"
@@ -404,8 +405,8 @@ export default function AdminUsers() {
       <Form name="admin-user-form" form={form} layout="vertical" onFinish={save}>
         {!editing && <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập." }]}><Input maxLength={64} /></Form.Item>}
         <Form.Item name="fullName" label="Họ và tên" rules={[{ required: true, message: "Vui lòng nhập họ và tên." }]}><Input /></Form.Item>
-        <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}><Input /></Form.Item>
-        <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}><Input /></Form.Item>
+        <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}><SensitiveInput label="email" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
+        <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}><SensitiveInput label="số điện thoại" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
         <Form.Item name="role" label="Vai trò" rules={[{ required: true, message: "Vui lòng chọn vai trò." }]}><Select disabled={Boolean(editing)} options={[{ value: "ADMIN", label: "Quản trị viên" }, { value: "UNIT", label: "Đơn vị tự chấm" }]} /></Form.Item>
         {role === "UNIT" && <Form.Item name="unitId" label="Đơn vị" rules={editing ? [] : [{ required: true, message: "Vui lòng chọn đơn vị." }]}><Select disabled={Boolean(editing)} showSearch filterOption={false} onSearch={loadUnits} options={units.map((unit) => ({ value: unit.id, label: `${unit.code} — ${unit.name}` }))} placeholder="Tìm và chọn đơn vị" /></Form.Item>}
       </Form>
@@ -427,7 +428,7 @@ export default function AdminUsers() {
         {generatedRows.length > 0 && <>
           <Space wrap><strong>{generatedRows.length} tài khoản dự kiến</strong><Button icon={<DownloadOutlined />} loading={downloadLoading} disabled={importConfirming} onClick={downloadBulkPreview}>Tải bản xem trước Excel</Button><span>Bổ sung email thật trong Excel trước khi nhập lại.</span></Space>
           <PaginatedTable size="small" rowKey="rowNumber" dataSource={generatedRows} scroll={{ x: 850 }} columns={[
-            { title: "STT", render: (_, row) => row.rowNumber - 1, width: 60 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", render: (_, row) => row.email || <Tag color="orange">Bổ sung trong Excel</Tag> },
+            { title: "STT", render: (_, row) => row.rowNumber - 1, width: 60 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", render: (_, row) => row.email ? <SensitiveText value={row.email} label="email" /> : <Tag color="orange">Bổ sung trong Excel</Tag> },
           ]} />
         </>}
         <Space wrap><Button onClick={downloadImportTemplate} disabled={importConfirming}>Tải tệp mẫu</Button><span>Nhập lại tệp đã chỉnh sửa: XLSX tối đa 5 MiB và 100 dòng.</span></Space>
@@ -439,7 +440,7 @@ export default function AdminUsers() {
           <div>{`Phiên xem trước đến ${new Date(importPreview.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}: ${importPreview.totalRows} dòng, ${importPreview.validRows} hợp lệ, ${importPreview.invalidRows} có lỗi`}</div>
           {!!importPreview.invalidRows && <label><input type="checkbox" checked={onlyErrors} onChange={e=>setOnlyErrors(e.target.checked)} /> Chỉ dòng lỗi</label>}
           <PaginatedTable size="small" key={importPreview.importId+String(onlyErrors)} rowKey="rowNumber" dataSource={importPreview.invalidRows && onlyErrors ? importPreview.rows.filter(row=>row.errors.length) : importPreview.rows} scroll={{ x: 900 }} columns={[
-            { title: "Dòng", dataIndex: "rowNumber", width: 70 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", dataIndex: "email" }, { title: "Điện thoại", dataIndex: "phone" },
+            { title: "Dòng", dataIndex: "rowNumber", width: 70 }, { title: "Mã đơn vị", dataIndex: "unitCode" }, { title: "Tên đơn vị", dataIndex: "unitName" }, { title: "Tên đăng nhập", dataIndex: "username" }, { title: "Họ và tên", dataIndex: "fullName" }, { title: "Email", dataIndex: "email", render: (value) => <SensitiveText value={value} label="email" /> }, { title: "Điện thoại", dataIndex: "phone", render: (value) => <SensitiveText value={value} label="số điện thoại" /> },
             { title: "Lỗi", key: "errors", render: (_, row) => row.errors.map((item, index) => <div key={`${item.code}-${index}`}><Tag color="red">Cần sửa</Tag>{displayLabel(FIELD_LABELS, item.field, "Dữ liệu dòng")}: {systemMessage(item.message, "Dữ liệu không hợp lệ, vui lòng kiểm tra lại")}</div>) },
           ]} />
         </>}

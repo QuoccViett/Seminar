@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar, Badge, Breadcrumb, Button, Dropdown, Layout, Menu, Space, Typography } from "antd";
 import { BellOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, UserOutlined } from "@ant-design/icons";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -20,6 +20,16 @@ export default function UnitLayout() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+
+  /** Đưa vùng nội dung về đầu trang khi chuyển sang chức năng khác để không giữ vị trí cuộn của trang trước. */
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (content) {
+      content.scrollTo?.({ top: 0, left: 0, behavior: "instant" });
+      content.scrollTop = 0;
+      content.scrollLeft = 0;
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     let active = true;

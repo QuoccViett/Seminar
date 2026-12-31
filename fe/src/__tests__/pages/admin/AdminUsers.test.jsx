@@ -113,12 +113,15 @@ test("tạo bản xem trước theo số lượng giữ email trống và không
   expect(userService.confirmImport).not.toHaveBeenCalled();
 });
 
-test("đặt lại mật khẩu chỉ hiển thị trạng thái gửi, không lộ mật khẩu hoặc hash từ phản hồi", async () => {
+test("đặt lại mật khẩu chỉ hiển thị trạng thái gửi, che email mặc định và không lộ mật khẩu hoặc hash từ phản hồi", async () => {
   userService.resetPassword.mockResolvedValue({ username: "tai-khoan", email: "nguoinhan@example.com", credentialEmailStatus: "QUEUED", temporaryPassword: "legacy-secret", passwordHash: "$2b$legacy-hash" });
   render(<AdminUsers />);
   fireEvent.click(await screen.findByRole("button", { name: /Đặt lại mật khẩu$/u }));
   fireEvent.click(await screen.findByRole("button", { name: "Đặt lại", exact: true }));
-  expect(await screen.findByText(/đã được xếp gửi tự động đến nguoinhan@example.com/u)).toBeInTheDocument();
+  expect(await screen.findByText(/đã được xếp gửi tự động/u)).toBeInTheDocument();
+  expect(screen.queryByText("nguoinhan@example.com")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hiện email nhận thông tin đăng nhập" }));
+  expect(screen.getByText("nguoinhan@example.com")).toBeInTheDocument();
   expect(screen.getAllByText("Đã đặt lại mật khẩu", { exact: true }).length).toBeGreaterThan(0);
   expect(screen.queryByDisplayValue("legacy-secret")).toBeNull();
   expect(screen.queryByText(/legacy-secret|legacy-hash/u)).toBeNull();
