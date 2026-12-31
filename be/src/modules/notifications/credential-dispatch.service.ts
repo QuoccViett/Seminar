@@ -229,7 +229,7 @@ export class CredentialDispatchService implements OnModuleInit, OnModuleDestroy 
         await this.finish(tx, claim, delivery.attemptCount, { kind: "skip", reasonCode: "CREDENTIAL_CHANGED", message: "Địa chỉ email nhận thông tin đăng nhập đã thay đổi." }); return;
       }
       const loginUrl = new URL("/login", payload.invitationUrl).href;
-      const body = `Tên đăng nhập: ${payload.username}\nMật khẩu tạm: ${payload.password}\nĐăng nhập: ${loginUrl}\nBạn phải đổi mật khẩu khi đăng nhập lần đầu.${delivery.channel === "EMAIL" && this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? `\nĐăng ký thiết bị nhận thông báo: ${payload.invitationUrl}` : ""}`;
+      const body = `Tên đăng nhập: ${payload.username}\nMật khẩu tạm: ${payload.password}\nĐăng nhập: ${loginUrl}\nKhi đăng nhập lần đầu, bạn cần đổi mật khẩu, liên kết định danh VNeID cá nhân và bật xác thực hai bước. Từ lần đăng nhập thứ 2 trở đi có thể đăng nhập bằng VNeID và xác thực hai bước.${delivery.channel === "EMAIL" && this.config.get<boolean>("WEB_PUSH_ENABLED") === true ? `\nĐăng ký thiết bị nhận thông báo: ${payload.invitationUrl}` : ""}`;
       return { delivery, dispatch, body, email: payload.email };
     }, { timeout: 10_000 });
     if (!prepared) return;

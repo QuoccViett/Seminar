@@ -18,7 +18,7 @@ apiClient.interceptors.request.use((config) => {
     for (const key of Object.keys(config.headers ?? {})) if (key.toLowerCase() === "authorization") delete config.headers[key];
     return config;
   }
-  if (/^\/auth\/(login(?:\/(?:start|verify|cancel))?|refresh|logout|change-password)$/.test(config.url ?? "")) {
+  if (/^\/auth\/(login(?:\/(?:start|verify|cancel))?|vneid\/mock-login|refresh|logout|change-password)$/.test(config.url ?? "")) {
     config.withCredentials = true;
     config.headers["X-Browser-Session"] = "1";
   }
@@ -94,12 +94,15 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 403 && error.response?.data?.code === "MFA_ENROLLMENT_REQUIRED") {
       window.dispatchEvent(new CustomEvent("auth:mfa-required"));
     }
+    if (error.response?.status === 403 && error.response?.data?.code === "VNEID_LINK_REQUIRED") {
+      window.dispatchEvent(new CustomEvent("auth:vneid-required"));
+    }
     if (configPublic(error.config) === false && error.response?.status === 403 && error.response?.data?.code === "PASSWORD_CHANGE_REQUIRED") {
       window.dispatchEvent(new CustomEvent("auth:password-required"));
     }
     const config = error.config;
     const url = config?.url ?? "";
-    const publicAuth = configPublic(config) || url.includes("/auth/login") || url.includes("/auth/refresh") || url.includes("/auth/logout");
+    const publicAuth = configPublic(config) || url.includes("/auth/login") || url.includes("/auth/vneid/") || url.includes("/auth/refresh") || url.includes("/auth/logout");
     // Sai OTP hoặc mật khẩu xác nhận là lỗi của thao tác, phiên đăng nhập vẫn còn hiệu lực.
     // Lỗi guard (token hết hạn, phiên bị thay thế, thiếu chứng minh MFA) vẫn qua nhánh làm mới bên dưới.
     if (error.response?.status === 401 && /^\/auth\/mfa\/(setup|enable|replace|disable)$/.test(url)

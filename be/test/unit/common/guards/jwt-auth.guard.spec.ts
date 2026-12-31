@@ -5,6 +5,7 @@ import { JwtAuthGuard, RolesGuard } from "../../../../src/common/guards/jwt-auth
 import { RuntimeCache } from "../../../../src/common/services/runtime-cache.service.js";
 import { ConfigService } from "@nestjs/config";
 import { RequireFreshUser } from "../../../../src/common/decorators/require-fresh-user.decorator.js";
+import { VneidProvider } from "../../../../src/modules/auth/vneid.provider.js";
 
 test("cache dùng cho cả GET/POST, hook thu hồi quyền ngay và auth/me luôn đọc DB", async () => {
   let reads = 0; let active = true;
@@ -207,4 +208,23 @@ test("guard từ chối JWT thiếu sid và phiên đã bị thay thế trước
   const replaced = new JwtAuthGuard({ verifyAsync: async () => ({ sub: "user", sid: "old", ver: 0, tokenUse: "access", exp: 9999999999 }) } as never, prisma as never, undefined, { check: async () => { throw new UnauthorizedException({ code: "SESSION_REPLACED" }); } } as never);
   await assert.rejects(replaced.canActivate(request), (error: unknown) => ((error as UnauthorizedException).getResponse() as { code: string }).code === "SESSION_REPLACED");
   assert.equal(reads, 0);
+});
+
+test("JWT guard chặn nghiệp vụ với 403 VNEID_LINK_REQUIRED khi vai trò bắt buộc chưa liên kết VNeID và mở cho route liên kết", async () => {
+  const vneid = new VneidProvider(new ConfigService({ VNEID_MODE: "mock", VNEID_REQUIRED_ROLES: "ADMIN,UNIT" }));
+  const guard = new JwtAuthGuard(
+    { verifyAsync: async () => ({ sub: "user-id", tokenUse: "access", sid: "sid-test", ver: 0, exp: 9999999999 }) } as never,
+    { user: { findUnique: async () => ({ id: "user-id", role: "UNIT", unitId: "unit-id", isActive: true, credentialVersion: 0, mustChangePassword: false, vneidSubject: null, unit: { isActive: true } }) } } as never,
+    undefined,
+    undefined,
+    undefined,
+    vneid,
+  );
+  await assert.rejects(
+    guard.canActivate(createContext({ headers: { authorization: "Bearer valid" } })),
+    (error: unknown) => error instanceof ForbiddenException && ((error.getResponse() as { code: string }).code === "VNEID_LINK_REQUIRED"),
+  );
+  const linkHandler = () => {};
+  Reflect.defineMetadata("auth:allow-vneid-link", true, linkHandler);
+  assert.equal(await guard.canActivate(createContext({ headers: { authorization: "Bearer valid" } }, linkHandler)), true);
 });

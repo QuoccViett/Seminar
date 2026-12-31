@@ -23,12 +23,13 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-// Trạm 2: Bắt buộc đổi mật khẩu (Dùng cho tài khoản lần đầu)
+// Trạm 2: Bắt buộc hoàn tất kích hoạt lần đầu (Đổi mật khẩu -> Liên kết VNeID -> Xác thực 2 bước)
 export function RequirePasswordChanged() {
   const { user } = useAuth();
   if (user?.mustChangePassword) {
     return <Navigate to="/change-password" replace />;
   }
+  if (user?.vneidLinkRequired) return <Navigate to="/vneid-link" replace />;
   if (user?.mfaEnrollmentRequired) return <Navigate to="/security" replace />;
   return <Outlet />;
 }

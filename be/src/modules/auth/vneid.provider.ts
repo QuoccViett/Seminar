@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 export type VneidMode = "mock" | "disabled";
@@ -40,6 +40,39 @@ export class VneidProvider {
 
   isEnabled(): boolean {
     return this.mode === "mock";
+  }
+
+  /** Vai trò phải hoàn tất liên kết VNeID cá nhân trong lần đăng nhập đầu tiên. */
+  isRequiredForRole(role: string): boolean {
+    if (!this.isEnabled()) return false;
+    return String(this.config?.get("VNEID_REQUIRED_ROLES") ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .includes(role);
+  }
+
+  status(user: { role: string; vneidSubject?: string | null }) {
+    const enabled = this.isEnabled();
+    const linked = Boolean(user.vneidSubject);
+    const required = this.isRequiredForRole(user.role);
+    return {
+      vneidAvailable: enabled,
+      vneidLinked: linked,
+      vneidRequired: required,
+      vneidLinkRequired: required && !linked,
+    };
+  }
+
+  assertAuthorized(user: { role: string; vneidSubject?: string | null }, allowLink: boolean): void {
+    if (!allowLink && this.isRequiredForRole(user.role) && !user.vneidSubject) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: "VNEID_LINK_REQUIRED",
+        message: "Bạn cần liên kết tài khoản định danh điện tử VNeID cá nhân trước khi tiếp tục sử dụng hệ thống.",
+        details: [],
+      });
+    }
   }
 
   listDemoIdentities(): VneidCitizenProfile[] {

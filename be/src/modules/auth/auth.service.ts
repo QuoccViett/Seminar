@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -54,7 +54,13 @@ function requireRefreshToken(body: { refreshToken?: unknown } | null | undefined
 export class AuthService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(JwtService) private readonly jwtService: JwtService, @Optional() @Inject(ConfigService) private readonly config?: ConfigService, @Optional() @Inject(AuditService) private readonly audit?: AuditService, @Optional() @Inject(CredentialDispatchService) private readonly credentials?: CredentialDispatchService, @Inject(SessionService) private readonly sessions?: SessionService, @Optional() @Inject(RuntimeCache) private readonly cache?: RuntimeCache, @Optional() @Inject(MfaService) private readonly mfa?: MfaService, @Optional() @Inject(LoginChallengeService) private readonly challenges?: LoginChallengeService, @Optional() @Inject(VneidProvider) private readonly vneid?: VneidProvider) {}
 
-  private async safeUser(user: SafeUser) { return { ...toSafeUser(user), ...(this.mfa ? await this.mfa.status(user) : {}) }; }
+  private async safeUser(user: SafeUser) {
+    return {
+      ...toSafeUser(user),
+      ...(this.mfa ? await this.mfa.status(user) : {}),
+      ...(this.vneid ? this.vneid.status(user) : {}),
+    };
+  }
 
   /** Chỉ tài khoản đang hoạt động, có vai trò và đơn vị nhất quán mới được cấp phiên */
   private isUsable(user: { role: string; unitId: string | null; isActive: boolean; unit?: { isActive: boolean } | null }): boolean {
@@ -106,7 +112,7 @@ export class AuthService {
     if (typeof body?.username !== "string" || body.username.trim().length < 3 || body.username.trim().length > 64) throw validationError("username", "Tên đăng nhập phải có từ 3 đến 64 ký tự.");
     if (typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) throw validationError("password", "Mật khẩu phải có từ 1 đến 128 ký tự.");
     if (body.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
-    const user = await this.prisma.user.findUnique({ where: { username: body.username.trim() }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, unit: { select: { isActive: true } } } });
+    const user = await this.prisma.user.findUnique({ where: { username: body.username.trim() }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { isActive: true } } } });
     const matches = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     if (!user || !matches || !this.isUsable(user)) {
       await this.audit?.record({ actorId: user?.id ?? null, action: "LOGIN_FAILED", entity: "User", entityId: user?.id ?? "unknown", ip });
@@ -134,9 +140,13 @@ export class AuthService {
     if (!this.challenges || !this.mfa) throw invalidLoginChallenge();
     if (body?.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
     const challenge = await this.challenges.attempt(body?.challengeToken);
-    const user = await this.prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, unit: { select: { isActive: true } } } });
+    const user = await this.prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { isActive: true } } } });
     if (!user || !this.isUsable(user) || user.credentialVersion !== challenge.credentialVersion) { await this.challenges.cancel(body?.challengeToken); throw invalidLoginChallenge(); }
-    return this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim), true);
+    const pair = await this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim), true);
+    if (challenge.loginMethod === "VNEID") {
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_VNEID_SUCCESS", entity: "User", entityId: user.id, after: { vneidSubject: user.vneidSubject, vneidLevel: user.vneidLevel, mfaVerified: true }, ip });
+    }
+    return pair;
   }
 
   cancelLoginMfa(body: { challengeToken?: unknown }) {
@@ -152,28 +162,41 @@ export class AuthService {
     const identities = this.vneid.listDemoIdentities();
     const linkedUsers = await this.prisma.user.findMany({
       where: { vneidSubject: { in: identities.map((item) => item.subject) } },
-      select: { id: true, username: true, fullName: true, role: true, isActive: true, vneidSubject: true, unit: { select: { id: true, code: true, name: true, isActive: true } } },
+      select: {
+        id: true, username: true, fullName: true, role: true, isActive: true, mustChangePassword: true, vneidSubject: true,
+        unit: { select: { id: true, code: true, name: true, isActive: true } },
+        mfa: { select: { enabledAt: true } },
+      },
     });
+    const mfaEnabled = this.config?.get<boolean>("MFA_ENABLED") !== false;
+    const mfaRequiredRoles = new Set(String(this.config?.get("MFA_REQUIRED_ROLES") ?? "").split(",").map((item) => item.trim()).filter(Boolean));
     const bySubject = new Map(linkedUsers.map((user) => [user.vneidSubject!, user]));
     return {
       enabled: true,
       mode,
       demoAccounts: identities.map((item) => {
         const account = bySubject.get(item.subject);
+        const linkedActive = account ? account.isActive && (account.role === "ADMIN" || Boolean(account.unit?.isActive)) : false;
+        const linkedMfaEnabled = Boolean(account?.mfa?.enabledAt);
+        const mfaEnrollmentPending = Boolean(account && mfaEnabled && mfaRequiredRoles.has(account.role) && !linkedMfaEnabled);
+        const linkedMustOnboard = Boolean(account && linkedActive && (account.mustChangePassword || mfaEnrollmentPending));
         return {
           ...item,
           linked: Boolean(account),
           linkedUserId: account?.id ?? null,
           linkedUsername: account?.username ?? null,
           linkedRole: account?.role ?? null,
-          linkedActive: account ? account.isActive && (account.role === "ADMIN" || Boolean(account.unit?.isActive)) : false,
+          linkedActive,
+          linkedMfaEnabled,
+          linkedMustOnboard,
+          linkedReady: Boolean(account && linkedActive && !linkedMustOnboard),
           linkedUnitName: account?.unit?.name ?? null,
         };
       }),
     };
   }
 
-  /** Đăng nhập mô phỏng bằng 1 trong 10 tài khoản VNeID mẫu đã liên kết vào tài khoản đang hoạt động. */
+  /** Đăng nhập mô phỏng bằng 1 trong 10 tài khoản VNeID mẫu đã liên kết vào tài khoản đã hoàn tất kích hoạt lần đầu. */
   async vneidMockLogin(body: { subject?: unknown; force?: unknown } | null | undefined, ip?: string) {
     if (!this.vneid?.isEnabled()) {
       throw new BadRequestException({ statusCode: 400, code: "VNEID_DISABLED", message: "Cổng đăng nhập VNeID mô phỏng hiện đang tắt.", details: [] });
@@ -199,7 +222,7 @@ export class AuthService {
     });
     if (!user) {
       await this.audit?.record({ actorId: null, action: "LOGIN_FAILED", entity: "User", entityId: profile.subject, ip });
-      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_NOT_LINKED", message: "Tài khoản VNeID này chưa được liên kết với tài khoản nào trong hệ thống.", details: [] });
+      throw new UnauthorizedException({ statusCode: 401, code: "VNEID_NOT_LINKED", message: "Tài khoản VNeID này chưa được liên kết. Lần đăng nhập đầu tiên, hãy dùng tên đăng nhập và mật khẩu đã cấp qua email để kích hoạt và liên kết VNeID.", details: [] });
     }
     if (!user.isActive) {
       await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
@@ -209,13 +232,24 @@ export class AuthService {
       await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
       throw new UnauthorizedException({ statusCode: 401, code: "VNEID_UNIT_LOCKED", message: "Đơn vị của tài khoản này đang bị khóa.", details: [] });
     }
+    if (user.mustChangePassword) {
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
+      throw new ForbiddenException({ statusCode: 403, code: "VNEID_FIRST_LOGIN_REQUIRED", message: "Lần đăng nhập đầu tiên cần dùng tên đăng nhập và mật khẩu đã cấp qua email để đổi mật khẩu, liên kết VNeID và bật xác thực hai bước.", details: [] });
+    }
+    if (this.mfa) {
+      const mfaStatus = await this.mfa.status(user);
+      if (mfaStatus.mfaAvailable && mfaStatus.mfaEnrollmentRequired) {
+        await this.audit?.record({ actorId: user.id, action: "LOGIN_FAILED", entity: "User", entityId: user.id, ip });
+        throw new ForbiddenException({ statusCode: 403, code: "VNEID_MFA_REQUIRED", message: "Tài khoản chưa hoàn tất bật xác thực hai bước (2FA). Hãy đăng nhập bằng tên đăng nhập và mật khẩu để hoàn tất thiết lập 2FA trước khi đăng nhập bằng VNeID.", details: [] });
+      }
+    }
     try {
       const pair = await this.completeLogin(user, undefined, body.force === true, ip, undefined, true);
-      await this.audit?.record({ actorId: user.id, action: "LOGIN_VNEID_SUCCESS", entity: "User", entityId: user.id, after: { vneidSubject: profile.subject, vneidLevel: profile.level }, ip });
+      await this.audit?.record({ actorId: user.id, action: "LOGIN_VNEID_SUCCESS", entity: "User", entityId: user.id, after: { vneidSubject: profile.subject, vneidLevel: profile.level, mfaVerified: false }, ip });
       return pair;
     } catch (error) {
       if (error instanceof UnauthorizedException && (error.getResponse() as { code?: string }).code === "MFA_REQUIRED" && this.challenges) {
-        return this.challenges.issue(user);
+        return this.challenges.issue(user, "VNEID");
       }
       throw error;
     }
@@ -324,7 +358,7 @@ export class AuthService {
     const password = body.newPassword;
     if (Buffer.byteLength(password, "utf8") > 72) throw validationError("newPassword", "Mật khẩu mới không được quá 72 byte UTF-8.");
     if (!/\p{L}/u.test(password) || !/[0-9]/u.test(password)) throw validationError("newPassword", "Mật khẩu mới phải có chữ và số.");
-    const user = await this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true } });
     if (!user || !user.isActive) throw invalidCredentials();
     if (!await bcrypt.compare(body.currentPassword, user.passwordHash)) throw validationError("currentPassword", "Mật khẩu hiện tại không chính xác.");
     if (password.toLocaleLowerCase() === user.username.toLocaleLowerCase() || COMMON_PASSWORDS.has(password.toLocaleLowerCase()) || password === (this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456") || await bcrypt.compare(password, user.passwordHash)) throw validationError("newPassword", "Mật khẩu mới phải khác tên đăng nhập, mật khẩu cũ và mật khẩu phổ biến.");

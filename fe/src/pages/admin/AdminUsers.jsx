@@ -28,7 +28,7 @@ function showProvisioningResult(result, title) {
     content: <Space orientation="vertical">
       {result.username && <span>Tên đăng nhập: <strong>{result.username}</strong></span>}
       <Alert type={emailQueued ? "info" : "warning"} title={emailMessage} showIcon />
-      <span>Người dùng phải đổi mật khẩu khi đăng nhập. Email được gửi nền, không cần xác nhận email trước.</span>
+      <span>Lần đăng nhập đầu tiên, người dùng đăng nhập bằng tên đăng nhập và mật khẩu tạm để đổi mật khẩu, liên kết định danh VNeID cá nhân và bật xác thực hai bước; từ lần thứ 2 trở đi có thể đăng nhập trực tiếp bằng VNeID + 2FA.</span>
     </Space>,
     okText: "Đóng",
   });

@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import { SensitiveText } from "../../components/common/SensitiveField";
+import OnboardingSteps from "../../components/auth/OnboardingSteps";
 import styles from "./ChangePasswordPage.module.css";
 import securityStyles from "./SecurityPage.module.css";
 
@@ -17,6 +18,7 @@ export default function SecurityPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />;
+  if (user?.vneidLinkRequired) return <Navigate to="/vneid-link" replace />;
   if (user?.mfaAvailable === false) return <main className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
     <Typography.Title level={1} style={{fontSize:26}} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
     <Alert type="info" showIcon title="Xác thực hai bước đang tạm tắt" description="Bạn có thể đăng nhập bằng tên đăng nhập và mật khẩu." />
@@ -32,12 +34,33 @@ export default function SecurityPage() {
   const enabled = user?.mfaEnabled && !codes && !setup;
   return <main className={styles.container}><Card className={`${styles.card} ${securityStyles.card}`}>
     <Typography.Title level={1} style={{fontSize:26}} className={securityStyles.title}>Xác thực hai bước</Typography.Title>
+    <OnboardingSteps user={user} currentStep="mfa" />
     {error && <Alert type="error" showIcon title={error} className={securityStyles.error} />}
     {codes ? <Space className={securityStyles.steps} orientation="vertical" style={{ width: "100%" }}>
-      <Alert type="success" showIcon title="Đã bật xác thực hai bước" description="Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này." />
+      <Alert
+        type="success"
+        showIcon
+        title="Đã bật xác thực hai bước"
+        description={user?.vneidSubject
+          ? "Lưu riêng các mã khôi phục dưới đây. Bạn đã hoàn tất đổi mật khẩu, liên kết VNeID và bật 2FA — từ lần đăng nhập sau chỉ cần bấm 'Đăng nhập bằng VNeID' và nhập mã 2FA, không cần nhập tên đăng nhập hay mật khẩu."
+          : "Lưu riêng các mã dưới đây. Mỗi mã chỉ dùng một lần khi mất thiết bị xác thực; các mã chỉ hiển thị ở bước này."}
+      />
       <pre role="region" tabIndex={0} aria-label="Mã khôi phục" className={securityStyles.recoveryCodes}>{codes.join("\n")}</pre>
       <Checkbox checked={saved} onChange={event => setSaved(event.target.checked)}>Tôi đã lưu mã khôi phục ở nơi an toàn</Checkbox>
-      <Button type="primary" disabled={!saved} onClick={() => { setCodes(null); setSetup(null); logout(); }}>Đăng nhập lại</Button>
+      <Button
+        type="primary"
+        disabled={!saved}
+        onClick={() => {
+          const notice = user?.vneidSubject
+            ? "Đã hoàn tất đổi mật khẩu, liên kết VNeID và bật 2FA. Từ bây giờ hãy bấm 'Đăng nhập bằng VNeID' và nhập mã 2FA."
+            : undefined;
+          setCodes(null);
+          setSetup(null);
+          logout(notice);
+        }}
+      >
+        {user?.vneidSubject ? "Hoàn tất & đăng nhập bằng VNeID + 2FA" : "Đăng nhập lại"}
+      </Button>
     </Space> : enabled ? <Space className={securityStyles.steps} orientation="vertical">
       <Alert type="success" title="Tài khoản đã bật xác thực hai bước" />
       <Typography.Paragraph>Giữ ứng dụng xác thực và các mã khôi phục ở nơi riêng tư. Chính sách quản trị có thể yêu cầu luôn bật tính năng này.</Typography.Paragraph>

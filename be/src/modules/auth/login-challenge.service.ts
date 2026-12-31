@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Redis } from "ioredis";
 import { REDIS } from "../../common/redis/redis.module.js";
 
-type Challenge = { userId: string; credentialVersion: number; attempts: number; expiresAt: number };
+type Challenge = { userId: string; credentialVersion: number; attempts: number; expiresAt: number; loginMethod?: "PASSWORD" | "VNEID" };
 const TTL_SECONDS = 300;
 const MAX_ATTEMPTS = 10;
 const ATTEMPT = `local value=redis.call('GET',KEYS[1])
@@ -40,10 +40,10 @@ export class LoginChallengeService {
     if (this.entries.size >= 5000) this.entries.delete(this.entries.keys().next().value!);
   }
 
-  async issue(user: { id: string; credentialVersion: number }) {
+  async issue(user: { id: string; credentialVersion: number }, loginMethod: "PASSWORD" | "VNEID" = "PASSWORD") {
     const challengeToken = randomBytes(32).toString("base64url");
     const key = this.key(challengeToken);
-    const value: Challenge = { userId: user.id, credentialVersion: user.credentialVersion, attempts: 0, expiresAt: Date.now() + TTL_SECONDS * 1000 };
+    const value: Challenge = { userId: user.id, credentialVersion: user.credentialVersion, attempts: 0, expiresAt: Date.now() + TTL_SECONDS * 1000, loginMethod };
     await this.available(async () => {
       if (this.redis) { await this.redis.set(key, JSON.stringify(value), "EX", TTL_SECONDS); return; }
       this.trim();

@@ -10,6 +10,7 @@ import StatusPage from "../pages/StatusPage";
 // Guard được dựng trước trang nghiệp vụ, tải module không đồng nghĩa có quyền truy vấn dữ liệu
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const ChangePasswordPage = lazy(() => import("../pages/auth/ChangePasswordPage"));
+const VneidLinkPage = lazy(() => import("../pages/auth/VneidLinkPage"));
 const SecurityPage = lazy(() => import("../pages/auth/SecurityPage"));
 const AdminDashboard = lazy(() => import("../pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("../pages/admin/AdminUsers"));
@@ -38,8 +39,9 @@ export default function AppRoutes() {
       {/* Đã đăng nhập mới được vào */}
       <Route element={<RequireAuth />}>
         
-        {/* Bị ép đổi mật khẩu thì chỉ hiện trang này */}
+        {/* Bị ép đổi mật khẩu / liên kết VNeID / bật 2FA lần đầu thì đi qua các trang này */}
         <Route path="/change-password" element={<ChangePasswordPage />} />
+        <Route path="/vneid-link" element={<VneidLinkPage />} />
         <Route path="/security" element={<SecurityPage />} />
 
         {/* Đã đổi mật khẩu rồi mới được vào các trang dưới */}

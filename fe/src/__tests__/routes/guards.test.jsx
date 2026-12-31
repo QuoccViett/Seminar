@@ -19,6 +19,13 @@ test("ADMIN chưa đăng ký MFA bị chặn trước khi vào nghiệp vụ", a
   expect(screen.queryByText("Nội dung quản trị")).toBeNull();
 });
 
+test("tài khoản chưa liên kết VNeID bắt buộc chuyển sang bước liên kết VNeID trước khi vào nghiệp vụ", async () => {
+  auth.user = { role: "UNIT", mustChangePassword: false, vneidLinkRequired: true, mfaEnrollmentRequired: true };
+  render(<MemoryRouter initialEntries={["/unit/dashboard"]}><Routes><Route element={<RequireAuth />}><Route path="/vneid-link" element={<span>Cần liên kết VNeID</span>} /><Route path="/security" element={<span>Cần thiết lập 2FA</span>} /><Route element={<RequirePasswordChanged />}><Route path="/unit/dashboard" element={<span>Nội dung đơn vị</span>} /></Route></Route></Routes></MemoryRouter>);
+  expect(await screen.findByText("Cần liên kết VNeID")).toBeInTheDocument();
+  expect(screen.queryByText("Nội dung đơn vị")).toBeNull();
+});
+
 /** Mở trực tiếp trang ADMIN bằng UNIT phải dừng trước nội dung và mọi request của trang */
 test("direct URL sai vai trò chuyển 403", async () => {
   auth.user = { role: "UNIT", mustChangePassword: false };
