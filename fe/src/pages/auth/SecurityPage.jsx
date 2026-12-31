@@ -3,6 +3,7 @@ import { Alert, Button, Card, Checkbox, Form, Input, QRCode, Space, Typography }
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
+import { SensitiveText } from "../../components/common/SensitiveField";
 import styles from "./ChangePasswordPage.module.css";
 import securityStyles from "./SecurityPage.module.css";
 
@@ -59,7 +60,7 @@ export default function SecurityPage() {
       </Form> : <>
         <div className={securityStyles.qrCode} role="img" aria-label="Mã QR thiết lập xác thực hai bước"><QRCode aria-hidden="true" value={setup.otpauthUrl} size={200} type="svg" /></div>
         <Typography.Paragraph>Quét mã bằng ứng dụng xác thực hoặc nhập khóa thiết lập:</Typography.Paragraph>
-        <Typography.Text code style={{ overflowWrap: "anywhere" }}>{setup.secret}</Typography.Text>
+        <SensitiveText value={setup.secret} label="khóa thiết lập" code />
         <Form name="mfa-enable" layout="vertical" onFinish={values => perform(async () => { const result = await authService.mfaEnable(values.otp); setSetup(null); setCodes(result.recoveryCodes); })}>
           <Form.Item name="otp" label="Mã sáu chữ số trong ứng dụng" rules={[{ required: true }, { pattern: /^\d{6}$/, message: "Nhập đúng sáu chữ số." }]}><Input autoComplete="one-time-code" inputMode="numeric" maxLength={6} /></Form.Item>
           <Button htmlType="submit" type="primary" loading={busy}>Xác nhận bật</Button>

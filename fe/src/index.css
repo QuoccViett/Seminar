@@ -85,6 +85,10 @@ html, body, #root {
 /* Nội dung do đơn vị hoặc Admin nhập luôn nằm trong khung riêng, nhãn in đậm nằm ngoài khung. */
 .review-framed-block { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 .review-frame { width: 100%; background: #fafafa; border: 1px solid #d9d9d9; border-radius: 6px; padding: 8px 12px; max-height: 220px; overflow-y: auto; color: rgba(0, 0, 0, 0.78); overflow-wrap: anywhere; }
+.sensitive-field { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; vertical-align: middle; }
+.sensitive-field-value { overflow-wrap: anywhere; }
+.sensitive-toggle.ant-btn { min-height: 28px; min-width: 28px; padding: 0 4px; color: var(--app-muted); flex-shrink: 0; }
+.sensitive-toggle.ant-btn:hover { color: var(--app-primary); }
 .review-frame-text { white-space: pre-wrap; }
 .review-frame-dashed { background: #f5f7fa; border: 1px dashed #cbd5e1; max-height: 180px; }
 .review-action-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; width: 100%; }

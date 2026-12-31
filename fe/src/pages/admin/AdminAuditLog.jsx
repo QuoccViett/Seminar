@@ -1,5 +1,6 @@
 import { PAGE_SIZE } from "../../services/pagination";
 import PaginatedTable from "../../components/common/PaginatedTable";
+import { SensitiveText } from "../../components/common/SensitiveField";
 import styles from "./AdminAuditLog.module.css";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, ConfigProvider, Descriptions, Empty, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
@@ -81,6 +82,7 @@ function fieldLabel(key) {
 }
 
 const ENUM_FIELDS = new Set(["role", "phase", "status", "fromStatus", "toStatus", "rating", "finalRating", "type", "kind", "round", "channel", "channels", "queuedChannels", "errorCode", "reasonCode", "deliveryStatus", "refType", "unitType", "format", "reportType", "action", "entity", "criteriaMode"]);
+const SENSITIVE_FIELDS = new Set(["email", "phone", "ip", "zaloPhone"]);
 
 function displayValue(value, field) {
   if (value === null || value === undefined || value === "") return <Typography.Text type="secondary">Không có</Typography.Text>;
@@ -96,6 +98,7 @@ function displayValue(value, field) {
       return new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     }
     if (ENUM_FIELDS.has(field)) return Object.hasOwn(VALUE_LABELS, value) ? VALUE_LABELS[value] : Object.hasOwn(ENTITY_LABELS, value) ? ENTITY_LABELS[value] : "Chưa xác định";
+    if (SENSITIVE_FIELDS.has(field)) return <SensitiveText value={value} label={fieldLabel(field).toLowerCase()} />;
     if (field === "lastError") return systemMessage(value, "Cần kiểm tra lại thao tác");
     return value;
   }
@@ -191,7 +194,7 @@ export default function AdminAuditLog() {
     {error && <Alert type="error" title={error} showIcon />}
     <PaginatedTable rowKey="id" loading={loading} dataSource={rows.items} locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }} columns={[
       { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
-      { title: "Người thực hiện", dataIndex: "actorName" }, { title: "Hành động", dataIndex: "action", render: actionLabel }, { title: "Loại đối tượng", dataIndex: "entity", render: entityLabel }, { title: "Mã đối tượng", dataIndex: "entityId" }, { title: "IP", dataIndex: "ip", render: (value) => value || "Không có" },
+      { title: "Người thực hiện", dataIndex: "actorName" }, { title: "Hành động", dataIndex: "action", render: actionLabel }, { title: "Loại đối tượng", dataIndex: "entity", render: entityLabel }, { title: "Mã đối tượng", dataIndex: "entityId" }, { title: "IP", dataIndex: "ip", render: (value) => value ? <SensitiveText value={value} label="địa chỉ IP" /> : "Không có" },
       { title: "Chi tiết", render: (_, row) => <Button onClick={() => inspect(row.id)}>Xem thay đổi</Button> },
     ]} />
     <Modal open={Boolean(detail)} title="Chi tiết nhật ký" width={900} onCancel={() => { ++detailRequest.current; setDetail(null); }} footer={<Button onClick={() => { ++detailRequest.current; setDetail(null); }}>Đóng</Button>}>

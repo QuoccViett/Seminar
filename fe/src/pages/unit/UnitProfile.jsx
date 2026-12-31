@@ -1,4 +1,5 @@
 import PaginatedTable from "../../components/common/PaginatedTable";
+import { SensitiveInput, SensitiveText } from "../../components/common/SensitiveField";
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Descriptions, Form, Input, Space, Tag, Typography, message } from "antd";
 import { useAuth } from "../../contexts/AuthContext";
@@ -73,8 +74,8 @@ export default function UnitProfile() {
   const memberColumns = [
     { title: "Tên đăng nhập", dataIndex: "username" },
     { title: "Họ và tên", dataIndex: "fullName" },
-    { title: "Email", dataIndex: "email", render: (value) => value || "—" },
-    { title: "Số điện thoại", dataIndex: "phone", render: (value) => value || "—" },
+    { title: "Email", dataIndex: "email", render: (value) => <SensitiveText value={value} label="email" /> },
+    { title: "Số điện thoại", dataIndex: "phone", render: (value) => <SensitiveText value={value} label="số điện thoại" /> },
     { title: "Trạng thái", dataIndex: "isActive", render: (active) => <Tag color={active ? "green" : "default"}>{active ? "Đang hoạt động" : "Đã khóa"}</Tag> },
   ];
 
@@ -88,8 +89,8 @@ export default function UnitProfile() {
       {profile && <Form form={form} layout="vertical" onFinish={save}>
         <Form.Item label="Tên đăng nhập" name="username"><Input disabled /></Form.Item>
         <Form.Item label="Họ và tên" name="fullName" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập họ và tên." }, { max: 200, message: "Họ và tên tối đa 200 ký tự." }]}><Input maxLength={200} /></Form.Item>
-        <Form.Item label="Email" name="email" rules={[{ type: "email", message: "Email chưa đúng định dạng." }, { max: 254, message: "Email tối đa 254 ký tự." }]}><Input maxLength={254} /></Form.Item>
-        <Form.Item label="Số điện thoại" name="phone" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại cần 9–15 chữ số, có thể bắt đầu bằng dấu +." }]}><Input maxLength={20} /></Form.Item>
+        <Form.Item label="Email" name="email" rules={[{ type: "email", message: "Email chưa đúng định dạng." }, { max: 254, message: "Email tối đa 254 ký tự." }]}><SensitiveInput label="email" maxLength={254} resetKey={profile.id} /></Form.Item>
+        <Form.Item label="Số điện thoại" name="phone" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại cần 9–15 chữ số, có thể bắt đầu bằng dấu +." }]}><SensitiveInput label="số điện thoại" maxLength={20} resetKey={profile.id} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={saving}>Lưu thay đổi</Button>
       </Form>}
     </Card>

@@ -49,3 +49,23 @@ test("mặc định lấy từ nửa đêm Việt Nam, qua năm và giữ mili g
   expect(auditWeek(Date.parse("2026-12-31T17:00:00.123Z"))).toEqual({from:"2026-12-26T00:00",to:"2027-01-01T00:00:00.123"});
   expect(auditWeek(Date.parse("2026-12-22T09:23:45.678Z")).from).toBe("2026-12-16T00:00");
 });
+
+test("audit che mặc định địa chỉ IP, email và số điện thoại cho đến khi nhấn con mắt", async () => {
+  const row = { id: "audit-1", actorName: "Admin", action: "USER_UPDATED", entity: "User", entityId: "u1", ip: "192.168.1.99", createdAt: "2026-11-25T00:00:00Z" };
+  auditLogService.getAuditLogs.mockResolvedValue({ items: [row], total: 1 });
+  auditLogService.getAuditLog.mockResolvedValue({ ...row, after: { email: "unit01@catp.vn", phone: "0909123456" } });
+  render(<AdminAuditLog />);
+  await screen.findByText("Xem thay đổi");
+  expect(screen.queryByText("192.168.1.99")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hiện địa chỉ IP" }));
+  expect(screen.getByText("192.168.1.99")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText("Xem thay đổi"));
+  await screen.findByText("Sau thay đổi");
+  expect(screen.queryByText("unit01@catp.vn")).toBeNull();
+  expect(screen.queryByText("0909123456")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hiện email" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hiện số điện thoại" }));
+  expect(screen.getByText("unit01@catp.vn")).toBeInTheDocument();
+  expect(screen.getByText("0909123456")).toBeInTheDocument();
+});

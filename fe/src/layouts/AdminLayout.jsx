@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { Layout, Menu, Avatar, Dropdown, Badge, Button, Breadcrumb } from "antd";
 import {
@@ -36,6 +36,16 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const inboxPath = user?.role === "UNIT" ? "/unit/notifications" : "/admin/notifications";
+
+  /** Đưa vùng nội dung về đầu trang khi chuyển sang chức năng khác để không giữ vị trí cuộn của trang trước. */
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (content) {
+      content.scrollTo?.({ top: 0, left: 0, behavior: "instant" });
+      content.scrollTop = 0;
+      content.scrollLeft = 0;
+    }
+  }, [location.pathname]);
 
   /** Đọc số chưa xem từ backend khi đổi trang, quay lại tab hoặc đến nhịp làm mới
    * Khi mạng lỗi giữ số cuối cùng và để trang hộp thư hiển thị lỗi riêng
