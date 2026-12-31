@@ -126,6 +126,33 @@ html, body, #root {
 .ant-btn-icon-only.ant-btn-sm { min-width: 40px; }
 .ant-input-number { max-width: 100%; }
 .ant-input-number-input { text-align: center; }
+/* Giữ cỡ chữ và nền đồng nhất khi trình duyệt tự điền trên mọi ô nhập (đăng nhập, đổi mật khẩu, hồ sơ...). */
+input.ant-input:-webkit-autofill,
+input.ant-input:-webkit-autofill:hover,
+input.ant-input:-webkit-autofill:focus,
+input.ant-input:-webkit-autofill:active {
+  -webkit-text-fill-color: #253247 !important;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  caret-color: #253247;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 16px !important;
+  transition: background-color 999999s ease-in-out 0s;
+}
+input.ant-input:-webkit-autofill::first-line {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 16px !important;
+}
+input.ant-input:autofill,
+input.ant-input:autofill:hover,
+input.ant-input:autofill:focus {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 16px !important;
+}
+input.ant-input:autofill::first-line {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 16px !important;
+}
 .ant-checkbox-wrapper, .ant-radio-wrapper { min-height: 40px; align-items: center; }
 .ant-card .ant-card-head { height: auto; }
 .ant-card .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 16px; padding-block: 12px; }

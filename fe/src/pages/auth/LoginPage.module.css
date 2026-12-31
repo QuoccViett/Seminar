@@ -9,21 +9,58 @@
 }
 
 .card {
-  --login-input-size: 18px;
   max-width: 100%;
   flex-shrink: 0;
   width: 400px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
-/* Giữ chữ do trình duyệt tự điền cùng cỡ với chữ nhập tay. */
-.card :global(.ant-input-affix-wrapper),
-.card :global(input.ant-input),
-.card :global(input.ant-input:focus),
-.card :global(input.ant-input:is(:autofill, :-webkit-autofill))::first-line {
-  font-family: inherit;
-  font-size: var(--login-input-size);
+/* Giữ chữ và kích thước ô khi trình duyệt tự điền đồng nhất ngay từ lần tải đầu (tránh nhỏ rồi phình to khi click). */
+.card :global(.ant-input-affix-wrapper) {
+  min-height: 44px;
+  font-size: 18px;
   line-height: 26px;
+}
+
+.card :global(input.ant-input),
+.card :global(input.ant-input:focus) {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.card :global(input.ant-input:-webkit-autofill),
+.card :global(input.ant-input:-webkit-autofill:hover),
+.card :global(input.ant-input:-webkit-autofill:focus),
+.card :global(input.ant-input:-webkit-autofill:active) {
+  -webkit-text-fill-color: #253247 !important;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  caret-color: #253247;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 18px !important;
+  line-height: 26px !important;
+  transition: background-color 999999s ease-in-out 0s;
+}
+
+.card :global(input.ant-input:-webkit-autofill)::first-line {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 18px !important;
+  line-height: 26px !important;
+}
+
+.card :global(input.ant-input:autofill),
+.card :global(input.ant-input:autofill:hover),
+.card :global(input.ant-input:autofill:focus) {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 18px !important;
+  line-height: 26px !important;
+}
+
+.card :global(input.ant-input:autofill)::first-line {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-size: 18px !important;
+  line-height: 26px !important;
 }
 
 .header {

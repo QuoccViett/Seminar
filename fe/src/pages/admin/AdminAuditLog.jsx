@@ -192,11 +192,38 @@ export default function AdminAuditLog() {
       </Form>
     </Card>
     {error && <Alert type="error" title={error} showIcon />}
-    <PaginatedTable rowKey="id" loading={loading} dataSource={rows.items} locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }} pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }} columns={[
-      { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
-      { title: "Người thực hiện", dataIndex: "actorName" }, { title: "Hành động", dataIndex: "action", render: actionLabel }, { title: "Loại đối tượng", dataIndex: "entity", render: entityLabel }, { title: "Mã đối tượng", dataIndex: "entityId" }, { title: "IP", dataIndex: "ip", render: (value) => value ? <SensitiveText value={value} label="địa chỉ IP" /> : "Không có" },
-      { title: "Chi tiết", render: (_, row) => <Button onClick={() => inspect(row.id)}>Xem thay đổi</Button> },
-    ]} />
+    <Typography.Text type="secondary">Nhấn vào một dòng nhật ký để xem chi tiết thay đổi.</Typography.Text>
+    <PaginatedTable
+      rowKey="id"
+      loading={loading}
+      dataSource={rows.items}
+      scroll={{ x: 760 }}
+      rowClassName={() => styles.clickableRow}
+      onRow={(row) => ({
+        tabIndex: 0,
+        "aria-label": `Xem chi tiết nhật ký ${actionLabel(row.action)} của ${row.actorName || "Hệ thống"}`,
+        onClick: (event) => {
+          if (event.target.closest("button, a, input, textarea, select, [role='button']")) return;
+          void inspect(row.id);
+        },
+        onKeyDown: (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          if (event.target.closest("button, a, input, textarea, select, [role='button']")) return;
+          event.preventDefault();
+          void inspect(row.id);
+        },
+      })}
+      locale={{ emptyText: <Empty description="Không có nhật ký phù hợp" /> }}
+      pagination={{ current: page, pageSize, total: rows.total, onChange: setPage }}
+      columns={[
+        { title: "Thời gian (Việt Nam)", dataIndex: "createdAt", width: 165, render: (value) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) },
+        { title: "Người thực hiện", dataIndex: "actorName", width: 150 },
+        { title: "Hành động", dataIndex: "action", width: 185, render: actionLabel },
+        { title: "Loại đối tượng", dataIndex: "entity", width: 155, render: entityLabel },
+        { title: "Mã đối tượng", dataIndex: "entityId" },
+        { title: "IP", dataIndex: "ip", width: 145, render: (value) => value ? <SensitiveText value={value} label="địa chỉ IP" /> : "Không có" },
+      ]}
+    />
     <Modal open={Boolean(detail)} title="Chi tiết nhật ký" width={900} onCancel={() => { ++detailRequest.current; setDetail(null); }} footer={<Button onClick={() => { ++detailRequest.current; setDetail(null); }}>Đóng</Button>}>
       {detailError && <Alert type="error" title={detailError} action={<Button onClick={() => inspect(detail.id)}>Thử lại</Button>} />}
       <Card loading={detailLoading}>
