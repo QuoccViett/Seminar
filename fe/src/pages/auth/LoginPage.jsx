@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Form, Input, Button, Card, Typography, Alert, Divider, Modal, Radio, Space, Tag } from "antd";
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined, IdcardOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
@@ -22,24 +22,30 @@ export default function LoginPage() {
   const [challenge, setChallenge] = useState(null);
   const [otpError, setOtpError] = useState("");
   const [vneidConfig, setVneidConfig] = useState(null);
+  const [vneidLoadError, setVneidLoadError] = useState("");
   const [vneidOpen, setVneidOpen] = useState(false);
   const [vneidSubject, setVneidSubject] = useState(null);
   const [vneidError, setVneidError] = useState("");
   const [form] = Form.useForm();
   const [otpForm] = Form.useForm();
 
-  useEffect(() => {
-    let active = true;
-    authService.getVneidConfig?.()
-      .then((cfg) => {
-        if (!active || !cfg?.enabled) return;
-        setVneidConfig(cfg);
-        const firstActive = cfg.demoAccounts?.find((item) => item.linked && item.linkedActive) ?? cfg.demoAccounts?.[0];
-        if (firstActive) setVneidSubject((current) => current ?? firstActive.subject);
-      })
-      .catch(() => {});
-    return () => { active = false; };
+  const loadVneidConfig = useCallback(async () => {
+    try {
+      const cfg = await authService.getVneidConfig?.();
+      setVneidLoadError("");
+      if (!cfg?.enabled) {
+        setVneidConfig(null);
+        return;
+      }
+      setVneidConfig(cfg);
+      const firstActive = cfg.demoAccounts?.find((item) => item.linked && item.linkedActive) ?? cfg.demoAccounts?.[0];
+      if (firstActive) setVneidSubject((current) => current ?? firstActive.subject);
+    } catch {
+      setVneidLoadError("Không tải được danh sách VNeID hoặc trạng thái liên kết tài khoản. Hãy kiểm tra máy chủ/cơ sở dữ liệu đã cập nhật migration mới nhất, rồi thử lại.");
+    }
   }, []);
+
+  useEffect(() => { void loadVneidConfig(); }, [loadVneidConfig]);
 
   useEffect(() => {
     if (!loading || challenge) return;
@@ -106,11 +112,7 @@ export default function LoginPage() {
   const openVneidModal = () => {
     setVneidError("");
     setVneidOpen(true);
-    authService.getVneidConfig?.()
-      .then((cfg) => {
-        if (cfg?.enabled) setVneidConfig(cfg);
-      })
-      .catch(() => {});
+    void loadVneidConfig();
   };
 
   const submitVneidLogin = async () => {
@@ -167,6 +169,15 @@ export default function LoginPage() {
         )}
         {slowLogin && <div role="status" className={styles.alert}>Máy chủ phản hồi chậm. Vui lòng chờ, bạn không cần bấm đăng nhập lại.</div>}
         {loginError && <Alert title={loginError} type="error" showIcon className={styles.alert} />}
+        {vneidLoadError && (
+          <Alert
+            title={vneidLoadError}
+            type="error"
+            showIcon
+            className={styles.alert}
+            action={<Button size="small" onClick={() => void loadVneidConfig()}>Thử lại</Button>}
+          />
+        )}
 
         {challenge ? <>
           {otpError && <Alert title={otpError} type="error" showIcon className={styles.alert} />}

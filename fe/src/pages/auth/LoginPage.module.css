@@ -63,6 +63,19 @@
   line-height: 26px !important;
 }
 
+/* Chromium may paint saved credentials with its autofill font metrics until the
+   field receives focus. Trigger the repaint handler as soon as autofill lands. */
+@keyframes onAutoFillStart {
+  from { opacity: 0.999; }
+  to { opacity: 1; }
+}
+
+.card :global(input.ant-input:-webkit-autofill),
+.card :global(input.ant-input:autofill) {
+  animation-name: onAutoFillStart;
+  animation-duration: 1ms;
+}
+
 .header {
   text-align: center;
   margin-bottom: 24px;
