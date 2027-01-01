@@ -12,6 +12,13 @@ import PageHeader from "../../components/common/PageHeader";
 import styles from "./AdminUsers.module.css";
 import { applyFormError } from "../../services/formErrors";
 import { generateAccountRows, fillAccountImportTemplate } from "../../services/accountImportWorkbook";
+import {
+  emailRules,
+  fullNameRules,
+  INPUT_LIMITS,
+  phoneRules,
+  usernameRules,
+} from "../../services/inputValidation";
 
 /** Chỉ hiển thị kết quả cấp tài khoản và gửi nền, không đọc hoặc phản chiếu mật khẩu từ API. */
 function showProvisioningResult(result, title) {
@@ -60,6 +67,7 @@ export default function AdminUsers() {
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(false);
+  const [hasFormErrors, setHasFormErrors] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState(null);
   const [importKey, setImportKey] = useState(null);
@@ -136,6 +144,7 @@ export default function AdminUsers() {
    */
   function openForm(user = null) {
     setEditing(user);
+    setHasFormErrors(false);
     if (user?.unit && !units.some((unit) => unit.id === user.unit.id)) setUnits((current) => [...current, user.unit]);
     form.resetFields();
     form.setFieldsValue(user ? { fullName: user.fullName, email: user.email, phone: user.phone, role: user.role, unitId: user.unitId } : { role: "UNIT" });
@@ -172,11 +181,17 @@ export default function AdminUsers() {
     try {
       const payload = editing
         ? {
-            fullName: values.fullName,
-            email: values.email || null,
-            phone: values.phone || null,
+            fullName: values.fullName.trim(),
+            email: values.email?.trim() || null,
+            phone: values.phone?.trim() || null,
           }
-        : { ...values, unitId: values.role === "ADMIN" ? null : values.unitId, email: values.email || null, phone: values.phone || null };
+        : {
+            ...values,
+            fullName: values.fullName.trim(),
+            unitId: values.role === "ADMIN" ? null : values.unitId,
+            email: values.email?.trim() || null,
+            phone: values.phone?.trim() || null,
+          };
       const result = editing ? await userService.updateUser(editing.id, payload) : await userService.createUser(payload);
       message.success(editing ? "Đã cập nhật tài khoản." : "Đã tạo tài khoản.");
       setOpen(false);
@@ -187,6 +202,7 @@ export default function AdminUsers() {
       }
     } catch (error) {
       showFormError(error, form);
+      setHasFormErrors(form.getFieldsError().some((field) => field.errors.length > 0));
     } finally {
       setSaving(false);
     }
@@ -295,11 +311,16 @@ export default function AdminUsers() {
    * Việc chọn/kéo thả chỉ đổi state cục bộ, không gọi API tạo tài khoản
    */
   function selectImportFile(file) {
+    if (file && (!/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024)) {
+      message.error("Chọn tệp .xlsx dung lượng tối đa 5 MB.");
+      return false;
+    }
     importVersion.current += 1;
     setImportFile(file);
     setImportKey(file ? `${Date.now()}-${Math.random().toString(36).slice(2)}` : null);
     setImportPreview(null);
     setImportResult(null);
+    return true;
   }
 
   /** Gửi file XLSX lên parser thật của backend và nhận lỗi theo số dòng/cột
@@ -449,12 +470,12 @@ export default function AdminUsers() {
     {loadError && <Alert type="error" title={loadError} showIcon action={<Button onClick={() => load()}>Thử tải lại tài khoản</Button>} />}
     <div className={styles.tableContainer}><PaginatedTable columns={columns} dataSource={users} rowKey="id" loading={loading} locale={{ emptyText: loadError ? "Chưa tải được danh sách tài khoản" : "Không có tài khoản phù hợp" }} pagination={{ current: page, pageSize, total, onChange: (p) => { setPage(p); load(p, PAGE_SIZE, q); }, showTotal: (count) => `${count} tài khoản` }} /></div>
     {/* Form không gửi isActive hoặc mật khẩu cũ; backend quyết định allowlist cuối cùng */}
-    <Modal title={editing ? "Sửa tài khoản" : "Thêm tài khoản"} open={open} confirmLoading={saving} okText="Lưu" cancelText="Hủy" onOk={() => form.submit()} onCancel={() => setOpen(false)}>
-      <Form name="admin-user-form" form={form} layout="vertical" onFinish={save}>
-        {!editing && <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập." }]}><Input maxLength={64} /></Form.Item>}
-        <Form.Item name="fullName" label="Họ và tên" rules={[{ required: true, message: "Vui lòng nhập họ và tên." }]}><Input /></Form.Item>
-        <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}><SensitiveInput label="email" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
-        <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}><SensitiveInput label="số điện thoại" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
+    <Modal title={editing ? "Sửa tài khoản" : "Thêm tài khoản"} open={open} confirmLoading={saving} okText="Lưu" cancelText="Hủy" okButtonProps={{ disabled: saving || hasFormErrors }} onOk={() => form.submit()} onCancel={() => setOpen(false)}>
+      <Form name="admin-user-form" form={form} layout="vertical" validateTrigger={["onChange", "onBlur"]} onFieldsChange={() => setHasFormErrors(form.getFieldsError().some((field) => field.errors.length > 0))} onFinish={save}>
+        {!editing && <Form.Item name="username" label="Tên đăng nhập" rules={usernameRules()}><Input maxLength={INPUT_LIMITS.USERNAME_MAX} /></Form.Item>}
+        <Form.Item name="fullName" label="Họ và tên" rules={fullNameRules()}><Input maxLength={INPUT_LIMITS.FULL_NAME_MAX} /></Form.Item>
+        <Form.Item name="email" label="Email" rules={emailRules()}><SensitiveInput label="email" maxLength={INPUT_LIMITS.EMAIL_MAX} resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
+        <Form.Item name="phone" label="Số điện thoại" rules={phoneRules()}><SensitiveInput label="số điện thoại" minLength={INPUT_LIMITS.PHONE_LENGTH} maxLength={INPUT_LIMITS.PHONE_LENGTH} pattern="[0-9]{10}" inputMode="numeric" resetKey={`${open}-${editing?.id ?? "new"}`} /></Form.Item>
         <Form.Item name="role" label="Vai trò" rules={[{ required: true, message: "Vui lòng chọn vai trò." }]}><Select disabled={Boolean(editing)} options={[{ value: "ADMIN", label: "Quản trị viên" }, { value: "UNIT", label: "Đơn vị tự chấm" }]} /></Form.Item>
         {role === "UNIT" && <Form.Item name="unitId" label="Đơn vị" rules={editing ? [] : [{ required: true, message: "Vui lòng chọn đơn vị." }]}><Select disabled={Boolean(editing)} showSearch filterOption={false} onSearch={loadUnits} options={units.map((unit) => ({ value: unit.id, label: `${unit.code} — ${unit.name}` }))} placeholder="Tìm và chọn đơn vị" /></Form.Item>}
         {!editing && vneidAccounts.some((item) => !item.linked) && (
@@ -530,7 +551,7 @@ export default function AdminUsers() {
           ]} />
         </>}
         <Space wrap><Button onClick={downloadImportTemplate} disabled={importConfirming}>Tải tệp mẫu</Button><span>Nhập lại tệp đã chỉnh sửa: XLSX tối đa 5 MiB và 100 dòng.</span></Space>
-        <Upload.Dragger disabled={importConfirming || importLoading} accept=".xlsx" maxCount={1} fileList={importFile ? [{ uid: "import-file", name: importFile.name, status: "done" }] : []} beforeUpload={(file) => { selectImportFile(file); return false; }} onRemove={() => { selectImportFile(null); return true; }} showUploadList>
+        <Upload.Dragger disabled={importConfirming || importLoading} accept=".xlsx" maxCount={1} fileList={importFile ? [{ uid: "import-file", name: importFile.name, status: "done" }] : []} beforeUpload={(file) => selectImportFile(file) ? false : Upload.LIST_IGNORE} onRemove={() => { selectImportFile(null); return true; }} showUploadList>
           <p><UploadOutlined /></p><p>Kéo thả tệp Excel vào đây hoặc bấm để chọn</p><p>Chọn tệp không tạo tài khoản; cần xem trước rồi xác nhận</p>
         </Upload.Dragger>
         {importFile && <Space wrap><Button type="primary" loading={importLoading} disabled={importConfirming || !!importResult} onClick={previewImport}>Xem trước và kiểm tra</Button><Button disabled={importLoading || importConfirming} onClick={() => selectImportFile(null)}>Xóa tệp</Button></Space>}

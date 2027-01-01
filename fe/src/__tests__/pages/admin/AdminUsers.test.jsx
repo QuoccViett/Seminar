@@ -144,3 +144,26 @@ test("gửi lại email chỉ dành cho tài khoản chưa đổi mật khẩu v
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("button", { name: "Xác nhận email", exact: true })).toBeNull();
 });
+
+test("ADM-03 & VAL-C07: khóa nút Lưu khi số điện thoại sai 10 chữ số và chặn tệp không phải .xlsx", async () => {
+  const view = render(<AdminUsers />);
+  fireEvent.click(await screen.findByRole("button", { name: /Sửa/u }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Sửa tài khoản" }));
+  const phoneInput = dialog.getByRole("textbox", { name: "Số điện thoại" });
+  expect(phoneInput).toHaveAttribute("minlength", "10");
+  expect(phoneInput).toHaveAttribute("maxlength", "10");
+  fireEvent.change(phoneInput, { target: { value: "012345672" } });
+  expect(await dialog.findByText(/đúng 10 chữ số/u)).toBeInTheDocument();
+  await waitFor(() => expect(dialog.getByRole("button", { name: "Lưu", exact: true })).toBeDisabled());
+  fireEvent.change(phoneInput, { target: { value: "0000000000" } });
+  await waitFor(() => expect(dialog.getByRole("button", { name: "Lưu", exact: true })).toBeDisabled());
+  fireEvent.change(phoneInput, { target: { value: "0901234567" } });
+  await waitFor(() => expect(dialog.getByRole("button", { name: "Lưu", exact: true })).not.toBeDisabled());
+  fireEvent.click(dialog.getByRole("button", { name: "Hủy", exact: true }));
+
+  fireEvent.click(screen.getByRole("button", { name: /Import Excel/u }));
+  const fileInput = view.baseElement.querySelector('input[type="file"]');
+  expect(fileInput).toHaveAttribute("accept", ".xlsx");
+  fireEvent.change(fileInput, { target: { files: [new File(["bad"], "doc.pdf", { type: "application/pdf" })] } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Xem trước và kiểm tra" })).toBeNull());
+});

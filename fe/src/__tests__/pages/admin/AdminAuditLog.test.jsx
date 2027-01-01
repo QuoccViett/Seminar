@@ -45,10 +45,29 @@ test("audit hiển thị lỗi rồi tải lại trạng thái không có dữ l
   await waitFor(() => expect(screen.queryByText("Không thể tải nhật ký hoạt động")).toBeNull()); expect(screen.getByText("Không có nhật ký phù hợp")).toBeInTheDocument();
 });
 
-test("mặc định lấy từ nửa đêm Việt Nam, qua năm và giữ mili giây",async()=>{
+test("mặc định lấy từ nửa đêm Việt Nam, qua năm và chỉ hiển thị đến giây không kèm mili giây (ADM-05)",async()=>{
   const { auditWeek }=await import("../../../pages/admin/AdminAuditLog");
-  expect(auditWeek(Date.parse("2026-12-31T17:00:00.123Z"))).toEqual({from:"2026-12-26T00:00",to:"2027-01-01T00:00:00.123"});
-  expect(auditWeek(Date.parse("2026-12-22T09:23:45.678Z")).from).toBe("2026-12-16T00:00");
+  expect(auditWeek(Date.parse("2026-12-31T17:00:00.123Z"))).toEqual({from:"2026-12-26T00:00:00",to:"2027-01-01T00:00:00"});
+  expect(auditWeek(Date.parse("2026-12-22T09:23:45.678Z")).from).toBe("2026-12-16T00:00:00");
+});
+
+test("chi tiết nhật ký hiển thị trường Năm không có dấu phân cách hàng nghìn (ADM-06) và chặn Từ giờ sau Đến giờ (VAL-C04)", async () => {
+  const row = { id: "audit-year", actorName: "Admin", action: "UPDATE", entity: "EvaluationPeriod", entityId: "p1", createdAt: "2026-12-25T00:00:00Z" };
+  auditLogService.getAuditLogs.mockResolvedValue({ items: [row], total: 1 });
+  auditLogService.getAuditLog.mockResolvedValue({ ...row, before: { year: 2030 }, after: { year: 2031 } });
+  render(<AdminAuditLog />);
+  fireEvent.click(await screen.findByText("Đợt đánh giá"));
+  expect(await screen.findByText("2030")).toBeInTheDocument();
+  expect(screen.getByText("2031")).toBeInTheDocument();
+  expect(screen.queryByText("2.030")).toBeNull();
+  expect(screen.queryByText("2.031")).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "Đóng", exact: true })[0]);
+  const callsBefore = auditLogService.getAuditLogs.mock.calls.length;
+  fireEvent.change(screen.getByLabelText("Từ giờ Việt Nam"), { target: { value: "2026-12-30T10:00:00" } });
+  fireEvent.change(screen.getByLabelText("Đến giờ Việt Nam"), { target: { value: "2026-12-01T10:00:00" } });
+  fireEvent.click(screen.getByText("Lọc nhật ký"));
+  expect(await screen.findByText("Thời gian bắt đầu không được sau thời gian kết thúc.")).toBeInTheDocument();
+  expect(auditLogService.getAuditLogs).toHaveBeenCalledTimes(callsBefore);
 });
 
 test("audit che mặc định địa chỉ IP, email và số điện thoại cho đến khi nhấn con mắt", async () => {

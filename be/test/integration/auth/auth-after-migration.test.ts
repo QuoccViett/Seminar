@@ -32,7 +32,7 @@ test("Auth hoạt động sau migration VC03", async () => {
   const prisma = app.get<PrismaServiceType>(PrismaService);
   const base = await app.getUrl();
   const username = `vc03-${randomUUID()}`;
-  const replacementPassword = ["MatkhauVC03", "kiemthu9"].join("");
+  const replacementPassword = ["MatkhauVC03#", "Kiemthu9!"].join("");
   const now = new Date();
   try {
     await prisma.user.create({ data: { id: randomUUID(), username, passwordHash: await bcrypt.hash("123456", 10), fullName: "Quản trị kiểm thử Auth", role: "ADMIN", mustChangePassword: true, createdAt: now, updatedAt: now } });

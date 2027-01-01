@@ -1,14 +1,17 @@
-import { IsBoolean, IsOptional, IsString, Matches } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from "class-validator";
 
+/** Không phân biệt lỗi định dạng 400 với lỗi phiên/OTP 401 để tránh dò trạng thái challengeToken (SEC-I01) */
 export class LoginChallengeDto {
-  @IsString()
-  @Matches(/^[A-Za-z0-9_-]{43}$/, { message: "Phiên xác thực không hợp lệ." })
+  @IsString({ message: "Phiên xác thực phải là chuỗi." })
+  @IsNotEmpty({ message: "Phiên xác thực là bắt buộc." })
+  @MaxLength(128, { message: "Phiên xác thực không hợp lệ." })
   challengeToken!: string;
 }
 
 export class LoginMfaDto extends LoginChallengeDto {
-  @IsString()
-  @Matches(/^(?:\d{6}|[A-Za-z0-9_-]{22})$/, { message: "Nhập mã xác thực hoặc mã khôi phục hợp lệ." })
+  @IsString({ message: "Mã xác thực phải là chuỗi." })
+  @IsNotEmpty({ message: "Mã xác thực là bắt buộc." })
+  @MaxLength(64, { message: "Mã xác thực không hợp lệ." })
   otp!: string;
 
   @IsOptional()

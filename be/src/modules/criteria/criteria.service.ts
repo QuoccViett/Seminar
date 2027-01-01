@@ -12,6 +12,12 @@ import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateCriterionDto } from "./dto/create-criterion.dto.js";
 import type { UpdateCriterionDto } from "./dto/update-criterion.dto.js";
 import { createCriteriaTemplate, validateCriteriaImport, type CriteriaImportRow } from "./criteria-workbook.js";
+import {
+  CRITERION_CODE_REGEX,
+  INPUT_LIMITS,
+  isNotBlankText,
+  isSafeIdentifierText,
+} from "../../common/validators/input-rules.js";
 
 @Injectable()
 export class CriteriaService {
@@ -85,7 +91,14 @@ export class CriteriaService {
     await lockPeriod(tx, periodId);
     const period = await tx.evaluationPeriod.findUnique({ where: { id: periodId }, select: { id: true, publishedAt: true, selfEvalStart: true } });
     if (!period) throw this.notFound("Không tìm thấy kỳ đánh giá");
-    if (currentUser.role !== "ADMIN" && !period.publishedAt) throw this.notFound("Không tìm thấy kỳ đánh giá");
+    if (currentUser.role !== "ADMIN") {
+      if (!period.publishedAt || !currentUser.unitId) throw this.notFound("Không tìm thấy kỳ đánh giá");
+      const participation = await tx.evaluation.findUnique({
+        where: { periodId_unitId: { periodId, unitId: currentUser.unitId } },
+        select: { id: true },
+      });
+      if (!participation) throw this.notFound("Không tìm thấy kỳ đánh giá");
+    }
     if (currentUser.role !== "ADMIN" && (!period.selfEvalStart || this.clock.now() < period.selfEvalStart)) {
       throw new BadRequestException({ code: ERROR_CODES.NOT_OPEN_YET, message: "Kỳ đánh giá chưa đến thời gian mở tiêu chí." });
     }
@@ -109,6 +122,7 @@ export class CriteriaService {
    * Trả bản ghi đã tạo để FE có thể tải lại cây tiêu chí
    */
   async create(periodId: string, dto: CreateCriterionDto, actorId: string) {
+    this.assertCriterionFields(dto);
     this.assertPositiveScore(dto.maxScore);
     return this.prisma.$transaction(async (tx) => {
     this.invalidateAfterCommit(tx, periodId);
@@ -120,9 +134,9 @@ export class CriteriaService {
     const now = this.clock.now();
     const created = await tx.criterion.create({
       data: {
-        id: randomUUID(), periodId, parentId: dto.parentId ?? null, code: dto.code, name: dto.name,
-        description: dto.description ?? null, maxScore: dto.maxScore,
-        evidenceRequirement: dto.evidenceRequirement ?? null, allowText: dto.allowText ?? true,
+        id: randomUUID(), periodId, parentId: dto.parentId ?? null, code: dto.code, name: dto.name.trim(),
+        description: dto.description ? dto.description.trim() : null, maxScore: dto.maxScore,
+        evidenceRequirement: dto.evidenceRequirement ? dto.evidenceRequirement.trim() : null, allowText: dto.allowText ?? true,
         allowFile: dto.allowFile ?? true, allowLink: dto.allowLink ?? true,
         evidenceRequired: dto.evidenceRequired ?? period.criteriaMode !== "FLAT_300", sortOrder: dto.sortOrder,
         createdAt: now, updatedAt: now,
@@ -139,6 +153,7 @@ export class CriteriaService {
    * Audit cùng transaction lưu snapshot trước/sau hoặc rollback toàn bộ khi ghi lỗi
    */
   async update(periodId: string, id: string, dto: UpdateCriterionDto, actorId: string) {
+    this.assertCriterionFields(dto);
     return this.prisma.$transaction(async (tx) => {
     this.invalidateAfterCommit(tx, periodId);
     await lockPeriod(tx, periodId);
@@ -149,7 +164,13 @@ export class CriteriaService {
     if (dto.maxScore !== undefined) this.assertPositiveScore(dto.maxScore);
     if (dto.parentId) await this.assertParentPeriod(tx, dto.parentId, before.periodId, id);
     await this.assertScoreBounds(tx, period, dto.parentId === undefined ? before.parentId : dto.parentId, dto.maxScore ?? before.maxScore, id);
-    const after = await tx.criterion.update({ where: { id }, data: { ...dto, updatedAt: this.clock.now() } });
+    const normalized: UpdateCriterionDto = {
+      ...dto,
+      ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+      ...(dto.description !== undefined ? { description: dto.description ? dto.description.trim() : null } : {}),
+      ...(dto.evidenceRequirement !== undefined ? { evidenceRequirement: dto.evidenceRequirement ? dto.evidenceRequirement.trim() : null } : {}),
+    };
+    const after = await tx.criterion.update({ where: { id }, data: { ...normalized, updatedAt: this.clock.now() } });
     await this.audit.record({ actorId, action: "UPDATE", entity: "Criterion", entityId: id, before: this.snapshot(before), after: this.snapshot(after) }, tx);
     return after;
     });
@@ -247,6 +268,32 @@ export class CriteriaService {
    * score là giá trị thập phân gửi từ DTO
    * Không chấp nhận số âm, 0 hoặc giá trị không hữu hạn
    */
+  private assertCriterionFields(dto: Partial<CreateCriterionDto>): void {
+    if (dto.code !== undefined) {
+      if (!isNotBlankText(dto.code) || !CRITERION_CODE_REGEX.test(dto.code)) {
+        throw this.businessRule("Mã tiêu chí chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới hoặc gạch chéo, không có dấu cách và tối đa 32 ký tự", "code");
+      }
+    }
+    if (dto.name !== undefined) {
+      if (!isNotBlankText(dto.name)) throw this.businessRule("Tên tiêu chí không được để trống hoặc toàn dấu cách", "name");
+      if ([...dto.name.trim()].length > INPUT_LIMITS.CRITERION_NAME_MAX) throw this.businessRule("Tên tiêu chí không được vượt quá 255 ký tự", "name");
+      if (!isSafeIdentifierText(dto.name)) throw this.businessRule("Tên tiêu chí không được chứa thẻ HTML hoặc biểu tượng cảm xúc", "name");
+    }
+    if (dto.description !== undefined && dto.description !== null && dto.description !== "") {
+      if (!isNotBlankText(dto.description)) throw this.businessRule("Mô tả không được chỉ gồm khoảng trắng", "description");
+      if ([...dto.description].length > INPUT_LIMITS.CRITERION_DESC_MAX) throw this.businessRule("Mô tả không được vượt quá 2000 ký tự", "description");
+      if (!isSafeIdentifierText(dto.description, true)) throw this.businessRule("Mô tả không được chứa thẻ HTML hoặc biểu tượng cảm xúc", "description");
+    }
+    if (dto.evidenceRequirement !== undefined && dto.evidenceRequirement !== null && dto.evidenceRequirement !== "") {
+      if (!isNotBlankText(dto.evidenceRequirement)) throw this.businessRule("Yêu cầu minh chứng không được chỉ gồm khoảng trắng", "evidenceRequirement");
+      if ([...dto.evidenceRequirement].length > INPUT_LIMITS.CRITERION_EVIDENCE_MAX) throw this.businessRule("Yêu cầu minh chứng không được vượt quá 500 ký tự", "evidenceRequirement");
+      if (!isSafeIdentifierText(dto.evidenceRequirement, true)) throw this.businessRule("Yêu cầu minh chứng không được chứa thẻ HTML hoặc biểu tượng cảm xúc", "evidenceRequirement");
+    }
+    if (dto.sortOrder !== undefined && (!Number.isInteger(dto.sortOrder) || dto.sortOrder < INPUT_LIMITS.SORT_ORDER_MIN || dto.sortOrder > INPUT_LIMITS.SORT_ORDER_MAX)) {
+      throw this.businessRule("Thứ tự sắp xếp phải là số nguyên từ 0 trở lên", "sortOrder");
+    }
+  }
+
   private assertPositiveScore(score: number): void {
     if (!Number.isFinite(score) || score <= 0) throw this.businessRule("Điểm tối đa phải lớn hơn 0", "maxScore");
   }

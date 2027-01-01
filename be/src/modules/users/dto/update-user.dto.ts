@@ -7,7 +7,16 @@ import {
   IsString,
   MaxLength,
   Matches,
+  ValidateIf,
 } from "class-validator";
+import {
+  INPUT_LIMITS,
+  IsNotBlank,
+  IsNotBlankIfPresent,
+  NoHtmlOrEmoji,
+  PHONE_REGEX,
+  TrimmedLength,
+} from "../../../common/validators/input-rules.js";
 
 /** Chỉ nhận thông tin liên hệ; vai trò và đơn vị cố định sau khi tạo.
  * Trạng thái khóa dùng route riêng.
@@ -15,22 +24,30 @@ import {
 export class UpdateUserDto {
   @ApiPropertyOptional({ type: String })
   @IsOptional()
-  @IsString({ message: "fullName phải là chuỗi." })
-  @IsNotEmpty({ message: "fullName không được để trống." })
+  @IsString({ message: "Họ và tên phải là chuỗi." })
+  @IsNotEmpty({ message: "Họ và tên không được để trống." })
+  @IsNotBlank({ message: "Họ và tên không được để trống hoặc toàn dấu cách." })
+  @TrimmedLength(INPUT_LIMITS.FULL_NAME_MIN, INPUT_LIMITS.FULL_NAME_MAX, {
+    message: "Họ và tên phải có từ 2 đến 100 ký tự.",
+  })
+  @NoHtmlOrEmoji(false, { message: "Họ và tên không được chứa thẻ HTML hoặc biểu tượng cảm xúc." })
   fullName?: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
   @IsOptional()
-  @IsEmail({}, { message: "email không hợp lệ." })
+  @ValidateIf((_, value) => value !== null && value !== undefined && value !== "")
+  @MaxLength(INPUT_LIMITS.EMAIL_MAX, { message: "Email tối đa 254 ký tự." })
+  @IsEmail({}, { message: "Email không hợp lệ." })
   email?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
-  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @Transform(({ value }) => typeof value === "string" && value.trim().length > 0 ? value.trim() : value)
   @IsOptional()
-  @IsString({ message: "phone phải là chuỗi." })
-  @MaxLength(20, { message: "phone tối đa 20 ký tự." })
-  @Matches(/^\+?[0-9]{9,15}$/, { message: "phone phải có 9 đến 15 chữ số và có thể bắt đầu bằng dấu +." })
+  @IsNotBlankIfPresent({ message: "Số điện thoại không được chỉ gồm khoảng trắng." })
+  @ValidateIf((_, value) => value !== null && value !== undefined && value !== "")
+  @IsString({ message: "Số điện thoại phải là chuỗi." })
+  @Matches(PHONE_REGEX, { message: "Số điện thoại phải gồm đúng 10 chữ số và không được toàn số 0." })
   phone?: string | null;
 
 }

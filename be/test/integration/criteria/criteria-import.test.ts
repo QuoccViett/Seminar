@@ -102,7 +102,7 @@ test("Excel tổng linh hoạt và email theo sự kiện qua HTTP/PostgreSQL", 
     const score = await db.criterionScore.findUniqueOrThrow({ where: { evaluationId_criterionId: { evaluationId: evaluation.id, criterionId } } });
     assert.equal(score.adminScore?.toNumber(), 6);
     assert.equal(score.adminComment, "Trừ 2 điểm khi thẩm định");
-    const flexible = await api("POST", "evaluation-periods", admin, { year: (max._max.year ?? 2049) + 2, name: "Kỳ linh hoạt", maxTotalScore: 125.5, criteriaMode: "FLAT_300", selfEvalStart: new Date(Date.now() + 180000).toISOString(), selfEvalDeadline: new Date(Date.now() + 3600000).toISOString() });
+    const flexible = await api("POST", "evaluation-periods", admin, { year: (max._max.year ?? 2049) + 2, name: "Kỳ linh hoạt", maxTotalScore: 125, criteriaMode: "FLAT_300", selfEvalStart: new Date(Date.now() + 180000).toISOString(), selfEvalDeadline: new Date(Date.now() + 3600000).toISOString() });
     assert.equal(flexible.status, 201);
     const flexiblePath = `evaluation-periods/${flexible.body.id}`;
     assert.equal((await api("PATCH", flexiblePath, admin, { maxTotalScore: 100 })).status, 200);

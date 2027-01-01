@@ -21,6 +21,13 @@ import type { CurrentUser } from "../../common/decorators/current-user.js";
 import type { CreateUnitDto } from "./dto/create-unit.dto.js";
 import type { UpdateUnitDto } from "./dto/update-unit.dto.js";
 import type { HandoverUnitDto } from "./dto/handover-unit.dto.js";
+import {
+  INPUT_LIMITS,
+  isSafeIdentifierText,
+  PHONE_REGEX,
+  UNIT_CODE_REGEX,
+  USERNAME_REGEX,
+} from "../../common/validators/input-rules.js";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -223,11 +230,15 @@ export class UnitsService {
    * Trùng mã kể cả khi hai request chạy đồng thời được ánh xạ thành lỗi 409 an toàn
    */
   async create(dto: CreateUnitDto, actorId?: string) {
-    const code = dto.code?.trim();
+    const code = typeof dto.code === "string" ? dto.code : "";
     const name = dto.name?.trim();
 
-    if (!code) throw badRequest("code", "code là bắt buộc.");
-    if (!name) throw badRequest("name", "name là bắt buộc.");
+    if (!code || !UNIT_CODE_REGEX.test(code)) {
+      throw badRequest("code", "Mã đơn vị chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang, tối đa 64 ký tự và không có dấu cách.");
+    }
+    if (!name || [...name].length < INPUT_LIMITS.UNIT_NAME_MIN || [...name].length > INPUT_LIMITS.UNIT_NAME_MAX || !isSafeIdentifierText(name)) {
+      throw badRequest("name", "Tên đơn vị phải từ 2 đến 255 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+    }
 
     if (
       dto.sortOrder !== undefined &&
@@ -285,11 +296,14 @@ export class UnitsService {
       throw badRequest("body", "Không có dữ liệu hợp lệ để cập nhật.");
     }
 
-    if (dto.code !== undefined && !dto.code.trim()) {
-      throw badRequest("code", "code không được để trống.");
+    if (dto.code !== undefined && !UNIT_CODE_REGEX.test(dto.code)) {
+      throw badRequest("code", "Mã đơn vị chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang, tối đa 64 ký tự và không có dấu cách.");
     }
-    if (dto.name !== undefined && !dto.name.trim()) {
-      throw badRequest("name", "name không được để trống.");
+    if (dto.name !== undefined) {
+      const trimmedName = dto.name.trim();
+      if (!trimmedName || [...trimmedName].length < INPUT_LIMITS.UNIT_NAME_MIN || [...trimmedName].length > INPUT_LIMITS.UNIT_NAME_MAX || !isSafeIdentifierText(trimmedName)) {
+        throw badRequest("name", "Tên đơn vị phải từ 2 đến 255 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+      }
     }
     if (
       dto.sortOrder !== undefined &&
@@ -434,14 +448,19 @@ export class UnitsService {
     let passwordHash: string | null = null;
 
     if (dto.mode === "NEW_ACCOUNT") {
-      normalizedUsername = dto.username?.trim().toLowerCase() || null;
+      normalizedUsername = typeof dto.username === "string" ? dto.username.toLowerCase() : null;
       normalizedFullName = dto.fullName?.trim() || null;
-      if (!normalizedUsername || normalizedUsername.length < 3 || normalizedUsername.length > 64 || !/^[A-Za-z0-9._-]+$/.test(normalizedUsername)) {
-        throw badRequest("username", "Tên đăng nhập mới phải có 3–64 ký tự chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.");
+      if (!normalizedUsername || !USERNAME_REGEX.test(normalizedUsername)) {
+        throw badRequest("username", "Tên đăng nhập mới phải có 3–64 ký tự chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang và không có dấu cách.");
       }
-      if (!normalizedFullName) throw badRequest("fullName", "Vui lòng nhập họ và tên cán bộ tiếp nhận.");
+      if (!normalizedFullName || [...normalizedFullName].length < INPUT_LIMITS.FULL_NAME_MIN || [...normalizedFullName].length > INPUT_LIMITS.FULL_NAME_MAX || !isSafeIdentifierText(normalizedFullName)) {
+        throw badRequest("fullName", "Họ và tên cán bộ tiếp nhận phải có từ 2 đến 100 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+      }
       normalizedEmail = dto.email?.trim().toLowerCase() || null;
-      normalizedPhone = dto.phone?.trim() || null;
+      normalizedPhone = dto.phone || null;
+      if (normalizedPhone && !PHONE_REGEX.test(normalizedPhone)) {
+        throw badRequest("phone", "Số điện thoại phải gồm đúng 10 chữ số và không được toàn số 0.");
+      }
 
       const sameUsername = await this.prisma.user.findFirst({ where: { username: { equals: normalizedUsername, mode: "insensitive" } }, select: { id: true } });
       if (sameUsername) throw new ConflictException({ statusCode: 409, code: ERROR_CODES.USERNAME_TAKEN, message: "Tên đăng nhập đã được sử dụng.", details: [] });

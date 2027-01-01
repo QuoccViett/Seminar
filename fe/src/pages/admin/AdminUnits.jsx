@@ -9,6 +9,15 @@ import PageHeader from "../../components/common/PageHeader";
 import { SensitiveInput } from "../../components/common/SensitiveField";
 import styles from "./AdminUnits.module.css";
 import { applyFormError } from "../../services/formErrors";
+import {
+  emailRules,
+  fullNameRules,
+  INPUT_LIMITS,
+  phoneRules,
+  unitCodeRules,
+  unitNameRules,
+  usernameRules,
+} from "../../services/inputValidation";
 
 const UNIT_TYPES = [
   { value: "CONG_AN_QUAN_HUYEN", label: "Công an quận/huyện" },
@@ -95,8 +104,9 @@ export default function AdminUnits() {
     savingRef.current = true;
     setSaving(true);
     try {
-      if (editing) await unitService.updateUnit(editing.id, values);
-      else await unitService.createUnit(values);
+      const payload = { ...values, name: values.name.trim() };
+      if (editing) await unitService.updateUnit(editing.id, payload);
+      else await unitService.createUnit(payload);
       message.success(editing ? "Đã cập nhật đơn vị." : "Đã tạo đơn vị.");
       setOpen(false);
       await load(editing ? page : 1, pageSize, q);
@@ -216,9 +226,9 @@ export default function AdminUnits() {
     </div>
     {/* Cùng một form tạo và sửa để giữ quy tắc kiểm tra dữ liệu nhất quán */}
     <Modal title={editing ? "Sửa đơn vị" : "Thêm đơn vị"} open={open} confirmLoading={saving} okText="Lưu" cancelText="Hủy" onOk={() => form.submit()} onCancel={() => setOpen(false)}>
-      <Form form={form} layout="vertical" onFinish={save}>
-        <Form.Item name="code" label="Mã đơn vị" rules={[{ required: true, message: "Vui lòng nhập mã đơn vị." }]}><Input maxLength={64} /></Form.Item>
-        <Form.Item name="name" label="Tên đơn vị" rules={[{ required: true, message: "Vui lòng nhập tên đơn vị." }]}><Input maxLength={255} /></Form.Item>
+      <Form name="admin-unit-form" form={form} layout="vertical" onFinish={save}>
+        <Form.Item name="code" label="Mã đơn vị" rules={unitCodeRules()}><Input maxLength={INPUT_LIMITS.UNIT_CODE_MAX} /></Form.Item>
+        <Form.Item name="name" label="Tên đơn vị" rules={unitNameRules()}><Input maxLength={INPUT_LIMITS.UNIT_NAME_MAX} /></Form.Item>
         <Form.Item name="unitType" label="Loại đơn vị"><Select allowClear options={UNIT_TYPES} placeholder="Chọn loại đơn vị" /></Form.Item>
         <Form.Item name="sortOrder" label="Thứ tự" rules={[{ required: true, message: "Vui lòng nhập thứ tự." }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
         <Form.Item name="isActive" label="Hoạt động" valuePropName="checked"><Switch /></Form.Item>
@@ -264,17 +274,17 @@ export default function AdminUnits() {
 
           {handoverMode === "NEW_ACCOUNT" ? (
             <>
-              <Form.Item name="username" label="Tên đăng nhập mới" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập mới." }, { min: 3, message: "Tối thiểu 3 ký tự." }, { pattern: /^[A-Za-z0-9._-]+$/, message: "Chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang." }]}>
-                <Input maxLength={64} placeholder="Ví dụ: coso01_canbo2" />
+              <Form.Item name="username" label="Tên đăng nhập mới" rules={usernameRules("Vui lòng nhập tên đăng nhập mới.")}>
+                <Input maxLength={INPUT_LIMITS.USERNAME_MAX} placeholder="Ví dụ: coso01_canbo2" />
               </Form.Item>
-              <Form.Item name="fullName" label="Họ và tên cán bộ tiếp nhận" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập họ và tên." }]}>
-                <Input maxLength={200} />
+              <Form.Item name="fullName" label="Họ và tên cán bộ tiếp nhận" rules={fullNameRules()}>
+                <Input maxLength={INPUT_LIMITS.FULL_NAME_MAX} />
               </Form.Item>
-              <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Email không hợp lệ." }]}>
-                <SensitiveInput label="email" resetKey={`handover-${handoverUnit?.id ?? ""}`} />
+              <Form.Item name="email" label="Email" rules={emailRules()}>
+                <SensitiveInput label="email" maxLength={INPUT_LIMITS.EMAIL_MAX} resetKey={`handover-${handoverUnit?.id ?? ""}`} />
               </Form.Item>
-              <Form.Item name="phone" label="Số điện thoại" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại phải có 9 đến 15 chữ số." }]}>
-                <SensitiveInput label="số điện thoại" resetKey={`handover-${handoverUnit?.id ?? ""}`} />
+              <Form.Item name="phone" label="Số điện thoại" rules={phoneRules()}>
+                <SensitiveInput label="số điện thoại" minLength={INPUT_LIMITS.PHONE_LENGTH} maxLength={INPUT_LIMITS.PHONE_LENGTH} pattern="[0-9]{10}" inputMode="numeric" resetKey={`handover-${handoverUnit?.id ?? ""}`} />
               </Form.Item>
             </>
           ) : (

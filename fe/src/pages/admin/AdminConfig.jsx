@@ -18,6 +18,14 @@ import "dayjs/locale/vi";
 import { evaluationPeriodService } from "../../services/evaluationPeriodService";
 import { criteriaService } from "../../services/criteriaService";
 import { fromVietnamDatePicker, scheduleError, criterionScoreError } from "../../services/configValidation";
+import {
+  CRITERION_CODE_REGEX,
+  hexColorRules,
+  INPUT_LIMITS,
+  notBlankIfPresentRule,
+  safeIdentifierRule,
+  trimmedLengthRule,
+} from "../../services/inputValidation";
 import styles from "./AdminConfig.module.css";
 
 const { Title, Text } = Typography;
@@ -41,7 +49,13 @@ function defaultThresholdValues() {
  * Thứ tự cố định giữ request ổn định và mỗi ngưỡng mang cả cận lẫn nhãn/màu
  */
 function thresholdPayload(thresholds) {
-  return ["EXCELLENT", "GOOD", "PASS", "FAIL"].map((rating) => ({ rating, label: thresholds[rating].label, minPercent: thresholds[rating].minPercent, minExclusive: rating === "EXCELLENT", color: thresholds[rating].color ?? null }));
+  return ["EXCELLENT", "GOOD", "PASS", "FAIL"].map((rating) => ({
+    rating,
+    label: thresholds[rating].label.trim(),
+    minPercent: thresholds[rating].minPercent,
+    minExclusive: rating === "EXCELLENT",
+    color: thresholds[rating].color?.trim() || null,
+  }));
 }
 
 /** Hiển thị một instant UTC trong bộ chọn như giờ lịch Việt Nam UTC+07
@@ -182,7 +196,7 @@ export default function AdminConfig() {
     try {
       setLoadingPeriods(true);
       const payload = {
-        name: values.name,
+        name: values.name.trim(),
         year: values.year,
         maxTotalScore: values.maxTotalScore,
         ...(!currentPeriod?.publishedAt ? { criteriaMode: "FLAT_300" } : {}),
@@ -223,7 +237,13 @@ export default function AdminConfig() {
   const onFinishCriteria = async (values) => {
     try {
       // Xóa lựa chọn cha cần gửi null khi PATCH để đưa nút về gốc tường minh
-      const payload = { ...values, parentId: null };
+      const payload = {
+        ...values,
+        name: values.name.trim(),
+        description: values.description?.trim() || null,
+        evidenceRequirement: values.evidenceRequirement?.trim() || null,
+        parentId: null,
+      };
       if (selectedCriterion) await criteriaService.updateCriteria(currentPeriodId, selectedCriterion.id, payload);
       else await criteriaService.createCriteria(currentPeriodId, payload);
       message.success(selectedCriterion ? "Đã cập nhật tiêu chí" : "Đã thêm tiêu chí");
@@ -414,13 +434,13 @@ export default function AdminConfig() {
         
         <Row gutter={32}>
           <Col xs={24} md={12}>
-            <Form.Item label="Tên kỳ thi đua" name="name" rules={[{ required: true, message: "Vui lòng nhập tên" }]}>
-              <Input size="large" placeholder="VD: Thi đua công tác Đoàn năm 2026" />
+            <Form.Item label="Tên kỳ thi đua" name="name" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập tên" }, trimmedLengthRule(INPUT_LIMITS.PERIOD_NAME_MIN, INPUT_LIMITS.PERIOD_NAME_MAX, "Tên kỳ thi đua"), safeIdentifierRule("Tên kỳ thi đua không được chứa thẻ HTML hoặc biểu tượng cảm xúc.")]}>
+              <Input size="large" maxLength={INPUT_LIMITS.PERIOD_NAME_MAX} placeholder="VD: Thi đua công tác Đoàn năm 2026" />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
-            <Form.Item label="Năm thi đua" name="year" rules={[{ required: true, message: "Vui lòng nhập năm đánh giá" }]}>
-              <InputNumber size="large" style={{ width: "100%" }} />
+            <Form.Item label="Năm thi đua" name="year" rules={[{ required: true, message: "Vui lòng nhập năm đánh giá" }, { type: "integer", min: INPUT_LIMITS.PERIOD_YEAR_MIN, max: INPUT_LIMITS.PERIOD_YEAR_MAX, message: "Năm đánh giá phải là số nguyên từ 2000 đến 2100" }]}>
+              <InputNumber size="large" min={INPUT_LIMITS.PERIOD_YEAR_MIN} max={INPUT_LIMITS.PERIOD_YEAR_MAX} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
@@ -442,8 +462,8 @@ export default function AdminConfig() {
             </Form.Item>
           </Col>
           <Col xs={24} lg={10}>
-            <Form.Item label="Tổng điểm tối đa" name="maxTotalScore" rules={[{ required: true, message: "Vui lòng nhập tổng điểm tối đa" }]}>
-              <InputNumber size="large" min={5} precision={2} disabled={!!currentPeriod?.publishedAt} style={{ width: "100%" }} />
+            <Form.Item label="Tổng điểm tối đa" name="maxTotalScore" rules={[{ required: true, message: "Vui lòng nhập tổng điểm tối đa" }, { type: "integer", min: INPUT_LIMITS.PERIOD_SCORE_MIN, max: INPUT_LIMITS.PERIOD_SCORE_MAX, message: "Tổng điểm tối đa phải là số nguyên từ 5 đến 1000 điểm" }]}>
+              <InputNumber size="large" min={INPUT_LIMITS.PERIOD_SCORE_MIN} max={INPUT_LIMITS.PERIOD_SCORE_MAX} precision={0} disabled={!!currentPeriod?.publishedAt} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
@@ -471,8 +491,8 @@ export default function AdminConfig() {
           {["EXCELLENT", "GOOD", "PASS", "FAIL"].map((rating) => (
             <Col xs={24} sm={12} lg={6} key={rating}>
               <Text strong>{displayLabel(RATING_LABELS, rating, "Mức xếp loại")}</Text>
-              <Form.Item name={["thresholds", rating, "label"]} label="Nhãn" rules={[{ required: true, message: "Vui lòng nhập nhãn" }]}>
-                <Input />
+              <Form.Item name={["thresholds", rating, "label"]} label="Nhãn" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập nhãn" }, trimmedLengthRule(INPUT_LIMITS.THRESHOLD_LABEL_MIN, INPUT_LIMITS.THRESHOLD_LABEL_MAX, "Nhãn"), safeIdentifierRule("Nhãn không được chứa thẻ HTML hoặc biểu tượng cảm xúc.")]}>
+                <Input maxLength={INPUT_LIMITS.THRESHOLD_LABEL_MAX} />
               </Form.Item>
               <Form.Item name={["thresholds", rating, "minPercent"]} label="Điểm tối thiểu (%)" dependencies={[["thresholds", "PASS", "minPercent"], ["thresholds", "GOOD", "minPercent"], ["thresholds", "EXCELLENT", "minPercent"]]} rules={[({ getFieldValue }) => ({ validator() {
                   const t = getFieldValue("thresholds");
@@ -480,8 +500,8 @@ export default function AdminConfig() {
                 } })]}>
                 <InputNumber aria-label={`Ngưỡng ${displayLabel(RATING_LABELS, rating, "xếp loại")}`} min={0} max={rating === "EXCELLENT" ? 99.99 : 100} precision={2} style={{ width: "100%" }} disabled={rating === "FAIL" || !currentPeriodId || !!periodsList.find((period) => period.id === currentPeriodId)?.publishedAt} />
               </Form.Item>
-              <Form.Item name={["thresholds", rating, "color"]} label="Màu">
-                <Input />
+              <Form.Item name={["thresholds", rating, "color"]} label="Màu" rules={hexColorRules()}>
+                <Input maxLength={7} placeholder="#2563eb" />
               </Form.Item>
             </Col>
           ))}
@@ -495,7 +515,7 @@ export default function AdminConfig() {
 
   // ================= GIAO DIỆN TAB 3: TIÊU CHÍ =================
   const criteriaColumns = [
-    { title: "Mã", dataIndex: "code", key: "code", width: 140, render: (text) => <strong className={styles.criterionCode}>{text}</strong> },
+    { title: "Mã", dataIndex: "code", key: "code", width: 140, ellipsis: true, render: (text) => <strong className={styles.criterionCode} title={text}>{text}</strong> },
     { title: "Tên tiêu chí", dataIndex: "name", key: "name" },
     { title: "Điểm tối đa", dataIndex: "maxScore", key: "maxScore", width: 160, align: "center", render: (score) => <Tag color="blue">{score} điểm</Tag> },
     { title: "Yêu cầu minh chứng", dataIndex: "evidenceRequirement", key: "evidenceRequirement", width: 260, render: (value) => value || <Text type="secondary">—</Text> },
@@ -565,13 +585,13 @@ export default function AdminConfig() {
         >
           <Row gutter={16}>
             <Col span={8}>
-              <Form.Item name="code" label="Mã tiêu chí" rules={[{ required: true, message: "Nhập mã" }]}>
-                <Input placeholder="VD: 1.1" />
+              <Form.Item name="code" label="Mã tiêu chí" rules={[{ required: true, whitespace: true, message: "Nhập mã" }, { max: INPUT_LIMITS.CRITERION_CODE_MAX, message: "Mã tiêu chí tối đa 32 ký tự" }, { pattern: CRITERION_CODE_REGEX, message: "Mã tiêu chí chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới hoặc gạch chéo và không có dấu cách" }]}>
+                <Input maxLength={INPUT_LIMITS.CRITERION_CODE_MAX} placeholder="VD: 1.1" />
               </Form.Item>
             </Col>
             <Col span={16}>
-              <Form.Item name="name" label="Tên tiêu chí" rules={[{ required: true, message: "Nhập tên" }]}>
-                <Input placeholder="VD: Công tác tuyên truyền" />
+              <Form.Item name="name" label="Tên tiêu chí" rules={[{ required: true, whitespace: true, message: "Nhập tên" }, trimmedLengthRule(INPUT_LIMITS.CRITERION_NAME_MIN, INPUT_LIMITS.CRITERION_NAME_MAX, "Tên tiêu chí"), safeIdentifierRule("Tên tiêu chí không được chứa thẻ HTML hoặc biểu tượng cảm xúc.")]}>
+                <Input maxLength={INPUT_LIMITS.CRITERION_NAME_MAX} placeholder="VD: Công tác tuyên truyền" />
               </Form.Item>
             </Col>
           </Row>
@@ -586,18 +606,18 @@ export default function AdminConfig() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="evidenceRequirement" label="Yêu cầu minh chứng">
-                <Input placeholder="VD: Báo cáo, hình ảnh..." />
+              <Form.Item name="evidenceRequirement" label="Yêu cầu minh chứng" rules={[notBlankIfPresentRule("Yêu cầu minh chứng không được chỉ gồm khoảng trắng."), { max: INPUT_LIMITS.CRITERION_EVIDENCE_MAX, message: "Yêu cầu minh chứng tối đa 500 ký tự" }, safeIdentifierRule("Yêu cầu minh chứng không được chứa thẻ HTML hoặc biểu tượng cảm xúc.", true)]}>
+                <Input maxLength={INPUT_LIMITS.CRITERION_EVIDENCE_MAX} placeholder="VD: Báo cáo, hình ảnh..." />
               </Form.Item>
             </Col>
           </Row>
 
           {/* Cha và thứ tự được gửi tường minh để cây ổn định khi tạo và sau tải lại */}
-          <Form.Item name="sortOrder" label="Thứ tự hiển thị" initialValue={1} rules={[{ required: true, message: "Vui lòng nhập thứ tự hiển thị" }]}>
-            <InputNumber precision={0} />
+          <Form.Item name="sortOrder" label="Thứ tự hiển thị" initialValue={1} rules={[{ required: true, message: "Vui lòng nhập thứ tự hiển thị" }, { type: "integer", min: INPUT_LIMITS.SORT_ORDER_MIN, max: INPUT_LIMITS.SORT_ORDER_MAX, message: "Thứ tự hiển thị phải là số nguyên từ 0 trở lên" }]}>
+            <InputNumber min={INPUT_LIMITS.SORT_ORDER_MIN} max={INPUT_LIMITS.SORT_ORDER_MAX} precision={0} style={{ width: "100%" }} />
           </Form.Item>
-          <Form.Item name="description" label="Mô tả chi tiết">
-            <Input.TextArea rows={2} placeholder="Nhập mô tả nếu có..." />
+          <Form.Item name="description" label="Mô tả chi tiết" rules={[notBlankIfPresentRule("Mô tả không được chỉ gồm khoảng trắng."), { max: INPUT_LIMITS.CRITERION_DESC_MAX, message: "Mô tả tối đa 2000 ký tự" }, safeIdentifierRule("Mô tả không được chứa thẻ HTML hoặc biểu tượng cảm xúc.", true)]}>
+            <Input.TextArea rows={2} maxLength={INPUT_LIMITS.CRITERION_DESC_MAX} placeholder="Nhập mô tả nếu có..." />
           </Form.Item>
 
           <Divider titlePlacement="left" plain>Quyền minh chứng</Divider>
@@ -649,16 +669,16 @@ export default function AdminConfig() {
         />
       </Card>
       {supplementDialog && <SupplementTransitionModal {...supplementDialog} onClose={() => setSupplementDialog(null)} onChanged={fetchPeriods} />}
-      <Modal title={`Chuyển giai đoạn: ${phaseDialog?.record.name || ""}`} open={!!phaseDialog} onCancel={() => setPhaseDialog(null)} footer={null}>
-        <Space orientation="vertical" style={{ width: "100%" }}>
-          <Text>Giai đoạn hiện tại: {phaseLabels[phaseDialog?.phase]}</Text>
-          {phaseDialog?.options.map((option) => <Space key={option.phase}>
-            {option.phase === "SUPPLEMENT" ? <Button disabled={!option.allowed} onClick={() => { setSupplementDialog({ periodId: phaseDialog.record.id, options: phaseDialog }); setPhaseDialog(null); }}>Bổ sung</Button> : <Popconfirm title={`Chuyển sang ${phaseLabels[option.phase]}?`} description="Hệ thống sẽ kiểm tra lại điều kiện và lưu lịch sử" onConfirm={() => changePhase(option.phase)} okText="Chuyển giai đoạn" cancelText="Hủy" disabled={!option.allowed}>
-              <Button disabled={!option.allowed}>{phaseLabels[option.phase]}</Button>
+      <Modal title={`Chuyển giai đoạn: ${phaseDialog?.record.name || ""}`} open={!!phaseDialog} onCancel={() => setPhaseDialog(null)} footer={null} width={680}>
+        <div className={styles.phaseDialogBody}>
+          <Text strong>Giai đoạn hiện tại: {phaseLabels[phaseDialog?.phase]}</Text>
+          {phaseDialog?.options.map((option) => <div key={option.phase} className={styles.phaseRow}>
+            {option.phase === "SUPPLEMENT" ? <Button className={styles.phaseBtn} disabled={!option.allowed} onClick={() => { setSupplementDialog({ periodId: phaseDialog.record.id, options: phaseDialog }); setPhaseDialog(null); }}>Bổ sung</Button> : <Popconfirm title={`Chuyển sang ${phaseLabels[option.phase]}?`} description="Hệ thống sẽ kiểm tra lại điều kiện và lưu lịch sử" onConfirm={() => changePhase(option.phase)} okText="Chuyển giai đoạn" cancelText="Hủy" disabled={!option.allowed}>
+              <Button className={styles.phaseBtn} disabled={!option.allowed}>{phaseLabels[option.phase]}</Button>
             </Popconfirm>}
-            <Text type="secondary">{option.message}</Text>
-          </Space>)}
-        </Space>
+            <Text type="secondary" className={styles.phaseDesc}>{option.message}</Text>
+          </div>)}
+        </div>
       </Modal>
     </div>
     </ConfigProvider>

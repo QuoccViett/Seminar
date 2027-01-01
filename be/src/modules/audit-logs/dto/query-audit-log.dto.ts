@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { IsDateString, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 import { TimelineQueryDto } from "../../evaluations/dto/feedback.dto.js";
+import { INPUT_LIMITS, NoHtml } from "../../../common/validators/input-rules.js";
 
 /** Các entity được dùng trong lời gọi AuditService.record ở backend hiện tại. */
 export const AUDIT_ENTITIES = [
@@ -32,6 +33,11 @@ export const AUDIT_ACTIONS = [
   "FIRST_REVIEW_COMPLETE",
   "LOGIN_FAILED",
   "LOGIN_SUCCESS",
+  "MFA_CHALLENGE_EXHAUSTED",
+  "MFA_DISABLED",
+  "MFA_ENABLED",
+  "MFA_FAILED",
+  "MFA_RECOVERY_USED",
   "NOTIFICATION_DELIVERY",
   "NOTIFICATION_QUEUED",
   "PASSWORD_CHANGED",
@@ -76,7 +82,8 @@ export class QueryAuditLogDto extends TimelineQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString({ message: "Mã đối tượng phải là chuỗi" })
-  @MaxLength(255, { message: "Mã đối tượng tối đa 255 ký tự" })
+  @MaxLength(INPUT_LIMITS.AUDIT_ENTITY_ID_MAX, { message: "Mã đối tượng tối đa 128 ký tự" })
+  @NoHtml(false, { message: "Mã đối tượng không được chứa thẻ HTML hoặc ký tự điều khiển" })
   entityId?: string;
 
   @ApiPropertyOptional({ example: "REVIEW_SCORE" })

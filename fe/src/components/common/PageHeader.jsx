@@ -1,5 +1,6 @@
 import { Input, Button, Space } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { INPUT_LIMITS } from "../../services/inputValidation";
 import styles from "./PageHeader.module.css";
 
 export default function PageHeader({ 
@@ -24,6 +25,7 @@ export default function PageHeader({
               size="large"
               placeholder={searchPlaceholder} 
               prefix={<SearchOutlined />} 
+              maxLength={INPUT_LIMITS.SEARCH_MAX}
               onChange={(e) => onSearch(e.target.value)}
               allowClear
               style={{ width: 300, borderRadius: 8 }}

@@ -31,16 +31,23 @@ test("sau chốt chỉ đọc, nội dung được render văn bản", async () 
   expect(await screen.findByText(/Hệ thống/)).toBeInTheDocument();
 });
 
-/** Validation trả lỗi content phải hiện đủ lý do cạnh ô nhập và giữ nguyên bản nháp để sửa
- * Chỉ giả biên API của component, bộ browser kiểm riêng quy tắc từ chối HTML trên backend thật
+/** Validation trả lỗi content phải hiện đủ lý do cạnh ô nhập và giữ nguyên bản nháp để sửa;
+ * riêng nội dung chứa thẻ HTML bị chặn ngay tại trình duyệt theo VAL-C03 (UR-02).
  */
-test("lỗi trường phản hồi không bị thông báo tổng quát che mất", async () => {
+test("lỗi trường phản hồi không bị thông báo tổng quát che mất và chặn thẻ HTML ngay tại trình duyệt", async () => {
   setup();
-  apiClient.post.mockRejectedValue({ message: "Dữ liệu gửi lên không hợp lệ", fieldErrors: [{ field: "content", messages: ["Nội dung phải là văn bản thuần"] }] });
+  apiClient.post.mockRejectedValue({ message: "Dữ liệu gửi lên không hợp lệ", fieldErrors: [{ field: "content", messages: ["Nội dung phản hồi không hợp lệ"] }] });
   render(<FeedbackPanel evaluationId="record" status="DRAFT" />);
-  fireEvent.change(await screen.findByLabelText("Nội dung phản hồi"), { target: { value: "<b>Nội dung cần sửa</b>" } });
-  fireEvent.click(screen.getByText("Gửi phản hồi"));
-  await screen.findByText("Dữ liệu gửi lên không hợp lệ; Nội dung phải là văn bản thuần");
-  expect(screen.getByLabelText("Nội dung phản hồi")).toHaveValue("<b>Nội dung cần sửa</b>");
-  expect(screen.getByLabelText("Nội dung phản hồi")).toHaveAttribute("aria-invalid", "true");
+  const textarea = await screen.findByLabelText("Nội dung phản hồi");
+  fireEvent.change(textarea, { target: { value: "<b>Nội dung cần sửa</b>" } });
+  expect(screen.getByText(/không chứa thẻ HTML/u)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Gửi phản hồi" })).toBeDisabled();
+  expect(textarea).toHaveAttribute("aria-invalid", "true");
+
+  fireEvent.change(textarea, { target: { value: "Nội dung văn bản thuần cần kiểm tra" } });
+  expect(screen.getByRole("button", { name: "Gửi phản hồi" })).not.toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Gửi phản hồi" }));
+  await screen.findByText("Dữ liệu gửi lên không hợp lệ; Nội dung phản hồi không hợp lệ");
+  expect(textarea).toHaveValue("Nội dung văn bản thuần cần kiểm tra");
+  expect(textarea).toHaveAttribute("aria-invalid", "true");
 });

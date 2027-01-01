@@ -4,6 +4,7 @@ import { ERROR_CODES } from "./error-codes.js";
 export const ERROR_MESSAGES: Record<string, string> = {
   [ERROR_CODES.VALIDATION_ERROR]: "Dữ liệu gửi lên không hợp lệ.",
   [ERROR_CODES.UNAUTHORIZED]: "Bạn cần đăng nhập để tiếp tục.",
+  [ERROR_CODES.SESSION_ENDED]: "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.",
   [ERROR_CODES.FORBIDDEN]: "Bạn không có quyền thực hiện thao tác này.",
   [ERROR_CODES.NOT_FOUND]: "Không tìm thấy dữ liệu được yêu cầu.",
   [ERROR_CODES.CONFLICT]: "Dữ liệu bị xung đột.",

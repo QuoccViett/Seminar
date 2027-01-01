@@ -232,7 +232,7 @@ test("login returns safe user data and stores only a hash of the refresh token",
     await makeService();
 
   const result = await service.login({
-    username: " admin ",
+    username: "admin",
     password: "correct-password",
   });
 
@@ -466,7 +466,7 @@ test("change password rejects a wrong current password with 400", async () => {
   await assert.rejects(
     service.changePassword(
       { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
-      { currentPassword: "wrong-password", newPassword: "new-password-123" },
+      { currentPassword: "wrong-password", newPassword: "Str0ng#Pass!2027" },
     ),
     (error: unknown) =>
       http(error).getStatus() === 400 &&
@@ -495,12 +495,12 @@ test("change password updates the hash, clears mustChangePassword and revokes re
 
   const result = await service.changePassword(
     { id: "11111111-1111-4111-8111-111111111111", role: "ADMIN", unitId: null, sid: "test-sid" },
-    { currentPassword: "correct-password", newPassword: "new-password-123" },
+    { currentPassword: "correct-password", newPassword: "Str0ng#Pass!2027" },
   );
 
   assert.equal(userUpdates.length, 1);
   assert.equal(userUpdates[0]?.mustChangePassword, false);
-  assert.equal(await bcrypt.compare("new-password-123", String(userUpdates[0]?.passwordHash)), true);
+  assert.equal(await bcrypt.compare("Str0ng#Pass!2027", String(userUpdates[0]?.passwordHash)), true);
   assert.equal(revokeCalls.length, 1);
   assert.equal("passwordHash" in result, false);
 });

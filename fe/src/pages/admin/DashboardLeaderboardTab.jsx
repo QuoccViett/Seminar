@@ -6,7 +6,8 @@ import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 import { statusLabels } from "../../components/records/SelfEvaluationCard";
 import { ratingLabel } from "../../services/displayLabels";
 import { HorizontalBar } from "./DashboardCharts";
-import { formatDate, formatNumber, formatScore, matchesName } from "./dashboardPresentation";
+import { DASHBOARD_STATUS_OPTIONS, formatDate, formatNumber, formatScore, matchesName } from "./dashboardPresentation";
+import { INPUT_LIMITS } from "../../services/inputValidation";
 import styles from "./AdminDashboard.module.css";
 
 export default function DashboardLeaderboardTab({ rows, error, onRetry, periodId, updatedAt }) {
@@ -16,7 +17,10 @@ export default function DashboardLeaderboardTab({ rows, error, onRetry, periodId
   const [rating, setRating] = useState();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const ratingOptions = [...new Set(rows.map((row) => row.ratingLabel).filter(Boolean))].map((value) => ({ value, label: value }));
+  const ratingOptions = [
+    { value: "", label: "Tất cả phân loại" },
+    ...[...new Set(rows.map((row) => row.ratingLabel).filter(Boolean))].map((value) => ({ value, label: value })),
+  ];
   const filtered = rows.filter((row) => matchesName(row.unitName, search) && (!status || row.status === status) && (!rating || row.ratingLabel === rating));
   const canRank = (row) => row.hasScore !== false && row.currentTotal != null && row.status !== "DRAFT";
   const ranked = filtered.filter(canRank);
@@ -26,9 +30,9 @@ export default function DashboardLeaderboardTab({ rows, error, onRetry, periodId
     <Typography.Paragraph>Tổng số: <strong>{rows.length}</strong> đơn vị. Tự động cập nhật mỗi 30 giây khi mở tab này.{updatedAt && <> Cập nhật thành công: <time dateTime={updatedAt.toISOString()}>{formatDate(updatedAt)}</time>.</>}</Typography.Paragraph>
     {error && <Alert type="error" showIcon title={error} action={<Button onClick={onRetry}>Thử lại</Button>} />}
     <Space wrap className={styles.toolbar}>
-      <Input aria-label="Tìm đơn vị trong bảng xếp hạng" placeholder="Tìm tên đơn vị" allowClear value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-      <Select aria-label="Lọc phân loại" placeholder="Tất cả phân loại" allowClear className={styles.filterSelect} value={rating} options={ratingOptions} onChange={(value) => { setRating(value); setPage(1); }} />
-      <Select aria-label="Lọc trạng thái xếp hạng" placeholder="Tất cả trạng thái" allowClear className={styles.filterSelect} value={status} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); }} />
+      <Input aria-label="Tìm đơn vị trong bảng xếp hạng" placeholder="Tìm tên đơn vị" maxLength={INPUT_LIMITS.SEARCH_MAX} allowClear value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+      <Select aria-label="Lọc phân loại" placeholder="Tất cả phân loại" allowClear className={styles.filterSelect} value={rating ?? ""} options={ratingOptions} onChange={(value) => { setRating(value || undefined); setPage(1); }} />
+      <Select aria-label="Lọc trạng thái xếp hạng" placeholder="Tất cả trạng thái" allowClear className={styles.filterSelect} value={status ?? ""} options={DASHBOARD_STATUS_OPTIONS} onChange={(value) => { setStatus(value || undefined); setPage(1); }} />
     </Space>
     {top.length > 0 && <div className={styles.withSummary}>
       <figure className={styles.ranking} aria-label="Các đơn vị dẫn đầu theo điểm hiệu lực">

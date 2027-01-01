@@ -78,7 +78,13 @@ html, body, #root {
 .phase-option-content { white-space: normal; }
 .phase-transition-options .ant-select-item-option.phase-option-current { color: var(--app-primary); background: var(--app-selected); font-weight: 600; box-shadow: inset 3px 0 0 var(--app-primary); }
 
-.review-code { display: inline-block; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.review-code { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.evidence-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.evidence-item { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; background: #fafafa; border: 1px solid var(--app-border); border-radius: 6px; text-align: left; }
+.evidence-item-main { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.evidence-item-tag { flex-shrink: 0; margin-top: 1px; }
+.evidence-item-name { flex: 1 1 auto; min-width: 0; text-align: left; overflow-wrap: anywhere; line-height: 1.45; }
+.evidence-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .review-table .ant-input-number { width: 140px; }
 .review-table .ant-space-vertical { width: 100%; }
 .review-table .ant-typography { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -216,6 +222,11 @@ summary { cursor: pointer; color: var(--app-primary-hover); padding-block: 8px; 
 .ant-space-item, .ant-space, .ant-input-number, .ant-select, .ant-card, .ant-btn { min-width: 0; max-width: 100%; }
 .ant-card-head-title { white-space: normal !important; overflow-wrap: anywhere; }
 :is(.self-evaluation-table,.review-table) .ant-table-cell { padding: 12px 10px !important; text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
+:is(.self-evaluation-table,.review-table) .ant-table-thead > tr > th:not(:last-child),
+:is(.self-evaluation-table,.review-table) .ant-table-tbody > tr > td:not(:last-child),
+:is(.self-evaluation-table,.review-table) .ant-table-summary > tr > td:not(:last-child) {
+  border-inline-end: 1px solid var(--app-table-border) !important;
+}
 :is(.self-evaluation-table,.review-table) .ant-input-number { width: 100%; }
 :is(.self-evaluation-table,.review-table) input.ant-input-number-input { text-align: center; font-variant-numeric: tabular-nums; }
 :is(.score-tools,.self-evaluation-table,.review-table) .ant-btn { height: auto; min-height: 40px; white-space: normal; }
@@ -225,6 +236,8 @@ summary { cursor: pointer; color: var(--app-primary-hover); padding-block: 8px; 
   :is(.self-evaluation-table,.review-table) :is(colgroup,thead,.ant-table-measure-row) { display:none; }
   :is(.self-evaluation-table,.review-table) tr { border-bottom: 3px solid var(--app-table-border); }
   :is(.self-evaluation-table,.review-table) td:empty { display: none; }
+  :is(.self-evaluation-table,.review-table) .ant-table-tbody > tr > td,
+  :is(.self-evaluation-table,.review-table) .ant-table-summary > tr > td { border-inline-end: none !important; }
   .self-evaluation-table tbody td:nth-child(3)::before { content: "Tối đa: "; }
   .self-evaluation-table tbody td:nth-child(4)::before { content: "Điểm tự chấm: "; }
   .review-table tbody td:nth-child(4)::before { content: "Thẩm định"; font-weight: 600; }

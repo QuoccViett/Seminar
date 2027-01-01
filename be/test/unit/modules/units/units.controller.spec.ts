@@ -183,7 +183,7 @@ test("UpdateUnitDto rejects a blank name", async () => {
 
 test("CreateUnitDto accepts each of the 3 unit types", async () => {
   for (const unitType of ["CONG_AN_QUAN_HUYEN", "PHONG_NGHIEP_VU", "DON_VI_TRUC_THUOC"]) {
-    const dto = await validate(CreateUnitDto, { code: "A", name: "B", unitType });
+    const dto = await validate(CreateUnitDto, { code: "DV01", name: "Đơn vị B", unitType });
 
     assert.equal(dto.unitType, unitType);
   }
@@ -191,7 +191,7 @@ test("CreateUnitDto accepts each of the 3 unit types", async () => {
 
 test("CreateUnitDto rejects an unknown unit type", async () => {
   await assert.rejects(
-    validate(CreateUnitDto, { code: "A", name: "B", unitType: "ABC" }),
+    validate(CreateUnitDto, { code: "DV01", name: "Đơn vị B", unitType: "ABC" }),
     (error: unknown) => getStatus(error) === 400,
   );
 });

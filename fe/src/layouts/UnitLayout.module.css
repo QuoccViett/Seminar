@@ -130,8 +130,10 @@
 }
 
 .userInfo span:last-child {
-  max-width: 260px;
-  overflow-wrap: anywhere;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .content {

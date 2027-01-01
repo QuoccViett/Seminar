@@ -32,9 +32,9 @@ test("VC04 quản trị qua backend và PostgreSQL thật", async () => {
   const base = await app.getUrl();
   const suffix = randomUUID().slice(0, 8);
   const adminName = `vc04-admin-${suffix}`;
-  const unitPassword = ["MatkhauVC04", "DonVi9"].join("");
-  const afterResetPassword = ["MatkhauVC04", "SauReset9"].join("");
-  const secondAdminPassword = ["MatkhauVC04", "Admin9"].join("");
+  const unitPassword = ["MatkhauVC04#", "DonVi9!"].join("");
+  const afterResetPassword = ["MatkhauVC04#", "SauReset9!"].join("");
+  const secondAdminPassword = ["MatkhauVC04#", "Admin9!"].join("");
   const now = new Date();
 
   /** Gửi yêu cầu HTTP thật với token tùy chọn, chỉ parse JSON từ phản hồi của ứng dụng

@@ -5,7 +5,8 @@ import { useNavigate } from "react-router-dom";
 import EvaluationStatusTag from "../../components/common/EvaluationStatusTag";
 import { statusLabels } from "../../components/records/SelfEvaluationCard";
 import { Donut, HorizontalBar } from "./DashboardCharts";
-import { formatDate, formatNumber, matchesName, percentOf } from "./dashboardPresentation";
+import { DASHBOARD_STATUS_OPTIONS, formatDate, formatNumber, matchesName, percentOf } from "./dashboardPresentation";
+import { INPUT_LIMITS } from "../../services/inputValidation";
 import styles from "./AdminDashboard.module.css";
 
 const statusColors = {
@@ -74,8 +75,8 @@ export default function DashboardProgressTab({ active, refresh, overview, rows, 
     <Card title="Tiến độ từng đơn vị">
       {error && <Alert type="error" showIcon title={error} action={<Button onClick={onRetry}>Thử lại</Button>} />}
       <Space wrap className={styles.toolbar}>
-        <Input aria-label="Tìm đơn vị theo tiến độ" placeholder="Tìm tên đơn vị" allowClear value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-        <Select aria-label="Lọc trạng thái tiến độ" placeholder="Tất cả trạng thái" allowClear className={styles.filterSelect} value={status} options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} onChange={(value) => { setStatus(value); setPage(1); }} />
+        <Input aria-label="Tìm đơn vị theo tiến độ" placeholder="Tìm tên đơn vị" maxLength={INPUT_LIMITS.SEARCH_MAX} allowClear value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+        <Select aria-label="Lọc trạng thái tiến độ" placeholder="Tất cả trạng thái" allowClear className={styles.filterSelect} value={status ?? ""} options={DASHBOARD_STATUS_OPTIONS} onChange={(value) => { setStatus(value || undefined); setPage(1); }} />
       </Space>
       <Table rowKey="evaluationId" dataSource={filtered} scroll={{ x: 850 }} locale={{ emptyText: error && !rows.length ? "Dữ liệu chưa tải được" : "Không có đơn vị phù hợp" }} pagination={{ current: Math.min(page, Math.max(1, Math.ceil(filtered.length / 10))), pageSize: 10, showSizeChanger: false, onChange: setPage, showTotal: (total) => `${total} đơn vị` }} columns={[
         { title: "STT", width: 64, align: "center", render: (_, row) => rows.indexOf(row) + 1 },

@@ -2,6 +2,7 @@ import { UnprocessableEntityException } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import { Prisma } from "../../generated/prisma/client.js";
 import { inspectXlsxArchive } from "../../common/services/xlsx-archive.js";
+import { CRITERION_CODE_REGEX, INPUT_LIMITS, isSafeIdentifierText } from "../../common/validators/input-rules.js";
 
 export const CRITERIA_HEADERS = ["Mã tiêu chí", "Tên tiêu chí", "Điểm tối đa", "Thứ tự", "Mô tả", "Hướng dẫn minh chứng"];
 export type CriteriaImportRow = {
@@ -112,8 +113,12 @@ export async function parseCriteriaWorkbook(file: CriteriaSpreadsheet): Promise<
       sortOrder: number(3, rowNumber - 1), description: values[4]!, evidenceRequirement: values[5]!,
       allowText: true, allowFile: true, allowLink: true, evidenceRequired: false, errors };
     if (!row.code || !row.name) errors.push("Mã và tên tiêu chí không được để trống.");
+    if (row.code && !CRITERION_CODE_REGEX.test(row.code)) errors.push("Mã tiêu chí tối đa 32 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang, gạch dưới hoặc gạch chéo.");
+    if (row.name && ([...row.name].length > INPUT_LIMITS.CRITERION_NAME_MAX || !isSafeIdentifierText(row.name))) errors.push("Tên tiêu chí tối đa 255 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+    if (row.description && ([...row.description].length > INPUT_LIMITS.CRITERION_DESC_MAX || !isSafeIdentifierText(row.description, true))) errors.push("Mô tả tối đa 2000 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+    if (row.evidenceRequirement && ([...row.evidenceRequirement].length > INPUT_LIMITS.CRITERION_EVIDENCE_MAX || !isSafeIdentifierText(row.evidenceRequirement, true))) errors.push("Hướng dẫn minh chứng tối đa 500 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
     if (row.maxScore < 5 || row.maxScore > 15 || !new Prisma.Decimal(row.maxScore).times(100).isInteger()) errors.push("Điểm tối đa phải từ 5 đến 15 và có tối đa 2 chữ số thập phân.");
-    if (!Number.isSafeInteger(row.sortOrder) || Math.abs(row.sortOrder) > 2147483647) errors.push("Thứ tự phải là số nguyên trong phạm vi cho phép.");
+    if (!Number.isSafeInteger(row.sortOrder) || row.sortOrder < INPUT_LIMITS.SORT_ORDER_MIN || row.sortOrder > INPUT_LIMITS.SORT_ORDER_MAX) errors.push("Thứ tự phải là số nguyên từ 0 đến 100000.");
     if (values.some((value) => value.length > 10000)) errors.push("Nội dung mỗi ô không được vượt quá 10.000 ký tự.");
     rows.push(row);
   });

@@ -6,6 +6,7 @@ import { EvaluationPeriodsModule } from "./modules/evaluation-periods/evaluation
 import { CriteriaModule } from "./modules/criteria/criteria.module.js";
 import { AuditLogsModule } from "./modules/audit-logs/audit-logs.module.js";
 import { HealthController } from "./health/health.controller.js";
+import { AdminFallbackModule } from "./common/controllers/admin-fallback.controller.js";
 import { HttpLoggingMiddleware } from "./common/middleware/http-logging.middleware.js";
 import { DashboardModule } from "./modules/dashboard/dashboard.module.js";
 import { ExportsModule } from "./modules/exports/exports.module.js";
@@ -35,6 +36,8 @@ import { BackgroundTasksModule } from "./worker/background-tasks.module.js";
     // Chạy quét mốc kỳ bằng transaction và giữ quyền API độc lập với nhịp quét
     SchedulerModule,
     BackgroundTasksModule.register(),
+    // Luôn đặt cuối cùng để chỉ bắt đường dẫn /api/v1/admin/* không khớp route thật (SEC-L06)
+    AdminFallbackModule,
   ],
   controllers: [HealthController],
   providers: [HttpLoggingMiddleware],

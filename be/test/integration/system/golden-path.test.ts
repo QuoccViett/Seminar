@@ -206,14 +206,14 @@ test("VC17 refresh cạnh tranh và reuse không để lại refresh token còn 
  * Các biên ký tự và byte được tách riêng, mật khẩu hợp lệ nối tiếp nhau để kiểm hash cũ và thu hồi phiên
  * Không ghi plaintext hoặc hash vào báo cáo, chỉ giữ số lượng trường hợp và tên các biên đã kiểm
  */
-test("VC17 mật khẩu 7/8/9/10 ký tự, Unicode và 72/73 byte qua HTTP thật", async () => {
+test("VC17 mật khẩu 11/12 ký tự, khoảng trắng, Unicode và 72/73 byte qua HTTP thật", async () => {
   const scenario = await h.scenario(); const account = scenario.records[0];
   let password = h.password; let token = account.token;
-  const invalid = ["Chu1234", "12345678", "password1", account.username, password, "đ".repeat(35) + "ab1"];
+  const invalid = ["Chu#2027Xy9", "123456789012", "Password123!", "Abc 2027Xy!@", account.username, password, "đêôơưă".repeat(5) + "Ab#9Xy7Zw2Km!"];
   assertProjection((await request("GET", "auth/me", token)).body);
   assertProjection((await request("GET", "users")).body);
   for (const candidate of invalid) assert.equal((await request("POST", "auth/change-password", token, { currentPassword: password, newPassword: candidate })).status, 400);
-  for (const candidate of ["Chu12345", "Chua12345", "Chuab12345", "Mậtkhẩu9", "đ".repeat(35) + "a1"]) {
+  for (const candidate of ["Chuan#2027Xy", "Chuan!2027XyZ", "Chuan@2027XyZa", "Mậtkhẩu#2027!", "đêôơưă".repeat(5) + "Ab#9Xy7Zw2Km"]) {
     const changed = await request("POST", "auth/change-password", token, { currentPassword: password, newPassword: candidate });
     assert.equal(changed.status, 200); assertProjection(changed.body, false, true);
     assert.equal((await request("GET", "auth/me", token)).status, 401);
@@ -221,7 +221,7 @@ test("VC17 mật khẩu 7/8/9/10 ký tự, Unicode và 72/73 byte qua HTTP thậ
     assert.equal(await bcrypt.compare(candidate, user.passwordHash), true);
     password = candidate; token = changed.body.accessToken;
   }
-  evidence.password = { invalid: invalid.length, valid: 5, boundaries: ["7/8/9/10 ký tự", "Unicode", "72/73 byte", "username", "hash cũ", "phổ biến", "thu hồi access cũ"] };
+  evidence.password = { invalid: invalid.length, valid: 5, boundaries: ["11/12 ký tự", "khoảng trắng", "Unicode", "72/73 byte", "username", "hash cũ", "phổ biến", "thu hồi access cũ"] };
 });
 
 /** Ép cả hai thứ tự gửi/reset bằng cổng chờ trong provider giả, DB và reset HTTP vẫn thật.

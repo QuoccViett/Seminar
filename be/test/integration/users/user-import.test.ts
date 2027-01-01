@@ -57,7 +57,7 @@ test("VC07 import qua backend thật và PostgreSQL riêng", async () => {
   process.env.CREDENTIALS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   process.env.WEB_PUSH_ENABLED = "false";
   process.env.ZALO_ZNS_ENABLED = "false";
-  const changedPassword = randomBytes(12).toString("hex");
+  const changedPassword = `Vc07-${randomBytes(10).toString("hex")}!9`;
 
   const distUrl = new URL("../../../dist/", import.meta.url);
   const { AppModule } = await import(new URL("app.module.js", distUrl).href);

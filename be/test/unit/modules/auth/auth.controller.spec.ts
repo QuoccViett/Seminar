@@ -108,14 +108,15 @@ test("hai bước đăng nhập chuyển đúng dữ liệu, IP và không đặ
   assert.equal(cookieSent, false);
 });
 
-test("DTO bước hai chỉ nhận challenge hợp lệ và OTP hoặc mã khôi phục", async () => {
+test("DTO bước hai lọc trường lạ, chặn rỗng và giao kiểm tra format về service trả 401 thống nhất (SEC-I01)", async () => {
   const challengeToken = "A".repeat(43);
   const dto = await validate(LoginMfaDto, { challengeToken, otp: "654321", password: "not-retained" });
   assert.equal(dto.challengeToken, challengeToken);
   assert.equal("password" in dto, false);
   await validate(LoginMfaDto, { challengeToken, otp: "A".repeat(22) });
-  await assert.rejects(validate(LoginMfaDto, { challengeToken, otp: "123" }), (error: unknown) => getStatus(error) === 400);
-  await assert.rejects(validate(LoginChallengeDto, { challengeToken: "access-token" }), (error: unknown) => getStatus(error) === 400);
+  await validate(LoginMfaDto, { challengeToken: "bogus-xxx", otp: "000000" });
+  await assert.rejects(validate(LoginMfaDto, { challengeToken, otp: "" }), (error: unknown) => getStatus(error) === 400);
+  await assert.rejects(validate(LoginChallengeDto, { challengeToken: "" }), (error: unknown) => getStatus(error) === 400);
 });
 
 test("refresh forwards the body to AuthService.refresh", async () => {
@@ -215,16 +216,16 @@ test("RefreshTokenDto rejects an empty refresh token", async () => {
   );
 });
 
-test("ChangePasswordDto accepts a password of 8 to 72 characters", async () => {
+test("ChangePasswordDto accepts a strong password of 12 to 72 characters without spaces", async () => {
   const dto = await validate(ChangePasswordDto, {
     currentPassword: "old-password",
-    newPassword: "12345678",
+    newPassword: "Str0ng#Pass!2027",
   });
 
-  assert.equal(dto.newPassword, "12345678");
+  assert.equal(dto.newPassword, "Str0ng#Pass!2027");
 });
 
-test("ChangePasswordDto rejects a new password shorter than 8 characters", async () => {
+test("ChangePasswordDto rejects a new password shorter than 12 characters", async () => {
   await assert.rejects(
     validate(ChangePasswordDto, {
       currentPassword: "old-password",

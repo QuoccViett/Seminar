@@ -29,6 +29,11 @@ async function bootstrap(): Promise<void> {
   // CSP chặt cho API; Swagger chỉ được nới script ở đúng đường tài liệu ngoài production.
   app.use(
     helmet({
+      strictTransportSecurity: {
+        maxAge: 63072000,
+        includeSubDomains: true,
+        preload: config.get<boolean>("HSTS_PRELOAD", false),
+      },
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),

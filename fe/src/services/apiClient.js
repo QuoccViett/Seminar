@@ -109,11 +109,12 @@ apiClient.interceptors.response.use(
       && ["MFA_INVALID", "INVALID_CREDENTIALS"].includes(error.response?.data?.code)) {
       return Promise.reject(normalizeError(error));
     }
-    if (error.response?.status === 401 && !publicAuth && ["SESSION_REPLACED", "SESSION_IDLE_TIMEOUT"].includes(error.response?.data?.code)) {
+    if (error.response?.status === 401 && !publicAuth && ["SESSION_REPLACED", "SESSION_IDLE_TIMEOUT", "SESSION_ENDED"].includes(error.response?.data?.code)) {
       const sentToken = config?.headers?.Authorization?.replace(/^Bearer\s+/i, "");
       if (sentToken && sentToken === getAccessToken()) {
         clearSession();
-        window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason: error.response.data.code === "SESSION_IDLE_TIMEOUT" ? "idle" : "replaced" } }));
+        const reason = ({ SESSION_IDLE_TIMEOUT: "idle", SESSION_REPLACED: "replaced", SESSION_ENDED: "ended" })[error.response.data.code];
+        window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason } }));
       }
       return Promise.reject(normalizeError(error));
     }
@@ -130,7 +131,7 @@ apiClient.interceptors.response.use(
         // Chỉ phiên vẫn trùng mốc bắt đầu mới nhận thông báo hết hạn và lệnh xóa kho nháp
         if (getSessionKey() === sessionKeyAtStart) {
           clearSession();
-          const reason = ({ SESSION_REPLACED: "replaced", SESSION_IDLE_TIMEOUT: "idle" })[refreshError.response?.data?.code];
+          const reason = ({ SESSION_REPLACED: "replaced", SESSION_IDLE_TIMEOUT: "idle", SESSION_ENDED: "ended" })[refreshError.response?.data?.code];
           window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: { reason } }));
         }
       }
