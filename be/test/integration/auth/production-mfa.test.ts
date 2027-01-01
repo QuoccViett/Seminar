@@ -40,7 +40,7 @@ test("production HTTP/PG: MFA bắt buộc ADMIN, OTP/recovery một lần và t
     assert.equal(first.user.mfaEnrollmentRequired, true);
     const forbidden = await request("units", undefined, first.accessToken); assert.equal(forbidden.status, 403);
     assert.equal((await forbidden.json()).code, "MFA_ENROLLMENT_REQUIRED");
-    assert.equal((await request("auth/mfa/setup", { password: "wrong" }, first.accessToken)).status, 401);
+    assert.equal((await request("auth/mfa/setup", { password: "wrong-pass" }, first.accessToken)).status, 401);
     const setupResponse = await request("auth/mfa/setup", { password }, first.accessToken); assert.equal(setupResponse.status, 200);
     const setup = await setupResponse.json() as { secret: string; otpauthUrl: string };
     assert.match(setup.otpauthUrl, /^otpauth:\/\/totp\//);

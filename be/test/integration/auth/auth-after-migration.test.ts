@@ -45,7 +45,7 @@ test("Auth hoạt động sau migration VC03", async () => {
     assert.equal(login.status, 200);
     const initial = await login.json() as { accessToken: string; refreshToken: string; user: { mustChangePassword: boolean } };
     assert.equal(initial.user.mustChangePassword, true);
-    assert.equal((await request("auth/login", { username, password: "wrong" })).status, 401);
+    assert.equal((await request("auth/login", { username, password: "wrong-pass" })).status, 401);
     const conflict = await request("auth/login", { username, password: "123456" });
     assert.equal(conflict.status, 409);
     assert.equal((await conflict.json() as { code: string }).code, "SESSION_ACTIVE_ELSEWHERE");
