@@ -7,6 +7,12 @@ import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import styles from "./LoginPage.module.css";
 import { applyFormError } from "../../services/formErrors";
 import { SensitiveText } from "../../components/common/SensitiveField";
+import {
+  INPUT_LIMITS,
+  loginPasswordRules,
+  otpOrRecoveryRules,
+  usernameRules,
+} from "../../services/inputValidation";
 
 const { Title } = Typography;
 
@@ -189,19 +195,19 @@ export default function LoginPage() {
         {challenge ? <>
           {otpError && <Alert title={otpError} type="error" showIcon className={styles.alert} />}
           <Form form={otpForm} name="login-mfa" onFinish={verifyCode} size="large" layout="vertical">
-            <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true, message: "Nhập mã từ ứng dụng xác thực hoặc mã khôi phục." }]}>
+            <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={otpOrRecoveryRules("Nhập mã từ ứng dụng xác thực hoặc mã khôi phục.")}>
               <Input placeholder="Mã 6 chữ số hoặc mã khôi phục" autoComplete="one-time-code" maxLength={22} autoFocus />
             </Form.Item>
             <Form.Item><Button type="primary" htmlType="submit" className={styles.submitBtn} loading={loading}>Xác thực</Button></Form.Item>
             <Button block onClick={cancelVerification} disabled={loading}>Hủy</Button>
           </Form>
         </> : <Form form={form} name="login" onFinish={onFinish} onValuesChange={() => setLoginError("")} size="large" layout="vertical">
-          <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập!" }]}>
-            <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" onAnimationStart={handleAutofillRepaint} />
+          <Form.Item name="username" label="Tên đăng nhập" rules={usernameRules("Vui lòng nhập tên đăng nhập!")}>
+            <Input prefix={<UserOutlined />} placeholder="Tên đăng nhập" autoComplete="username" maxLength={INPUT_LIMITS.USERNAME_MAX} onAnimationStart={handleAutofillRepaint} />
           </Form.Item>
 
-          <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" onAnimationStart={handleAutofillRepaint} />
+          <Form.Item name="password" label="Mật khẩu" rules={loginPasswordRules()}>
+            <Input.Password prefix={<LockOutlined />} placeholder="Mật khẩu" autoComplete="current-password" maxLength={INPUT_LIMITS.LOGIN_PASSWORD_MAX} onAnimationStart={handleAutofillRepaint} />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 0 }}>

@@ -11,10 +11,15 @@ import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { MfaService } from "./mfa.service.js";
 import { invalidLoginChallenge, LoginChallengeService } from "./login-challenge.service.js";
 import { VneidProvider } from "./vneid.provider.js";
+import {
+  INPUT_LIMITS,
+  isNotBlankText,
+  USERNAME_REGEX,
+  validateStrongPassword,
+} from "../../common/validators/input-rules.js";
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
-const COMMON_PASSWORDS = new Set(["123456", "12345678", "123456789", "password1", "password123", "123456a", "qwerty123", "admin123"]);
 type SafeUser = {
   id: string; username: string; fullName: string; role: string; unitId: string | null; mustChangePassword: boolean; credentialVersion: number;
   vneidSubject?: string | null; vneidCitizenId?: string | null; vneidFullName?: string | null; vneidLevel?: number | null; vneidLinkedAt?: Date | null;
@@ -109,10 +114,14 @@ export class AuthService {
    * Không phân biệt tài khoản khóa, đơn vị khóa hoặc sai mật khẩu trong phản hồi lỗi
    */
   private async validateLogin(body: { username?: unknown; password?: unknown; force?: unknown } | null | undefined, ip?: string) {
-    if (typeof body?.username !== "string" || body.username.trim().length < 3 || body.username.trim().length > 64) throw validationError("username", "Tên đăng nhập phải có từ 3 đến 64 ký tự.");
-    if (typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) throw validationError("password", "Mật khẩu phải có từ 1 đến 128 ký tự.");
+    if (typeof body?.username !== "string" || !USERNAME_REGEX.test(body.username)) {
+      throw validationError("username", "Tên đăng nhập phải có từ 3 đến 64 ký tự chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang và không có dấu cách.");
+    }
+    if (typeof body.password !== "string" || !isNotBlankText(body.password) || body.password.length < INPUT_LIMITS.LOGIN_PASSWORD_MIN || body.password.length > INPUT_LIMITS.LOGIN_PASSWORD_MAX) {
+      throw validationError("password", "Mật khẩu phải có từ 6 đến 128 ký tự và không được toàn dấu cách.");
+    }
     if (body.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
-    const user = await this.prisma.user.findUnique({ where: { username: body.username.trim() }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { isActive: true } } } });
+    const user = await this.prisma.user.findUnique({ where: { username: body.username.toLowerCase() }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { isActive: true } } } });
     const matches = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     if (!user || !matches || !this.isUsable(user)) {
       await this.audit?.record({ actorId: user?.id ?? null, action: "LOGIN_FAILED", entity: "User", entityId: user?.id ?? "unknown", ip });
@@ -139,7 +148,7 @@ export class AuthService {
   async verifyLoginMfa(body: { challengeToken?: unknown; otp?: unknown; force?: unknown } | null | undefined, ip?: string) {
     if (!this.challenges || !this.mfa) throw invalidLoginChallenge();
     if (body?.force !== undefined && typeof body.force !== "boolean") throw validationError("force", "Giá trị force phải là boolean.");
-    const challenge = await this.challenges.attempt(body?.challengeToken);
+    const challenge = await this.challenges.attempt(body?.challengeToken, ip);
     const user = await this.prisma.user.findUnique({ where: { id: challenge.userId }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true, unit: { select: { isActive: true } } } });
     if (!user || !this.isUsable(user) || user.credentialVersion !== challenge.credentialVersion) { await this.challenges.cancel(body?.challengeToken); throw invalidLoginChallenge(); }
     const pair = await this.completeLogin(user, body?.otp, body?.force === true, ip, claim => this.challenges!.finish(body?.challengeToken, claim), true);
@@ -270,7 +279,7 @@ export class AuthService {
     };
     const claim = () => finishChallenge ? finishChallenge(claimSession) : claimSession();
     try {
-      if (this.mfa) await this.mfa.verifyLogin(user, otp, claim); else await claim();
+      if (this.mfa) await this.mfa.verifyLogin(user, otp, claim, ip); else await claim();
       return await this.createTokenPair(user, sid, replacing, ip);
     }
     catch (error) { await this.sessions?.release(user.id, sid); throw error; }
@@ -339,12 +348,12 @@ export class AuthService {
         await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${stored.userId}::uuid FOR UPDATE`;
         await tx.refreshToken.updateMany({ where: { userId: stored.userId, sessionId: stored.sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
       });
-      await this.sessions?.release(stored.userId, stored.sessionId);
+      await this.sessions?.release(stored.userId, stored.sessionId, true);
       return { success: true };
     }
     const revoked = await this.prisma.refreshToken.updateMany({ where: { tokenHash, revokedAt: null }, data: { revokedAt: new Date() } });
     // Rotation có thể đã thu hồi token giữa lúc đọc và cập nhật; không giải phóng phiên mới trong trường hợp đó.
-    if (revoked.count === 1 && stored?.sessionId && !stored.revokedAt) await this.sessions?.release(stored.userId, stored.sessionId);
+    if (revoked.count === 1 && stored?.sessionId && !stored.revokedAt) await this.sessions?.release(stored.userId, stored.sessionId, true);
     return { success: true };
   }
   /** Đổi mật khẩu và cấp phiên thay thế trong cùng giao dịch để phiên cũ không còn hiệu lực
@@ -352,16 +361,20 @@ export class AuthService {
    * So cả hash cũ để ngăn mật khẩu khác chuỗi nhưng tương đương sau khi bcrypt cắt byte
    */
   async changePassword(currentUser: AuthenticatedUser, body: { currentPassword?: unknown; newPassword?: unknown } | null | undefined, ip?: string) {
-    if (typeof body?.currentPassword !== "string" || !body.currentPassword) throw validationError("currentPassword", "Mật khẩu hiện tại là bắt buộc.");
-    if (typeof body.newPassword !== "string" || [...body.newPassword].length < 8) throw validationError("newPassword", "Mật khẩu mới phải có ít nhất 8 ký tự.");
+    if (typeof body?.currentPassword !== "string" || !isNotBlankText(body.currentPassword)) throw validationError("currentPassword", "Mật khẩu hiện tại là bắt buộc.");
+    if (typeof body.newPassword !== "string") throw validationError("newPassword", "Mật khẩu mới phải là chuỗi.");
     if (!currentUser.sid) throw invalidCredentials();
     const password = body.newPassword;
-    if (Buffer.byteLength(password, "utf8") > 72) throw validationError("newPassword", "Mật khẩu mới không được quá 72 byte UTF-8.");
-    if (!/\p{L}/u.test(password) || !/[0-9]/u.test(password)) throw validationError("newPassword", "Mật khẩu mới phải có chữ và số.");
+    const initialPassword = this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "12345678";
+    const strengthError = validateStrongPassword(password, undefined, initialPassword);
+    if (strengthError) throw validationError("newPassword", strengthError);
     const user = await this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { id: true, username: true, passwordHash: true, fullName: true, role: true, unitId: true, isActive: true, mustChangePassword: true, credentialVersion: true, vneidSubject: true, vneidCitizenId: true, vneidFullName: true, vneidLevel: true, vneidLinkedAt: true } });
     if (!user || !user.isActive) throw invalidCredentials();
     if (!await bcrypt.compare(body.currentPassword, user.passwordHash)) throw validationError("currentPassword", "Mật khẩu hiện tại không chính xác.");
-    if (password.toLocaleLowerCase() === user.username.toLocaleLowerCase() || COMMON_PASSWORDS.has(password.toLocaleLowerCase()) || password === (this.config?.get<string>("INITIAL_ACCOUNT_PASSWORD") ?? "123456") || await bcrypt.compare(password, user.passwordHash)) throw validationError("newPassword", "Mật khẩu mới phải khác tên đăng nhập, mật khẩu cũ và mật khẩu phổ biến.");
+    const userStrengthError = validateStrongPassword(password, user.username, initialPassword);
+    if (userStrengthError || await bcrypt.compare(password, user.passwordHash)) {
+      throw validationError("newPassword", userStrengthError ?? "Mật khẩu mới phải khác mật khẩu hiện tại.");
+    }
     const now = new Date();
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const refreshToken = this.createRefreshToken();

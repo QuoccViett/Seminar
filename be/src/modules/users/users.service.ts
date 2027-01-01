@@ -22,6 +22,12 @@ import { RuntimeCache } from "../../common/services/runtime-cache.service.js";
 import { temporaryPassword as createTemporaryPassword } from "../../common/security/temporary-password.js";
 import { VneidProvider } from "../auth/vneid.provider.js";
 import { MfaService } from "../auth/mfa.service.js";
+import {
+  INPUT_LIMITS,
+  isSafeIdentifierText,
+  PHONE_REGEX,
+  USERNAME_REGEX,
+} from "../../common/validators/input-rules.js";
 
 const BCRYPT_ROUNDS = 12;
 const UUID_PATTERN =
@@ -273,11 +279,20 @@ export class UsersService {
    * Tài khoản mới luôn phải đổi mật khẩu; API chỉ trả hồ sơ và trạng thái gửi
    */
   async create(dto: CreateUserDto, actorId?: string) {
-    const username = dto.username?.trim().toLowerCase();
+    const rawUsername = typeof dto.username === "string" ? dto.username.toLowerCase() : "";
     const fullName = dto.fullName?.trim();
 
-    if (!username) throw badRequest("username", "username là bắt buộc.");
-    if (!fullName) throw badRequest("fullName", "fullName là bắt buộc.");
+    if (!rawUsername || !USERNAME_REGEX.test(rawUsername)) {
+      throw badRequest("username", "Tên đăng nhập phải có 3–64 ký tự chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang và không có dấu cách.");
+    }
+    const username = rawUsername;
+    if (!fullName || [...fullName].length < INPUT_LIMITS.FULL_NAME_MIN || [...fullName].length > INPUT_LIMITS.FULL_NAME_MAX || !isSafeIdentifierText(fullName)) {
+      throw badRequest("fullName", "Họ và tên phải có từ 2 đến 100 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+    }
+    const rawPhone = dto.phone ?? null;
+    if (rawPhone !== null && rawPhone !== "" && !PHONE_REGEX.test(rawPhone)) {
+      throw badRequest("phone", "Số điện thoại phải gồm đúng 10 chữ số và không được toàn số 0.");
+    }
     if (!["ADMIN", "UNIT"].includes(dto.role)) {
       throw badRequest("role", "Role chỉ được là ADMIN hoặc UNIT.");
     }
@@ -426,8 +441,14 @@ export class UsersService {
       throw badRequest("body", "Không có dữ liệu hợp lệ để cập nhật.");
     }
 
-    if (dto.fullName !== undefined && !dto.fullName.trim()) {
-      throw badRequest("fullName", "fullName không được để trống.");
+    if (dto.fullName !== undefined) {
+      const trimmedName = dto.fullName.trim();
+      if (!trimmedName || [...trimmedName].length < INPUT_LIMITS.FULL_NAME_MIN || [...trimmedName].length > INPUT_LIMITS.FULL_NAME_MAX || !isSafeIdentifierText(trimmedName)) {
+        throw badRequest("fullName", "Họ và tên phải có từ 2 đến 100 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
+      }
+    }
+    if (dto.phone !== undefined && dto.phone !== null && dto.phone !== "" && !PHONE_REGEX.test(dto.phone)) {
+      throw badRequest("phone", "Số điện thoại phải gồm đúng 10 chữ số và không được toàn số 0.");
     }
 
     const existing = await this.prisma.user.findUnique({

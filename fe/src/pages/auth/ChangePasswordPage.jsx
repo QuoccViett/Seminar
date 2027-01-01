@@ -4,6 +4,7 @@ import { LockOutlined } from "@ant-design/icons";
 import { useAuth } from "../../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import OnboardingSteps from "../../components/auth/OnboardingSteps";
+import { INPUT_LIMITS, PASSWORD_POLICY_DESCRIPTION, validateStrongPassword } from "../../services/inputValidation";
 import styles from "./ChangePasswordPage.module.css";
 
 const { Title } = Typography;
@@ -55,20 +56,51 @@ export default function ChangePasswordPage() {
           <Title level={1} style={{fontSize:26}}>Đổi Mật Khẩu</Title>
           <OnboardingSteps user={user} currentStep="password" />
           <p className={styles.subtitle}>{user.mustChangePassword ? "Bạn cần đổi mật khẩu trước khi tiếp tục kích hoạt tài khoản" : "Đổi mật khẩu cho tài khoản đang đăng nhập"}</p>
-          <p>Mật khẩu mới có ít nhất 8 ký tự, gồm chữ và số, khác tên đăng nhập và mật khẩu cũ, không dùng mật khẩu phổ biến hoặc 123456</p>
+          <p>{PASSWORD_POLICY_DESCRIPTION}</p>
         </div>
 
         <Form layout="vertical" form={form} name="change-password" onFinish={onFinish} size="large">
-          <Form.Item label="Mật khẩu hiện tại" name="currentPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu hiện tại!" }]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="current-password" placeholder="Mật khẩu hiện tại" />
+          <Form.Item label="Mật khẩu hiện tại" name="currentPassword" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập mật khẩu hiện tại!" }, { max: INPUT_LIMITS.LOGIN_PASSWORD_MAX, message: "Mật khẩu hiện tại không được quá 128 ký tự." }]}>
+            <Input.Password prefix={<LockOutlined />} autoComplete="current-password" maxLength={INPUT_LIMITS.LOGIN_PASSWORD_MAX} placeholder="Mật khẩu hiện tại" />
           </Form.Item>
 
-          <Form.Item label="Mật khẩu mới" name="newPassword" rules={[{ required: true, message: "Vui lòng nhập mật khẩu mới!" }, { validator: (_, value) => !value || [...value].length >= 8 ? Promise.resolve() : Promise.reject(new Error("Mật khẩu mới phải có ít nhất 8 ký tự.")) }]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" placeholder="Mật khẩu mới" />
+          <Form.Item
+            label="Mật khẩu mới"
+            name="newPassword"
+            dependencies={["currentPassword"]}
+            rules={[
+              { required: true, whitespace: true, message: "Vui lòng nhập mật khẩu mới!" },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value) return Promise.resolve();
+                  const strengthError = validateStrongPassword(value, user?.username);
+                  if (strengthError) return Promise.reject(new Error(strengthError));
+                  if (value === getFieldValue("currentPassword")) {
+                    return Promise.reject(new Error("Mật khẩu mới không được trùng mật khẩu hiện tại."));
+                  }
+                  return Promise.resolve();
+                },
+              }),
+            ]}
+          >
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" maxLength={INPUT_LIMITS.NEW_PASSWORD_MAX_BYTES} placeholder="Mật khẩu mới" />
           </Form.Item>
 
-          <Form.Item label="Xác nhận mật khẩu mới" name="confirmPassword" rules={[{ required: true, message: "Vui lòng xác nhận mật khẩu mới!" }]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" placeholder="Xác nhận mật khẩu mới" />
+          <Form.Item
+            label="Xác nhận mật khẩu mới"
+            name="confirmPassword"
+            dependencies={["newPassword"]}
+            rules={[
+              { required: true, whitespace: true, message: "Vui lòng xác nhận mật khẩu mới!" },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || value === getFieldValue("newPassword")) return Promise.resolve();
+                  return Promise.reject(new Error("Mật khẩu xác nhận không khớp!"));
+                },
+              }),
+            ]}
+          >
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" maxLength={INPUT_LIMITS.NEW_PASSWORD_MAX_BYTES} placeholder="Xác nhận mật khẩu mới" />
           </Form.Item>
 
           <Form.Item>

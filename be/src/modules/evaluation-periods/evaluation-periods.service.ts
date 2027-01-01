@@ -24,6 +24,7 @@ import { lockPeriod } from "../../common/services/period-lock.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { periodLabel } from "../../common/utils/period-label.util.js";
 import { buildPaginationOptions, createPaginatedResult } from "../../common/utils/pagination.util.js";
+import { INPUT_LIMITS, isNotBlankText, isSafeIdentifierText } from "../../common/validators/input-rules.js";
 
 @Injectable()
 export class EvaluationPeriodsService {
@@ -45,8 +46,12 @@ export class EvaluationPeriodsService {
     const orderBy = currentUser.role !== "ADMIN" && !query.sortBy
       ? [{ publishedAt: "desc" as const }, { createdAt: "desc" as const }, { id: "asc" as const }]
       : defaultOrderBy;
-    // Lọc ngay trong cả hai truy vấn để tổng số trang không tiết lộ kỳ nháp cho UNIT
-    const where = currentUser.role === "ADMIN" ? {} : { publishedAt: { not: null } };
+    // Lọc ngay trong cả hai truy vấn để UNIT chỉ thấy kỳ đã công bố mà đơn vị có hồ sơ tham gia (SEC-L07)
+    const where: Prisma.EvaluationPeriodWhereInput = currentUser.role === "ADMIN"
+      ? {}
+      : currentUser.unitId
+        ? { publishedAt: { not: null }, evaluations: { some: { unitId: currentUser.unitId } } }
+        : { id: { in: [] } };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.evaluationPeriod.findMany({ where, include: { ratingThresholds: true }, orderBy, skip, take }),
       this.prisma.evaluationPeriod.count({ where }),
@@ -70,6 +75,14 @@ export class EvaluationPeriodsService {
       include: { ratingThresholds: true, criteria: { where: { parentId: null } } },
     });
     if (!period || (currentUser.role !== "ADMIN" && !period.publishedAt)) throw this.periodNotFound();
+    if (currentUser.role !== "ADMIN") {
+      if (!currentUser.unitId) throw this.periodNotFound();
+      const participation = await this.prisma.evaluation.findUnique({
+        where: { periodId_unitId: { periodId: id, unitId: currentUser.unitId } },
+        select: { id: true },
+      });
+      if (!participation) throw this.periodNotFound();
+    }
     return this.maskPeriodConfiguration(period, currentUser);
   }
 
@@ -88,14 +101,15 @@ export class EvaluationPeriodsService {
    * Ghi audit cùng transaction và trả bản ghi mới để FE cấu hình ngưỡng và tiêu chí
    */
   async create(createdById: string, dto: CreateEvaluationPeriodDto) {
-    if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
+    this.assertPeriodFields({ year: dto.year, name: dto.name, maxTotalScore: dto.maxTotalScore });
     if (dto.criteriaMode === "FLAT_300" && dto.maxTotalScore !== undefined) this.assertFlatTotal(dto.maxTotalScore);
+    const trimmedName = dto.name.trim();
     return this.prisma.$transaction(async (transaction) => {
     const now = this.clock.now();
     this.assertValidSchedule(dto.selfEvalStart, dto.selfEvalDeadline, now);
     const period = await transaction.evaluationPeriod.create({
       data: {
-        id: randomUUID(), year: dto.year, name: dto.name, phase: "SETUP",
+        id: randomUUID(), year: dto.year, name: trimmedName, phase: "SETUP",
         maxTotalScore: dto.maxTotalScore ?? 300,
         criteriaMode: dto.criteriaMode ?? "LEGACY",
         selfEvalStart: dto.selfEvalStart ? new Date(dto.selfEvalStart) : null,
@@ -126,7 +140,7 @@ export class EvaluationPeriodsService {
     const now = this.clock.now();
     this.assertValidSchedule(start?.toISOString() ?? null, deadline?.toISOString() ?? null, now);
     if (before.publishedAt && (!start || !deadline)) throw this.businessRule("Kỳ đã công bố phải giữ đủ thời gian mở và thời hạn");
-    if (dto.maxTotalScore !== undefined && dto.maxTotalScore <= 0) throw this.businessRule("Tổng điểm tối đa phải lớn hơn 0");
+    this.assertPeriodFields({ year: dto.year, name: dto.name, maxTotalScore: dto.maxTotalScore });
     if ((dto.criteriaMode ?? before.criteriaMode) === "FLAT_300") this.assertFlatTotal(Number(dto.maxTotalScore ?? before.maxTotalScore));
     if (before.publishedAt && dto.criteriaMode !== undefined && dto.criteriaMode !== before.criteriaMode) throw this.businessRule("Không thể thay đổi cấu trúc tiêu chí sau khi công bố");
     const scheduleChanged = dto.selfEvalStart !== undefined || dto.selfEvalDeadline !== undefined;
@@ -141,10 +155,14 @@ export class EvaluationPeriodsService {
     }
     const { selfEvalStart, selfEvalDeadline, changeReason: _changeReason, ...fields } = dto;
     void _changeReason;
+    const normalizedFields = {
+      ...fields,
+      ...(fields.name !== undefined ? { name: fields.name.trim() } : {}),
+    };
       const after = await transaction.evaluationPeriod.update({
         where: { id },
         data: {
-          ...fields,
+          ...normalizedFields,
           ...(selfEvalStart !== undefined && { selfEvalStart: this.dateOrNull(selfEvalStart) }),
           ...(selfEvalDeadline !== undefined && { selfEvalDeadline: this.dateOrNull(selfEvalDeadline) }),
           updatedAt: now,
@@ -310,7 +328,13 @@ export class EvaluationPeriodsService {
     this.assertThresholdSet(thresholds);
       await transaction.ratingThreshold.deleteMany({ where: { periodId } });
       const saved = await Promise.all(thresholds.map((threshold) => transaction.ratingThreshold.create({
-        data: { id: randomUUID(), periodId, rating: threshold.rating, label: threshold.label, minPercent: threshold.minPercent, minExclusive: threshold.minExclusive ?? false, color: threshold.color ?? null },
+        data: {
+          id: randomUUID(), periodId, rating: threshold.rating,
+          label: threshold.label.trim(),
+          minPercent: threshold.minPercent,
+          minExclusive: threshold.minExclusive ?? false,
+          color: threshold.color?.trim() || null,
+        },
       })));
     await this.audit.record({ actorId, action: "UPSERT_THRESHOLDS", entity: "EvaluationPeriod", entityId: periodId, before: period.ratingThresholds.map((item) => ({ rating: item.rating, label: item.label, minPercent: Number(item.minPercent), minExclusive: item.minExclusive, color: item.color })), after: saved.map((item) => ({ rating: item.rating, label: item.label, minPercent: Number(item.minPercent), minExclusive: item.minExclusive, color: item.color })) }, transaction);
     return saved;
@@ -399,9 +423,30 @@ export class EvaluationPeriodsService {
    * Không chuyển nguyên lỗi của PostgreSQL hoặc Prisma ra API
    */
   // Giữ mã FLAT_300 đã lưu để tương thích; tổng điểm của chế độ phẳng do Admin cấu hình.
+  private assertPeriodFields(input: { year?: number; name?: string; maxTotalScore?: number }): void {
+    if (input.year !== undefined && (!Number.isInteger(input.year) || input.year < INPUT_LIMITS.PERIOD_YEAR_MIN || input.year > INPUT_LIMITS.PERIOD_YEAR_MAX)) {
+      throw this.businessRule("Năm đánh giá phải là số nguyên từ 2000 đến 2100", "year");
+    }
+    if (input.name !== undefined) {
+      if (!isNotBlankText(input.name)) throw this.businessRule("Tên đợt đánh giá không được để trống hoặc toàn dấu cách", "name");
+      const length = [...input.name.trim()].length;
+      if (length < INPUT_LIMITS.PERIOD_NAME_MIN || length > INPUT_LIMITS.PERIOD_NAME_MAX) {
+        throw this.businessRule("Tên đợt đánh giá phải từ 2 đến 255 ký tự", "name");
+      }
+      if (!isSafeIdentifierText(input.name)) {
+        throw this.businessRule("Tên đợt đánh giá không được chứa thẻ HTML hoặc biểu tượng cảm xúc", "name");
+      }
+    }
+    if (input.maxTotalScore !== undefined) {
+      if (!Number.isInteger(input.maxTotalScore) || input.maxTotalScore < INPUT_LIMITS.PERIOD_SCORE_MIN || input.maxTotalScore > INPUT_LIMITS.PERIOD_SCORE_MAX) {
+        throw this.businessRule("Tổng điểm tối đa phải là số nguyên từ 5 đến 1000 điểm", "maxTotalScore");
+      }
+    }
+  }
+
   private assertFlatTotal(score: number): void {
-    if (!Number.isFinite(score) || score < 5 || !new Prisma.Decimal(score).times(100).isInteger()) {
-      throw this.businessRule("Tổng điểm tối đa phải từ 5 điểm và có tối đa 2 chữ số thập phân", "maxTotalScore");
+    if (!Number.isInteger(score) || score < INPUT_LIMITS.PERIOD_SCORE_MIN || score > INPUT_LIMITS.PERIOD_SCORE_MAX) {
+      throw this.businessRule("Tổng điểm tối đa phải là số nguyên từ 5 đến 1000 điểm", "maxTotalScore");
     }
   }
 

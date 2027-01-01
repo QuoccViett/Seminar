@@ -9,11 +9,14 @@ export interface SessionStore {
   claim(userId: string, sid: string, ttlMs: number, force: boolean): Promise<boolean>;
   touch(userId: string, sid: string, ttlMs: number): Promise<boolean>;
   release(userId: string, sid: string): Promise<boolean>;
+  markEnded?(sid: string, ttlMs: number): Promise<void>;
+  wasEnded?(sid: string): Promise<boolean>;
 }
 
 /** Kho phiên trong tiến trình, tự loại khóa hết hạn khi truy cập. */
 export class MemorySessionStore implements SessionStore {
   private readonly sessions = new Map<string, { sid: string; expires: number; timer: ReturnType<typeof setTimeout> }>();
+  private readonly endedSessions = new Map<string, { expires: number; timer: ReturnType<typeof setTimeout> }>();
   private set(userId: string, sid: string, ttlMs: number): void {
     const previous = this.sessions.get(userId);
     if (previous) clearTimeout(previous.timer);
@@ -51,6 +54,20 @@ export class MemorySessionStore implements SessionStore {
     clearTimeout(this.sessions.get(userId)!.timer);
     return this.sessions.delete(userId);
   }
+  async markEnded(sid: string, ttlMs: number): Promise<void> {
+    const previous = this.endedSessions.get(sid);
+    if (previous) clearTimeout(previous.timer);
+    const expires = Date.now() + ttlMs;
+    const timer = setTimeout(() => { if (this.endedSessions.get(sid)?.expires === expires) this.endedSessions.delete(sid); }, ttlMs);
+    timer.unref();
+    this.endedSessions.set(sid, { expires, timer });
+  }
+  async wasEnded(sid: string): Promise<boolean> {
+    const entry = this.endedSessions.get(sid);
+    if (!entry) return false;
+    if (entry.expires <= Date.now()) { clearTimeout(entry.timer); this.endedSessions.delete(sid); return false; }
+    return true;
+  }
 }
 
 const CLAIM = `local cur=redis.call('GET',KEYS[1])
@@ -82,6 +99,12 @@ export class RedisSessionStore implements SessionStore {
   async release(userId: string, sid: string): Promise<boolean> {
     return Number(await this.redis.eval(RELEASE, 1, this.prefix + userId, sid)) === 1;
   }
+  async markEnded(sid: string, ttlMs: number): Promise<void> {
+    await this.redis.set(`${this.prefix}ended:${sid}`, "1", "PX", ttlMs);
+  }
+  async wasEnded(sid: string): Promise<boolean> {
+    return (await this.redis.exists(`${this.prefix}ended:${sid}`)) === 1;
+  }
 }
 
 @Injectable()
@@ -91,11 +114,13 @@ export class SessionService {
   private readonly enabled: boolean;
   private readonly failOpen: boolean;
   private readonly ttlMs: number;
+  private readonly endedTtlMs: number;
   constructor(@Inject(REDIS) redis: Redis | null, @Inject(ConfigService) config: ConfigService, @Inject(MetricsService) private readonly metrics: MetricsService) {
     this.store = redis ? new RedisSessionStore(redis) : new MemorySessionStore();
     this.enabled = config.get<boolean>("SINGLE_SESSION_ENABLED") !== false;
     this.failOpen = config.get<boolean>("SESSION_FAIL_OPEN") === true;
     this.ttlMs = Number(config.get("SESSION_IDLE_TIMEOUT_SECONDS") ?? 180) * 1000;
+    this.endedTtlMs = Math.max(this.ttlMs, Number(config.get("JWT_ACCESS_TTL_SECONDS") ?? 900) * 1000);
   }
   private async execute<T>(action: () => Promise<T>, fallback: T): Promise<T> {
     const started = Date.now();
@@ -112,9 +137,22 @@ export class SessionService {
   }
   async check(userId: string, sid: string, activity = false) {
     const remaining = await this.execute(() => this.store.remaining(this.key(userId, sid), sid, activity ? this.ttlMs : 0), this.ttlMs);
-    if (remaining <= 0) throw new UnauthorizedException({ statusCode: 401,
-      code: remaining < 0 ? "SESSION_REPLACED" : "SESSION_IDLE_TIMEOUT",
-      message: remaining < 0 ? "Tài khoản vừa đăng nhập ở nơi khác." : "Phiên hết hạn do không thao tác. Vui lòng đăng nhập lại.", details: [] });
+    if (remaining <= 0) {
+      if (remaining === 0 && this.store.wasEnded) {
+        const ended = await this.execute(() => this.store.wasEnded!(sid), false);
+        if (ended) {
+          throw new UnauthorizedException({
+            statusCode: 401,
+            code: "SESSION_ENDED",
+            message: "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.",
+            details: [],
+          });
+        }
+      }
+      throw new UnauthorizedException({ statusCode: 401,
+        code: remaining < 0 ? "SESSION_REPLACED" : "SESSION_IDLE_TIMEOUT",
+        message: remaining < 0 ? "Tài khoản vừa đăng nhập ở nơi khác." : "Phiên hết hạn do không thao tác. Vui lòng đăng nhập lại.", details: [] });
+    }
     const serverTime = Date.now();
     return { idleExpiresAt: serverTime + Math.min(remaining, this.ttlMs), serverTime, sessionId: sid };
   }
@@ -122,5 +160,11 @@ export class SessionService {
     if (!this.enabled) return Promise.resolve(true);
     return this.execute(() => this.store.touch(userId, sid, this.ttlMs), true);
   }
-  release(userId: string, sid: string) { return this.execute(() => this.store.release(this.key(userId, sid), sid), true); }
+  async release(userId: string, sid: string, ended = false) {
+    const released = await this.execute(() => this.store.release(this.key(userId, sid), sid), true);
+    if (ended && this.store.markEnded) {
+      await this.execute(() => this.store.markEnded!(sid, this.endedTtlMs), undefined);
+    }
+    return released;
+  }
 }

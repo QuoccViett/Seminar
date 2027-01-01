@@ -1,5 +1,11 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import {
+  INPUT_LIMITS,
+  IsNotBlank,
+  OTP_OR_RECOVERY_REGEX,
+  USERNAME_REGEX,
+} from "../../../common/validators/input-rules.js";
 
 /** Kiểm tra giới hạn tên đăng nhập và mật khẩu trước khi xử lý xác thực
  * Giới hạn giảm tải đầu vào bất thường nhưng vẫn nhận mật khẩu ban đầu của tài khoản demo
@@ -12,8 +18,9 @@ export class LoginDto {
   })
   @IsString({ message: "Tên đăng nhập phải là chuỗi." })
   @IsNotEmpty({ message: "Tên đăng nhập là bắt buộc." })
-  @MinLength(3, { message: "Tên đăng nhập phải có ít nhất 3 ký tự." })
-  @MaxLength(64, { message: "Tên đăng nhập không được quá 64 ký tự." })
+  @MinLength(INPUT_LIMITS.USERNAME_MIN, { message: "Tên đăng nhập phải có ít nhất 3 ký tự." })
+  @MaxLength(INPUT_LIMITS.USERNAME_MAX, { message: "Tên đăng nhập không được quá 64 ký tự." })
+  @Matches(USERNAME_REGEX, { message: "Tên đăng nhập chỉ được chứa chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang và không có dấu cách." })
   username!: string;
 
   @ApiProperty({
@@ -23,7 +30,9 @@ export class LoginDto {
   })
   @IsString({ message: "Mật khẩu phải là chuỗi." })
   @IsNotEmpty({ message: "Mật khẩu là bắt buộc." })
-  @MaxLength(128, { message: "Mật khẩu không được quá 128 ký tự." })
+  @IsNotBlank({ message: "Mật khẩu không được để trống hoặc toàn dấu cách." })
+  @MinLength(INPUT_LIMITS.LOGIN_PASSWORD_MIN, { message: "Mật khẩu phải có ít nhất 6 ký tự." })
+  @MaxLength(INPUT_LIMITS.LOGIN_PASSWORD_MAX, { message: "Mật khẩu không được quá 128 ký tự." })
   password!: string;
 
   @ApiProperty({ required: false, type: Boolean, description: "Giành phiên đang hoạt động" })
@@ -33,6 +42,6 @@ export class LoginDto {
 
   @IsOptional()
   @IsString()
-  @Matches(/^(?:\d{6}|[A-Za-z0-9_-]{22})$/, { message: "Nhập mã xác thực hoặc mã khôi phục hợp lệ." })
+  @Matches(OTP_OR_RECOVERY_REGEX, { message: "Nhập mã xác thực hoặc mã khôi phục hợp lệ." })
   otp?: string;
 }

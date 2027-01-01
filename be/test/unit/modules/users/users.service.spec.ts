@@ -235,11 +235,23 @@ test("UNIT cannot retrieve another unit's account", async () => {
   );
 });
 
-test("creating a user trims username and full name", async () => {
+test("creating a user trims full name and rejects spaces in username (VAL-C01)", async () => {
   const { service, calls } = makeService();
 
+  await assert.rejects(
+    service.create({
+      username: "  unit02  ",
+      password: "TestPassword123!",
+      fullName: "  Nguyễn Văn B  ",
+      email: "unit02@example.com",
+      role: "UNIT",
+      unitId: UNIT_USER.unitId,
+    } as never),
+    (error: unknown) => getStatus(error) === 400,
+  );
+
   const result = await service.create({
-    username: "  unit02  ",
+    username: "unit02",
     password: "TestPassword123!",
     fullName: "  Nguyễn Văn B  ",
     email: "unit02@example.com",

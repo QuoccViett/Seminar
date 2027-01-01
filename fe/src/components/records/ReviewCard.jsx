@@ -15,6 +15,7 @@ import { useRecordDrafts } from "../../contexts/WorkspaceContext";
 import EvaluationStatusTag from "../common/EvaluationStatusTag";
 import { NoteContent } from "./NoteEditor";
 import { totalPoints } from "./scoreTotals";
+import { isSafePlainText } from "../../services/inputValidation";
 
 const phaseLabels = {
   SETUP: "Thiết lập",
@@ -38,6 +39,7 @@ function validateScore(row, draft) {
   if (!Number.isFinite(score) || score < 0 || score > row.maxScore || Number(score.toFixed(2)) !== score)
     return "Điểm không hợp lệ";
   if ((row.selfScore == null || score !== row.selfScore) && !draft.adminComment.trim()) return "Cần nhập lý do thẩm định";
+  if (draft.adminComment && !isSafePlainText(draft.adminComment, true)) return "Lý do thẩm định chỉ nhận văn bản thuần, không chứa thẻ HTML";
   return "";
 }
 
@@ -461,6 +463,7 @@ export default function ReviewCard({
               autoSize={{ minRows: 2, maxRows: 8 }}
               aria-label={`Lý do thẩm định ${row.code}`}
               maxLength={5000}
+              showCount
               placeholder="Ghi lý do khi thay đổi điểm, ví dụ: Trừ 2 điểm do thiếu kế hoạch quý 3"
               value={drafts[row.criterionId] ? drafts[row.criterionId].adminComment : (row.adminComment ?? "")}
               disabled={disabled || !permissions.canReview}
@@ -562,6 +565,7 @@ export default function ReviewCard({
             <Input
               placeholder="Tìm mã hoặc tên tiêu chí…"
               aria-label="Tìm tiêu chí"
+              maxLength={100}
               value={term}
               onChange={(e) => {
                 setTerm(e.target.value);
@@ -666,6 +670,7 @@ export default function ReviewCard({
           )}
           <Table
             className="review-table"
+            bordered
             tableLayout="fixed"
             rowKey="criterionId"
             dataSource={visible}

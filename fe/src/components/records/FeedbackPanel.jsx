@@ -5,6 +5,7 @@ import { EVALUATION_STATUS_LABELS, FEEDBACK_TYPE_LABELS, displayLabel } from "..
 import { Alert, Button, Card, Empty, Input, Select, Space, Timeline, Typography } from "antd";
 import apiClient from "../../services/apiClient";
 import { useRecordDrafts } from "../../contexts/WorkspaceContext";
+import { isSafePlainText } from "../../services/inputValidation";
 
 const typeLabels = FEEDBACK_TYPE_LABELS;
 const statusLabels = { ...EVALUATION_STATUS_LABELS, PENDING_REVIEW: "Chờ thẩm định", SUPPLEMENT_REQUESTED: "Yêu cầu bổ sung", SUPPLEMENT_EXPIRED: "Hết hạn bổ sung" };
@@ -29,6 +30,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
   const [page, setPage] = useState(1); const [historyPage, setHistoryPage] = useState(1);
   const [draft, setDraft] = useRecordDrafts(`feedback:${evaluationId}`);
   const content = draft.content ?? "";
+  const contentInvalid = Boolean(content.trim()) && !isSafePlainText(content, true);
   const setContent = (value) => setDraft(value ? { content: value } : {});
   const [type, setType] = useState();
   const [error, setError] = useState(""); const [notice, setNotice] = useState("");
@@ -52,7 +54,7 @@ export default function FeedbackPanel({ evaluationId, status }) {
    * Chỉ xóa nháp sau HTTP thành công, lỗi 429/khóa giữ nội dung để người dùng xử lý
    */
   const send = useCallback(async () => {
-    if (busy.current || !content.trim() || !feedback?.canPost) return;
+    if (busy.current || !content.trim() || !isSafePlainText(content, true) || !feedback?.canPost) return;
     busy.current = true; setSending(true); setNotice(""); setSendError("");
     try {
       await apiClient.post(`/evaluations/${evaluationId}/feedback`, { type: type || feedback.allowedTypes[0], content });
@@ -78,9 +80,10 @@ export default function FeedbackPanel({ evaluationId, status }) {
         {feedback.lockedReason && <Alert type="info" title={feedback.lockedReason} />}
         {feedback.canPost && <>
           <Select aria-label="Loại phản hồi" value={type || feedback.allowedTypes[0]} options={feedback.allowedTypes.map((value) => ({ value, label: displayLabel(typeLabels, value, "Trao đổi hồ sơ") }))} onChange={setType} disabled={sending} style={{ width: 240 }} />
-          <Input.TextArea aria-label="Nội dung phản hồi" aria-invalid={Boolean(sendError)} aria-describedby={sendError ? `feedback-error-${evaluationId}` : undefined} status={sendError ? "error" : undefined} value={content} onChange={(event) => setContent(event.target.value)} maxLength={4000} showCount disabled={sending} />
+          <Input.TextArea aria-label="Nội dung phản hồi" aria-invalid={Boolean(sendError || contentInvalid)} aria-describedby={sendError ? `feedback-error-${evaluationId}` : undefined} status={sendError || contentInvalid ? "error" : undefined} value={content} onChange={(event) => setContent(event.target.value)} maxLength={4000} showCount disabled={sending} />
+          {contentInvalid && <Typography.Text type="danger">Phản hồi chỉ nhận văn bản thuần, không chứa thẻ HTML hoặc ký tự điều khiển.</Typography.Text>}
           <Typography.Text type="secondary">Văn bản thuần, tối đa 4000 ký tự · Mỗi lần cách 30 giây, tối đa 20 phản hồi mỗi giờ</Typography.Text>
-          <Button type="primary" loading={sending} disabled={!content.trim() || sending} onClick={send}>Gửi phản hồi</Button>
+          <Button type="primary" loading={sending} disabled={!content.trim() || contentInvalid || sending} onClick={send}>Gửi phản hồi</Button>
         </>}
       </>}
       <Typography.Title level={3} style={{fontSize:18}}>Lịch sử trạng thái</Typography.Title>

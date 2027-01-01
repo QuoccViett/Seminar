@@ -4,7 +4,7 @@ import { rateLimit, type Options, type Store } from "express-rate-limit";
 import { RedisStore, type RedisReply } from "rate-limit-redis";
 import type { Redis } from "ioredis";
 
-type HttpSecurityOptions = { trustProxy: string | false; rateLimit: boolean; windowMs?: number; loginLimit?: number };
+type HttpSecurityOptions = { trustProxy: string | false; rateLimit: boolean; windowMs?: number; loginLimit?: number; loginFailIpLimit?: number; loginFailWindowMs?: number };
 
 export type RateLimitStoreFactory = (prefix: string) => Store;
 
@@ -25,11 +25,12 @@ export function installHttpSecurity(server: Express, options: HttpSecurityOption
     next();
   });
   if (!options.rateLimit) return;
-  const limiter = (prefix: string, limit: number, keyGenerator?: Options["keyGenerator"]): RequestHandler => {
+  const limiter = (prefix: string, limit: number, keyGenerator?: Options["keyGenerator"], extra?: Partial<Options>): RequestHandler => {
     const middleware = rateLimit({
-      windowMs: options.windowMs ?? 60_000, limit, standardHeaders: "draft-8", legacyHeaders: false,
+      windowMs: extra?.windowMs ?? options.windowMs ?? 60_000, limit, standardHeaders: "draft-8", legacyHeaders: false,
       ...(keyGenerator ? { keyGenerator } : {}),
       ...(store ? { store: store(prefix), passOnStoreError: false } : {}),
+      ...extra,
       handler: (_req, res) => res.status(429).json({ statusCode: 429, code: "RATE_LIMITED", message: "Bạn thao tác quá nhanh. Vui lòng thử lại sau thời gian chờ.", details: [] }),
     });
     return (req, res, next) => middleware(req, res, error => {
@@ -37,12 +38,29 @@ export function installHttpSecurity(server: Express, options: HttpSecurityOption
       res.status(503).json({ statusCode: 503, code: "RATE_LIMIT_STORE_UNAVAILABLE", message: "Không thể kiểm tra giới hạn yêu cầu. Vui lòng thử lại sau.", details: [] });
     });
   };
-  server.use("/api/v1/auth/login", limiter("rl:login-ip:", (options.loginLimit ?? 5) * 4), limiter("rl:login-user:", options.loginLimit ?? 5, (req) =>
-    createHash("sha256").update(typeof req.body?.challengeToken === "string" ? `challenge:${req.body.challengeToken}` : String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")));
-  server.use("/api/v1/auth/vneid/mock-login", limiter("rl:vneid-ip:", (options.loginLimit ?? 5) * 4), limiter("rl:vneid-subject:", options.loginLimit ?? 5, (req) =>
-    createHash("sha256").update(String(req.body?.subject ?? "").trim().toLowerCase()).digest("hex")));
+  const failLimit = options.loginFailIpLimit ?? Math.max((options.loginLimit ?? 5) * 2, 10);
+  const failWindowMs = options.loginFailWindowMs ?? (options.windowMs ? options.windowMs * 5 : 15 * 60_000);
+  const failOnly: Partial<Options> = { windowMs: failWindowMs, skipSuccessfulRequests: true, requestWasSuccessful: (_req, res) => res.statusCode < 400 };
+  server.use(
+    "/api/v1/auth/login",
+    limiter("rl:login-ip:", (options.loginLimit ?? 5) * 4),
+    limiter("rl:login-fail-ip:", failLimit, undefined, failOnly),
+    limiter("rl:login-user:", options.loginLimit ?? 5, (req) =>
+      createHash("sha256").update(typeof req.body?.challengeToken === "string" ? `challenge:${req.body.challengeToken}` : String(req.body?.username ?? "").trim().toLowerCase()).digest("hex")),
+  );
+  server.use(
+    "/api/v1/auth/vneid/mock-login",
+    limiter("rl:vneid-ip:", (options.loginLimit ?? 5) * 4),
+    limiter("rl:vneid-fail-ip:", failLimit, undefined, failOnly),
+    limiter("rl:vneid-subject:", options.loginLimit ?? 5, (req) =>
+      createHash("sha256").update(String(req.body?.subject ?? "").trim().toLowerCase()).digest("hex")),
+  );
   server.use("/api/v1/auth/refresh", limiter("rl:refresh:", 30));
-  server.use("/api/v1/auth/change-password", limiter("rl:password:", 10));
+  server.use(
+    "/api/v1/auth/change-password",
+    limiter("rl:password:", 10),
+    limiter("rl:password-user:", 5, (req) => createHash("sha256").update(String(req.headers.authorization ?? "anonymous")).digest("hex")),
+  );
   server.use("/api/v1/auth/mfa", limiter("rl:mfa:", 10));
   server.use("/api/v1/auth/logout", limiter("rl:logout:", 30));
   server.use("/api/v1/onboarding", limiter("rl:onboarding:", 10));

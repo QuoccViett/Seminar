@@ -24,10 +24,10 @@ test("challenge chỉ giữ danh tính đã kiểm mật khẩu, cho thử lại
   await assert.rejects(service.consume(challenge.challengeToken), isExpired);
 });
 
-test("challenge hết hiệu lực sau mười lượt hoặc khi người dùng hủy", async () => {
+test("challenge hết hiệu lực sau năm lượt hoặc khi người dùng hủy (SEC-I05)", async () => {
   const service = new LoginChallengeService();
   const challenge = await service.issue(user);
-  for (let attempt = 1; attempt <= 10; attempt++) assert.equal((await service.attempt(challenge.challengeToken)).attempts, attempt);
+  for (let attempt = 1; attempt <= 5; attempt++) assert.equal((await service.attempt(challenge.challengeToken)).attempts, attempt);
   await assert.rejects(service.attempt(challenge.challengeToken), isExpired);
   const cancelled = await service.issue(user);
   assert.deepEqual(await service.cancel(cancelled.challengeToken), { success: true });
@@ -139,7 +139,7 @@ test("Redis chia sẻ lượt thử, lấy challenge nguyên tử, giữ hạn k
     assert.equal(await redis.get(conflict.key), "cancelled");
 
     const limited = await issue();
-    for (let attempt = 0; attempt < 10; attempt++) await (attempt % 2 ? first : second).attempt(limited.challengeToken);
+    for (let attempt = 0; attempt < 5; attempt++) await (attempt % 2 ? first : second).attempt(limited.challengeToken);
     await assert.rejects(first.attempt(limited.challengeToken), isExpired);
     const expired = await issue();
     await redis.pexpire(expired.key, 1);

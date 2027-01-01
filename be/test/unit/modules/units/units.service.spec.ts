@@ -172,11 +172,20 @@ test("UNIT cannot retrieve another unit", async () => {
   );
 });
 
-test("creating a unit trims code and name", async () => {
+test("creating a unit trims name and rejects spaces in code (VAL-07)", async () => {
   const { service, calls } = makeService();
 
+  await assert.rejects(
+    service.create({
+      code: "  COSO-002  ",
+      name: "  Cơ sở 02  ",
+      sortOrder: 2,
+    } as never),
+    (error: unknown) => getStatus(error) === 400,
+  );
+
   const result = await service.create({
-    code: "  COSO-002  ",
+    code: "COSO-002",
     name: "  Cơ sở 02  ",
     sortOrder: 2,
   } as never);
@@ -248,7 +257,7 @@ test("updating a missing unit returns 404", async () => {
   const { service } = makeService();
 
   await assert.rejects(
-    service.update(OTHER_UNIT_ID, { name: "X" } as never),
+    service.update(OTHER_UNIT_ID, { name: "Đơn vị mới" } as never),
     (error: unknown) => getStatus(error) === 404,
   );
 });

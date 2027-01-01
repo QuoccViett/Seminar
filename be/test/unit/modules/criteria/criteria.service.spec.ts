@@ -29,6 +29,10 @@ function makeService(overrides: Record<string, unknown> = {}) {
     $queryRaw: async () => [],
     $transaction: async (callback: (tx: unknown) => unknown) => callback(prisma),
     evaluationPeriod: { findUnique: async () => ({ id: periodId, publishedAt: null, selfEvalStart: opening, maxTotalScore: new Prisma.Decimal(100) }) },
+    evaluation: {
+      findUnique: async ({ where }: { where?: { periodId_unitId?: { unitId?: string } } }) =>
+        where?.periodId_unitId?.unitId === "unit-1" ? { id: "eval-1" } : null,
+    },
     criterion: {
       findMany: async () => { reads += 1; return [{ id: "leaf-1", parentId: null, sortOrder: 1 }]; },
       create: async (args: Record<string, unknown>) => { writes.push(args); return { id: "criterion-1", ...(args.data as object) }; },
@@ -78,6 +82,10 @@ test("UNIT đọc được cây đúng tại mốc mở sau khi kỳ đã công 
   assert.equal(result.length, 1);
   assert.equal(result[0]?.children.length, 0);
   assert.equal(getReads(), 1);
+  // SEC-L07: đơn vị không có hồ sơ trong kỳ không đọc được tiêu chí
+  await assert.rejects(service.findByPeriod(periodId, { id: "unit-2", role: "UNIT", unitId: "unit-2" }), (error: unknown) =>
+    (error as { getStatus(): number }).getStatus() === 404,
+  );
 });
 
 /** Giữ nguyên thang điểm sau công bố bằng cách chặn mọi thao tác thêm tiêu chí

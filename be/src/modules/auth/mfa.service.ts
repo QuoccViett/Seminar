@@ -66,7 +66,7 @@ export class MfaService {
     return true;
   }
 
-  async verifyLogin(user: Identity, code: unknown, claimSession?: () => Promise<void>): Promise<void> {
+  async verifyLogin(user: Identity, code: unknown, claimSession?: () => Promise<void>, ip?: string): Promise<void> {
     const outcome = await this.prisma.$transaction(async tx => {
       await this.lockUser(tx, user.id);
       const current = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { credentialVersion: true } });
@@ -76,7 +76,7 @@ export class MfaService {
       if (!row?.enabledAt) { await claimSession?.(); return "ok"; }
       if (typeof code !== "string" || !code) return "required";
       if (await this.consume(tx, row, code)) { await claimSession?.(); return "ok"; }
-      await this.audit.record({ actorId: user.id, action: "MFA_FAILED", entity: "User", entityId: user.id }, tx);
+      await this.audit.record({ actorId: user.id, action: "MFA_FAILED", entity: "User", entityId: user.id, ip }, tx);
       return "invalid";
     });
     if (outcome === "required") throw new UnauthorizedException({ code: "MFA_REQUIRED", message: "Nhập mã từ ứng dụng xác thực hoặc mã khôi phục để đăng nhập." });

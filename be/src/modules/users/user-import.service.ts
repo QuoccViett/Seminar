@@ -12,6 +12,13 @@ import { afterCommit } from "../../prisma/commit-effects.js";
 import { AuditService } from "../../common/services/audit.service.js";
 import { CredentialDispatchService } from "../notifications/credential-dispatch.service.js";
 import { UNIT_TYPES } from "../units/unit-types.js";
+import {
+  INPUT_LIMITS,
+  isSafeIdentifierText,
+  PHONE_REGEX,
+  UNIT_CODE_REGEX,
+  USERNAME_REGEX,
+} from "../../common/validators/input-rules.js";
 import { legacyJobsEnabled } from "../../common/jobs/job-mode.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -88,16 +95,16 @@ function validateRow(row: ImportRow): void {
   for (const field of ["unitCode", "unitName", "unitType", "username", "fullName", "email"] as const) {
     if (!row[field]) add(field, "REQUIRED", `${field} là bắt buộc.`);
   }
-  if (row.unitCode.length > 64) add("unitCode", "INVALID_LENGTH", "Mã đơn vị tối đa 64 ký tự.");
-  if (row.unitName.length > 200) add("unitName", "INVALID_LENGTH", "Tên đơn vị tối đa 200 ký tự.");
+  if (row.unitCode && !UNIT_CODE_REGEX.test(row.unitCode)) add("unitCode", "INVALID_UNIT_CODE", "Mã đơn vị tối đa 64 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang và không có dấu cách.");
+  if (row.unitName && ([...row.unitName].length < INPUT_LIMITS.UNIT_NAME_MIN || [...row.unitName].length > INPUT_LIMITS.UNIT_NAME_MAX || !isSafeIdentifierText(row.unitName))) add("unitName", "INVALID_UNIT_NAME", "Tên đơn vị phải từ 2 đến 255 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
   if (row.unitType.length > 64) add("unitType", "INVALID_LENGTH", "Loại đơn vị tối đa 64 ký tự.");
   if (!(UNIT_TYPES as readonly string[]).includes(row.unitType)) add("unitType", "INVALID_UNIT_TYPE", "Loại đơn vị không hợp lệ; hãy chọn một giá trị trong danh sách ở tệp mẫu.");
   row.username = row.username.toLowerCase();
-  if (row.username.length < 3 || row.username.length > 64 || !/^[a-z0-9._-]+$/.test(row.username)) add("username", "INVALID_USERNAME", "Tên đăng nhập phải từ 3 đến 64 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.");
-  if (row.fullName.length > 255) add("fullName", "INVALID_LENGTH", "Họ và tên tối đa 255 ký tự.");
+  if (!USERNAME_REGEX.test(row.username)) add("username", "INVALID_USERNAME", "Tên đăng nhập phải từ 3 đến 64 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.");
+  if (row.fullName && ([...row.fullName].length < INPUT_LIMITS.FULL_NAME_MIN || [...row.fullName].length > INPUT_LIMITS.FULL_NAME_MAX || !isSafeIdentifierText(row.fullName))) add("fullName", "INVALID_FULL_NAME", "Họ và tên phải có từ 2 đến 100 ký tự và không chứa thẻ HTML hoặc biểu tượng cảm xúc.");
   row.email = row.email.toLowerCase();
   if (row.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) add("email", "INVALID_EMAIL", "Email không hợp lệ; cần email để gửi thông tin đăng nhập.");
-  if (row.phone && !/^\+?[0-9]{9,15}$/.test(row.phone)) add("phone", "INVALID_PHONE", "Số điện thoại phải có 9 đến 15 chữ số và có thể bắt đầu bằng dấu +.");
+  if (row.phone && !PHONE_REGEX.test(row.phone)) add("phone", "INVALID_PHONE", "Số điện thoại phải gồm đúng 10 chữ số và không được toàn số 0.");
 }
 
 @Injectable()

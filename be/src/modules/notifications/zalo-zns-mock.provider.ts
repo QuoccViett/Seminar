@@ -37,9 +37,10 @@ export function normalizeZaloPhone(phone: string | null | undefined): string | n
   const digits = phone.replace(/[^\d+]/g, "").trim();
   if (!digits) return null;
   const stripped = digits.startsWith("+") ? digits.slice(1) : digits;
-  if (!/^\d{9,15}$/.test(stripped)) return null;
-  if (stripped.startsWith("0") && stripped.length >= 10) return `84${stripped.slice(1)}`;
-  return stripped;
+  if (/^0+$/.test(stripped)) return null;
+  if (/^\d{10}$/.test(stripped)) return stripped.startsWith("0") ? `84${stripped.slice(1)}` : stripped;
+  if (/^84\d{9}$/.test(stripped)) return stripped;
+  return null;
 }
 
 /** Provider mô phỏng Zalo ZNS cho môi trường demo (ZALO_ZNS_MODE=mock, ZALO_ZNS_ENABLED=false).

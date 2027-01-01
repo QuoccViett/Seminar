@@ -46,7 +46,7 @@ test("hai instance chia sẻ hạn mức Redis, prefix riêng và mọi key có 
     assert.equal((await request(1)).status, 200);
     assert.equal((await request(0)).status, 429);
     assert.equal((await request(1, "refresh")).status, 200);
-    assert.equal(new Set(prefixes).size, 12);
+    assert.equal(new Set(prefixes).size, 15);
     for (const key of [`${prefix}rl:login-user:${createHash("sha256").update("shared").digest("hex")}`, `${prefix}rl:login-ip:127.0.0.1`, `${prefix}rl:refresh:127.0.0.1`]) assert.ok(await redis.pttl(key) > 0);
   } finally {
     await Promise.all(servers.map(server => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))));
@@ -96,5 +96,21 @@ test("proxy tin cậy chỉ đọc IP gần nhất ngoài mạng tin cậy", asy
   try {
     const response = await fetch(`http://127.0.0.1:${port}/ip`, { headers: { "X-Forwarded-For": "198.51.100.20, 203.0.113.10, 10.0.0.3" } });
     assert.deepEqual(await response.json(), { ip: "203.0.113.10" });
+  } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});
+
+test("SEC-L01: giới hạn số lần đăng nhập thất bại theo IP độc lập với username (chống password spraying)", async () => {
+  const app = express(); app.use(express.json());
+  installHttpSecurity(app, { trustProxy: false, rateLimit: true, loginLimit: 5, loginFailIpLimit: 3, loginFailWindowMs: 60_000 });
+  app.post("/api/v1/auth/login/start", (_req, res) => res.status(401).json({ code: "INVALID_CREDENTIALS" }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  const port = (server.address() as { port: number }).port;
+  const attempt = (username: string) => fetch(`http://127.0.0.1:${port}/api/v1/auth/login/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password: "wrong" }) });
+  try {
+    assert.equal((await attempt("probe-1")).status, 401);
+    assert.equal((await attempt("probe-2")).status, 401);
+    assert.equal((await attempt("probe-3")).status, 401);
+    assert.equal((await attempt("probe-4")).status, 429);
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsDateString, ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from "class-validator";
+import { NoHtml } from "../../../common/validators/input-rules.js";
 
 /** Nhận điểm và lý do cho một lá, không nhận danh tính hoặc trạng thái từ client
  * Service kiểm giới hạn tối đa và lý do sau khi khóa snapshot hồ sơ
@@ -20,6 +21,7 @@ export class ReviewScoreDto {
   @IsOptional()
   @IsString({ message: "Lý do thẩm định phải là văn bản" })
   @MaxLength(5000, { message: "Lý do thẩm định không được vượt quá 5000 ký tự" })
+  @NoHtml(true, { message: "Lý do thẩm định chỉ nhận văn bản thuần, không chứa thẻ HTML hoặc ký tự điều khiển" })
   adminComment?: string | null;
 }
 
@@ -34,6 +36,7 @@ export class SupplementItemDto {
   @ApiProperty({ maxLength: 5000 })
   @IsString({ message: "Yêu cầu bổ sung phải là văn bản" })
   @MaxLength(5000, { message: "Yêu cầu bổ sung không được vượt quá 5000 ký tự" })
+  @NoHtml(true, { message: "Yêu cầu bổ sung chỉ nhận văn bản thuần, không chứa thẻ HTML hoặc ký tự điều khiển" })
   note!: string;
 }
 

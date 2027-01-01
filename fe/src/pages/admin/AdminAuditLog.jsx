@@ -7,6 +7,7 @@ import { Alert, Button, Card, ConfigProvider, Descriptions, Empty, Form, Input, 
 import viVN from "antd/locale/vi_VN";
 import { auditLogService } from "../../services/auditLogService";
 import { CHANNEL_LABELS, DELIVERY_REASON_LABELS, DELIVERY_STATUS_LABELS, FIELD_LABELS as COMMON_FIELD_LABELS, systemMessage } from "../../services/displayLabels";
+import { AUDIT_ACTOR_REGEX, INPUT_LIMITS, isSafePlainText } from "../../services/inputValidation";
 
 const FIELD_LABELS = {
   ...COMMON_FIELD_LABELS,
@@ -53,6 +54,7 @@ const VALUE_LABELS = {
   AUTO_STATUS: "Tự động cập nhật trạng thái", CREDENTIAL_DELIVERY_RETRIED: "Thử gửi lại thông tin đăng nhập",
   CREDENTIAL_EMAIL_CONFIRMED: "Xác nhận email nhận thông tin đăng nhập", FEEDBACK_CREATED: "Gửi trao đổi hồ sơ",
   FIRST_REVIEW_COMPLETE: "Hoàn tất thẩm định lần đầu", LOGIN_FAILED: "Đăng nhập thất bại", LOGIN_SUCCESS: "Đăng nhập thành công",
+  MFA_CHALLENGE_EXHAUSTED: "Vượt giới hạn nhập sai OTP", MFA_DISABLED: "Tắt xác thực hai bước", MFA_ENABLED: "Bật xác thực hai bước", MFA_FAILED: "Nhập sai mã xác thực hai bước", MFA_RECOVERY_USED: "Dùng mã khôi phục 2FA",
   NOTIFICATION_DELIVERY: "Gửi thông báo", NOTIFICATION_QUEUED: "Tạo thông báo", PASSWORD_CHANGED: "Đổi mật khẩu",
   REPORT_DOWNLOADED: "Tải báo cáo", REPORT_EXPORTED: "Xuất báo cáo", REVIEW_INVALIDATED: "Hủy kết quả thẩm định",
   REVIEW_SCORE: "Thẩm định điểm", SELF_SCORE: "Tự chấm điểm", SUBMIT: "Nộp hồ sơ", SUPPLEMENT_REQUEST: "Yêu cầu bổ sung",
@@ -95,7 +97,10 @@ function displayValue(value, field) {
     if (field === "mustChangePassword") return value ? "Có" : "Không";
     return value ? "Có" : "Không";
   }
-  if (typeof value === "number") return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
+  if (typeof value === "number") {
+    if (field === "year") return String(value);
+    return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
+  }
   if (typeof value === "string") {
     if (value === "[ĐÃ CHE]") return "Thông tin đã được ẩn";
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u.test(value) && Number.isFinite(Date.parse(value))) {
@@ -128,18 +133,25 @@ function SnapshotValue({ value, field }) {
 function actionLabel(value) { return Object.hasOwn(VALUE_LABELS, value) ? VALUE_LABELS[value] : value ? "Hoạt động khác" : "Không có"; }
 function entityLabel(value) { return Object.hasOwn(ENTITY_LABELS, value) ? ENTITY_LABELS[value] : value ? "Đối tượng khác" : "Không có"; }
 
-const ACTION_CODES = ["CREATE", "UPDATE", "DELETE", "PUBLISH", "FINALIZE", "AUTO_STATUS", "CREDENTIAL_DELIVERY_RETRIED", "CREDENTIAL_EMAIL_CONFIRMED", "EXPOSED_PASSWORD_ROTATED", "FEEDBACK_CREATED", "FIRST_REVIEW_COMPLETE", "LOGIN_FAILED", "LOGIN_SUCCESS", "LOGIN_VNEID_SUCCESS", "NOTIFICATION_DELIVERY", "NOTIFICATION_QUEUED", "PASSWORD_CHANGED", "REPORT_DOWNLOADED", "REPORT_EXPORTED", "REVIEW_INVALIDATED", "REVIEW_SCORE", "SELF_SCORE", "SUBMIT", "SUPPLEMENT_REQUEST", "SUPPLEMENT_SUBMIT", "TRANSITION_PHASE", "UPSERT_THRESHOLDS", "UNITS_IMPORTED", "UNIT_CREATED", "UNIT_UPDATED", "UNIT_HANDOVER", "USER_ACTIVATED", "USER_CREATED", "USER_DEACTIVATED", "USER_IMPORTED", "USER_PASSWORD_RESET", "USER_UPDATED", "VNEID_LINKED", "VNEID_UNLINKED"];
+const ACTION_CODES = ["CREATE", "UPDATE", "DELETE", "PUBLISH", "FINALIZE", "AUTO_STATUS", "CREDENTIAL_DELIVERY_RETRIED", "CREDENTIAL_EMAIL_CONFIRMED", "EXPOSED_PASSWORD_ROTATED", "FEEDBACK_CREATED", "FIRST_REVIEW_COMPLETE", "LOGIN_FAILED", "LOGIN_SUCCESS", "LOGIN_VNEID_SUCCESS", "MFA_CHALLENGE_EXHAUSTED", "MFA_DISABLED", "MFA_ENABLED", "MFA_FAILED", "MFA_RECOVERY_USED", "NOTIFICATION_DELIVERY", "NOTIFICATION_QUEUED", "PASSWORD_CHANGED", "REPORT_DOWNLOADED", "REPORT_EXPORTED", "REVIEW_INVALIDATED", "REVIEW_SCORE", "SELF_SCORE", "SUBMIT", "SUPPLEMENT_REQUEST", "SUPPLEMENT_SUBMIT", "TRANSITION_PHASE", "UPSERT_THRESHOLDS", "UNITS_IMPORTED", "UNIT_CREATED", "UNIT_UPDATED", "UNIT_HANDOVER", "USER_ACTIVATED", "USER_CREATED", "USER_DEACTIVATED", "USER_IMPORTED", "USER_PASSWORD_RESET", "USER_UPDATED", "VNEID_LINKED", "VNEID_UNLINKED"];
 
 /** Đổi bộ lọc giờ Việt Nam sang ISO có offset để server kiểm khoảng thời gian rõ ràng
- * Input datetime-local không có timezone nên gắn +07:00, không phụ thuộc múi giờ máy
+ * Chỉ hiển thị đến giây (không kèm phần mili giây .000/.819) theo ADM-05;
+ * hàm filters() tự mở rộng cuối giây .999 cho đầu đến khi gửi API.
  */
 export function auditWeek(now = Date.now()) {
   const local = ms => new Date(ms + 7 * 3600000).toISOString();
-  return { from: local(now - 6 * 86400000).slice(0, 10) + "T00:00", to: local(now).slice(0, 23) };
+  return { from: local(now - 6 * 86400000).slice(0, 10) + "T00:00:00", to: local(now).slice(0, 19) };
+}
+
+function formatFilterDate(key, value) {
+  if (value.length === 16) return `${value}${key === "to" ? ":59.999" : ":00"}+07:00`;
+  if (value.length === 19) return `${value}${key === "to" ? ".999" : ""}+07:00`;
+  return `${value}+07:00`;
 }
 
 function filters(values) {
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim()).map(([key, value]) => [key, ["from", "to"].includes(key) ? `${value}${value.length === 16 ? key === "to" ? ":59.999" : ":00" : ""}+07:00` : key === "actorId" && value.trim().toLocaleLowerCase("vi") === "hệ thống" ? "SYSTEM" : value.trim()]));
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim()).map(([key, value]) => [key, ["from", "to"].includes(key) ? formatFilterDate(key, value.trim()) : key === "actorId" && value.trim().toLocaleLowerCase("vi") === "hệ thống" ? "SYSTEM" : value.trim()]));
 }
 
 /** Truy vấn audit thật theo trang, lọc người/đối tượng/hành động/thời gian và xem snapshot
@@ -187,11 +199,35 @@ export default function AdminAuditLog() {
     <Typography.Title level={2}>Nhật ký hoạt động</Typography.Title>
     <Card title="Tìm và lọc nhật ký">
       <Form form={form} initialValues={initial} className={styles.filterForm} layout="vertical" onFinish={(values) => { setAutomatic(false); setQuery(filters(values)); setPage(1); }}>
-        {[['actorId', 'Mã người thực hiện hoặc Hệ thống'], ['entityId', 'Mã đối tượng']].map(([name, label]) => <Form.Item key={name} name={name}><Input aria-label={label} placeholder={label} allowClear /></Form.Item>)}
+        <Form.Item name="actorId" rules={[{ validator: (_, value) => {
+          if (!value || !value.trim()) return Promise.resolve();
+          return AUDIT_ACTOR_REGEX.test(value.trim()) ? Promise.resolve() : Promise.reject(new Error("Người thực hiện phải là UUID hợp lệ hoặc Hệ thống."));
+        } }]}>
+          <Input aria-label="Mã người thực hiện hoặc Hệ thống" placeholder="Mã người thực hiện hoặc Hệ thống" maxLength={INPUT_LIMITS.AUDIT_ACTOR_MAX} allowClear />
+        </Form.Item>
+        <Form.Item name="entityId" rules={[{ validator: (_, value) => {
+          if (!value || !value.trim()) return Promise.resolve();
+          if (value.trim().length > INPUT_LIMITS.AUDIT_ENTITY_ID_MAX) return Promise.reject(new Error("Mã đối tượng tối đa 128 ký tự."));
+          return isSafePlainText(value, false) ? Promise.resolve() : Promise.reject(new Error("Mã đối tượng không được chứa thẻ HTML hoặc ký tự điều khiển."));
+        } }]}>
+          <Input aria-label="Mã đối tượng" placeholder="Mã đối tượng" maxLength={INPUT_LIMITS.AUDIT_ENTITY_ID_MAX} allowClear />
+        </Form.Item>
         <Form.Item name="entity"><Select aria-label="Loại đối tượng" placeholder="Loại đối tượng" allowClear showSearch optionFilterProp="label" style={{ width: 220 }} options={Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))} /></Form.Item>
         <Form.Item name="action"><Select aria-label="Hành động" placeholder="Hành động" allowClear showSearch optionFilterProp="label" style={{ width: 260 }} options={ACTION_CODES.map((value) => ({ value, label: actionLabel(value) }))} /></Form.Item>
-        <Form.Item name="from" label="Từ giờ Việt Nam"><Input aria-label="Từ giờ Việt Nam" type="datetime-local" step="0.001" /></Form.Item>
-        <Form.Item name="to" label="Đến giờ Việt Nam"><Input aria-label="Đến giờ Việt Nam" type="datetime-local" step="0.001" /></Form.Item>
+        <Form.Item name="from" label="Từ giờ Việt Nam" dependencies={["to"]} rules={[({ getFieldValue }) => ({ validator(_, fromValue) {
+          const toValue = getFieldValue("to");
+          if (!fromValue || !toValue) return Promise.resolve();
+          return Date.parse(formatFilterDate("from", fromValue)) <= Date.parse(formatFilterDate("to", toValue))
+            ? Promise.resolve()
+            : Promise.reject(new Error("Thời gian bắt đầu không được sau thời gian kết thúc."));
+        } })]}><Input aria-label="Từ giờ Việt Nam" type="datetime-local" step="1" /></Form.Item>
+        <Form.Item name="to" label="Đến giờ Việt Nam" dependencies={["from"]} rules={[({ getFieldValue }) => ({ validator(_, toValue) {
+          const fromValue = getFieldValue("from");
+          if (!fromValue || !toValue) return Promise.resolve();
+          return Date.parse(formatFilterDate("from", fromValue)) <= Date.parse(formatFilterDate("to", toValue))
+            ? Promise.resolve()
+            : Promise.reject(new Error("Thời gian kết thúc không được trước thời gian bắt đầu."));
+        } })]}><Input aria-label="Đến giờ Việt Nam" type="datetime-local" step="1" /></Form.Item>
         <Space className={styles.filterActions} wrap size="middle"><Button htmlType="submit" type="primary">Lọc nhật ký</Button><Button onClick={() => recent()}>7 ngày gần nhất</Button><Button onClick={() => recent(true)}>Đặt lại</Button><Button onClick={() => automatic ? recent(false, true) : setRefresh((value) => value + 1)} loading={loading}>Tải lại nhật ký</Button></Space>
       </Form>
     </Card>

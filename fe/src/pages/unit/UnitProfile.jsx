@@ -8,6 +8,7 @@ import { authService } from "../../services/authService";
 import { setSession } from "../../services/session";
 import { unitService } from "../../services/unitService";
 import { userService } from "../../services/userService";
+import { emailRules, fullNameRules, INPUT_LIMITS, phoneRules } from "../../services/inputValidation";
 
 const UNIT_TYPE_LABELS = {
   CONG_AN_QUAN_HUYEN: "Công an quận/huyện",
@@ -126,11 +127,11 @@ export default function UnitProfile() {
     </div>
     {error && <Alert type="error" showIcon title={error} action={<Button onClick={() => window.location.reload()}>Tải lại</Button>} />}
     <Card title="Thông tin tài khoản" loading={loading}>
-      {profile && <Form form={form} layout="vertical" onFinish={save}>
+      {profile && <Form name="unit-profile-form" form={form} layout="vertical" onFinish={save}>
         <Form.Item label="Tên đăng nhập" name="username"><Input disabled /></Form.Item>
-        <Form.Item label="Họ và tên" name="fullName" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập họ và tên." }, { max: 200, message: "Họ và tên tối đa 200 ký tự." }]}><Input maxLength={200} /></Form.Item>
-        <Form.Item label="Email" name="email" rules={[{ type: "email", message: "Email chưa đúng định dạng." }, { max: 254, message: "Email tối đa 254 ký tự." }]}><SensitiveInput label="email" maxLength={254} resetKey={profile.id} /></Form.Item>
-        <Form.Item label="Số điện thoại" name="phone" rules={[{ pattern: /^\+?[0-9]{9,15}$/, message: "Số điện thoại cần 9–15 chữ số, có thể bắt đầu bằng dấu +." }]}><SensitiveInput label="số điện thoại" maxLength={20} resetKey={profile.id} /></Form.Item>
+        <Form.Item label="Họ và tên" name="fullName" rules={fullNameRules()}><Input maxLength={INPUT_LIMITS.FULL_NAME_MAX} /></Form.Item>
+        <Form.Item label="Email" name="email" rules={emailRules()}><SensitiveInput label="email" maxLength={INPUT_LIMITS.EMAIL_MAX} resetKey={profile.id} /></Form.Item>
+        <Form.Item label="Số điện thoại" name="phone" rules={phoneRules()}><SensitiveInput label="số điện thoại" minLength={INPUT_LIMITS.PHONE_LENGTH} maxLength={INPUT_LIMITS.PHONE_LENGTH} pattern="[0-9]{10}" inputMode="numeric" resetKey={profile.id} /></Form.Item>
         <Button type="primary" htmlType="submit" loading={saving}>Lưu thay đổi</Button>
       </Form>}
     </Card>

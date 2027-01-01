@@ -33,6 +33,10 @@ function makeService(overrides: Record<string, unknown> = {}) {
       updateMany: async (args: Record<string, unknown>) => { updates.push(args); return { count: 1 }; },
       findUniqueOrThrow: async () => period,
     },
+    evaluation: {
+      findUnique: async ({ where }: { where?: { periodId_unitId?: { unitId?: string } } }) =>
+        where?.periodId_unitId?.unitId === "unit-1" ? { id: "eval-1" } : null,
+    },
     unit: {
       count: async () => 1,
       findMany: async () => [{ id: "unit-1", users: [{ id: "unit-user", isActive: true }] }],
@@ -118,6 +122,9 @@ test("UNIT chỉ thấy cấu hình khi kỳ đã công bố và giờ server đ
   period.selfEvalDeadline = now;
   const afterDeadline = await service.findOne(periodId, { id: "unit", role: "UNIT", unitId: "unit-1" }) as unknown as typeof result;
   assert.equal(afterDeadline.criteriaVisible, true);
+  // SEC-L07: đơn vị không tham gia kỳ (không có Evaluation) nhận 404
+  await assert.rejects(service.findOne(periodId, { id: "unit-other", role: "UNIT", unitId: "unit-other" }), (error: unknown) => response(error).getStatus() === 404);
+  await assert.rejects(service.getThresholds(periodId, { id: "unit-other", role: "UNIT", unitId: "unit-other" }), (error: unknown) => response(error).getStatus() === 404);
   assert.equal(afterDeadline.selfEvalState, "CLOSED");
 });
 
@@ -137,7 +144,8 @@ test("danh sách UNIT lọc kỳ nháp trước khi phân trang và đếm", asy
   const service = new EvaluationPeriodsService(prisma as never, {} as never, { now: () => now } as never, {} as never);
   const query = { page: 1, pageSize: 20, sortOrder: "desc" as const };
   await service.findAll(query, { id: "unit", role: "UNIT", unitId: "unit-1" });
-  assert.deepEqual(calls.map((call) => call.where), [{ publishedAt: { not: null } }, { publishedAt: { not: null } }]);
+  const expectedUnitWhere = { publishedAt: { not: null }, evaluations: { some: { unitId: "unit-1" } } };
+  assert.deepEqual(calls.map((call) => call.where), [expectedUnitWhere, expectedUnitWhere]);
   calls.length = 0;
   await service.findAll(query, { id: "admin", role: "ADMIN", unitId: null });
   assert.deepEqual(calls.map((call) => call.where), [{}, {}]);

@@ -5,7 +5,13 @@ import { useAuth } from "../../contexts/AuthContext";
 import { authService } from "../../services/authService";
 import { SensitiveText } from "../../components/common/SensitiveField";
 import OnboardingSteps from "../../components/auth/OnboardingSteps";
+import { INPUT_LIMITS, otpOrRecoveryRules } from "../../services/inputValidation";
 import styles from "./ChangePasswordPage.module.css";
+
+const mfaPasswordRules = [
+  { required: true, whitespace: true, message: "Vui lòng nhập mật khẩu hiện tại." },
+  { max: INPUT_LIMITS.LOGIN_PASSWORD_MAX, message: "Mật khẩu không được quá 128 ký tự." },
+];
 import securityStyles from "./SecurityPage.module.css";
 
 /** Seed và mã khôi phục chỉ ở bộ nhớ trang, không đưa vào Web Storage hoặc QR dịch vụ ngoài. */
@@ -65,20 +71,20 @@ export default function SecurityPage() {
       <Alert type="success" title="Tài khoản đã bật xác thực hai bước" />
       <Typography.Paragraph>Giữ ứng dụng xác thực và các mã khôi phục ở nơi riêng tư. Chính sách quản trị có thể yêu cầu luôn bật tính năng này.</Typography.Paragraph>
       <Form name="mfa-replace" onFinish={values => perform(async () => setSetup(await authService.mfaReplace(values.password, values.otp)))} layout="vertical">
-        <Form.Item name="password" label="Mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
-        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true }]}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
+        <Form.Item name="password" label="Mật khẩu hiện tại" rules={mfaPasswordRules}><Input.Password autoComplete="current-password" maxLength={INPUT_LIMITS.LOGIN_PASSWORD_MAX} /></Form.Item>
+        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={otpOrRecoveryRules()}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
         <Button htmlType="submit" type="primary" loading={busy}>Thiết lập thiết bị mới</Button>
       </Form>
       {!user?.mfaRequired && <Form name="mfa-disable" onFinish={values => perform(async () => { await authService.mfaDisable(values.password, values.otp); await logout(); })} layout="vertical">
-        <Form.Item name="password" label="Mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
-        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={[{ required: true }]}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
+        <Form.Item name="password" label="Mật khẩu hiện tại" rules={mfaPasswordRules}><Input.Password autoComplete="current-password" maxLength={INPUT_LIMITS.LOGIN_PASSWORD_MAX} /></Form.Item>
+        <Form.Item name="otp" label="Mã xác thực hoặc mã khôi phục" rules={otpOrRecoveryRules()}><Input autoComplete="one-time-code" maxLength={22} /></Form.Item>
         <Button htmlType="submit" danger loading={busy}>Tắt xác thực hai bước</Button>
       </Form>}
       <Button onClick={() => navigate(user.role === "ADMIN" ? "/admin/dashboard" : "/unit/dashboard")}>Hủy</Button>
     </Space> : <Space className={securityStyles.steps} orientation="vertical" style={{ width: "100%" }}>
       <Alert type="info" showIcon title={user?.mfaEnrollmentRequired ? "Tài khoản này cần bật xác thực hai bước để tiếp tục" : "Thêm lớp bảo vệ cho tài khoản"} description="Dùng ứng dụng xác thực hỗ trợ mã thay đổi mỗi 30 giây. Không chia sẻ mã QR hoặc khóa thiết lập với người khác." />
       {!setup ? <Form name="mfa-setup" layout="vertical" onFinish={values => perform(async () => setSetup(await authService.mfaSetup(values.password)))}>
-        <Form.Item name="password" label="Xác nhận mật khẩu hiện tại" rules={[{ required: true }]}><Input.Password autoComplete="current-password" /></Form.Item>
+        <Form.Item name="password" label="Xác nhận mật khẩu hiện tại" rules={mfaPasswordRules}><Input.Password autoComplete="current-password" maxLength={INPUT_LIMITS.LOGIN_PASSWORD_MAX} /></Form.Item>
         <Button htmlType="submit" type="primary" loading={busy}>Thiết lập xác thực hai bước</Button>
       </Form> : <>
         <div className={securityStyles.qrCode} role="img" aria-label="Mã QR thiết lập xác thực hai bước"><QRCode aria-hidden="true" value={setup.otpauthUrl} size={200} type="svg" /></div>

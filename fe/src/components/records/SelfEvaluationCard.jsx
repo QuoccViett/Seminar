@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { EVALUATION_STATUS_LABELS, ratingLabel, systemMessage } from "../../services/displayLabels";
+import { INPUT_LIMITS } from "../../services/inputValidation";
 import FeedbackPanel from "./FeedbackPanel";
 import { Alert, Button, Card, Input, InputNumber, Popconfirm, Space, Table, Typography } from "antd";
 import { saveSelfScores, submitEvaluation, submitSupplement } from "../../services/evaluationService";
@@ -55,16 +56,18 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
     r.evidenceRequired &&
     !(r.allowText && { ...r, ...drafts[r.criterionId] }.selfNote?.trim()) &&
     !r.evidences?.some((e) => (e.kind === "LINK" ? r.allowLink && e.externalUrl : r.allowFile && e.kind === "FILE"));
-  const match = (row) =>
-    (!term || (row.code + " " + row.name).toLocaleLowerCase("vi").includes(term.toLocaleLowerCase("vi"))) &&
-    (!filter ||
-      {
-        missing: missingScore(row),
-        proof: missingProof(row),
-        draft: drafts[row.criterionId],
-        error: fieldErrors[row.criterionId],
-        supplement: row.needsSupplement,
-      }[filter]);
+  const match = (row) => {
+    const needle = term.trim().toLocaleLowerCase("vi");
+    return (!needle || (row.code + " " + row.name).toLocaleLowerCase("vi").includes(needle)) &&
+      (!filter ||
+        {
+          missing: missingScore(row),
+          proof: missingProof(row),
+          draft: drafts[row.criterionId],
+          error: fieldErrors[row.criterionId],
+          supplement: row.needsSupplement,
+        }[filter]);
+  };
   const tree = (rows) =>
     rows.flatMap((r) => {
       if (!r.children?.length) return match(r) ? [r] : [];
@@ -403,6 +406,7 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
               <Input
                 aria-label="Tìm tiêu chí"
                 placeholder="Tìm mã hoặc tên tiêu chí…"
+                maxLength={INPUT_LIMITS.SEARCH_MAX}
                 disabled={evidenceBusy}
                 value={term}
                 onChange={(e) => {
@@ -497,6 +501,7 @@ export default function SelfEvaluationCard({ period, record, summary, onReload, 
             </div>
             <Table
               className="self-evaluation-table"
+              bordered
               rowKey="criterionId"
               dataSource={tree(tableRows(record.criteria))}
               columns={columns}
